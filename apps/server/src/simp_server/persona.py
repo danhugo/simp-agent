@@ -15,7 +15,8 @@ SLOTS = {
     "hat": ("the TOP: whatever is on the head: a hat, hair, or both (hair under a hat), a hood, a crown, horns, ears, a headband",
             "Everything sits ON the head and touches it (and every part touches the next); it may rise up to y = 1.9. "
             "The EYES and MOUTH stay open; the rest of the face may be covered when the character's headwear does "
-            "(a cowl or helmet with eye holes), otherwise leave the face open and stop bangs above the eyes.\n"
+            "(a cowl or helmet with eye holes, coming down over the forehead to just above the eyes, y about 0.3), "
+            "otherwise leave the face open and stop bangs above the eyes.\n"
             "HATS are worn, not perched: the crown wraps the top of the head; a brim only if that hat has one, at "
             "y = 0.5..0.6 and wider than the head (radius 1.3..1.6); tall parts rise from the crown about as wide as the "
             "head; helmets and hoods wrap the head and frame the face.\n"
