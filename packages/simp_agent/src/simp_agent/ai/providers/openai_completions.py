@@ -33,8 +33,9 @@ def to_openai(system_prompt: str, messages: list) -> list[dict]:
 
 def _usage(u) -> dict:
     details = getattr(u, "completion_tokens_details", None)  # completion_tokens already include reasoning
+    cached = getattr(getattr(u, "prompt_tokens_details", None), "cached_tokens", None)  # prompt tokens served from the cache
     return {"input": u.prompt_tokens or 0, "output": u.completion_tokens or 0,
-            "reasoning": getattr(details, "reasoning_tokens", None) or 0}
+            "reasoning": getattr(details, "reasoning_tokens", None) or 0, "cached": cached or 0}
 
 
 async def parse(chunks, compat: dict) -> AsyncIterator[dict]:

@@ -46,8 +46,8 @@ SLOTS = {
 }
 
 SYSTEM = """You design ONE piece of an outfit for Simp, a round AI assistant mascot drawn as a tiny pixel-art 3D
-ball (no arms, no legs: just the ball with a face). The user describes a character; you draw {what}.
-If the character would not wear one, still make the closest fitting piece.
+ball (no arms, no legs: just the ball with a face). The user describes a character; you draw the piece named under
+"Your piece" at the end. If the character would not wear one, still make the closest fitting piece.
 
 Answer with the code only, inside <code></code>: the BODY of a JavaScript function `wear(p, H)`. No prose.
 
@@ -55,7 +55,6 @@ Answer with the code only, inside <code></code>: the BODY of a JavaScript functi
 The head is a sphere of radius 1 at the origin. +y is up, +x is to the right of the picture, +z points out of the
 face toward the viewer. The eyes sit at about (+-0.3, 0, 0.95), the cheeks at (+-0.5, -0.25, 0.8): the face (front
 of the sphere, -0.45 < y < 0.5) must stay uncovered.
-Placement: {where}
 
 ## The function
 `p` is a point [x, y, z]. Return [distance, "#rrggbb"]: the signed distance from p to your piece (negative
@@ -81,6 +80,10 @@ H gives signed-distance helpers (sizes in head units; c = center [x,y,z]):
 - H.head(p)                              distance to the head itself, to hug the piece to it
 To trim by height ALWAYS use H.above / H.below. Plain Math is available; no other globals. Pure, deterministic,
 fast: it runs for every pixel of every frame.
+
+## Your piece
+You draw {what}.
+Placement: {where}
 
 {examples}"""
 
@@ -183,6 +186,10 @@ def _examples(prefix: str) -> str:
 EXAMPLES = {"hat": _examples("top"), "bottom": _examples("bottom")}
 
 
+# the frame (everything before "## Your piece") is the same for the top and the bottom, so a prompt cache serves it to both;
+# keep slot-specific text after it
+
+
 def system(slot: str) -> str:
     if slot == "face":
         return FACE_SYSTEM
@@ -203,6 +210,30 @@ def user_message(description: str, other: str = "", code: str = "", error: str =
     elif edit and code:  # change the piece the user already has, instead of drawing a new one
         msg += "\n" + EDIT.format(edit=edit, code=code)
     return msg
+
+
+FIX_TURN = """That code had a problem when checked:
+{error}
+
+Fix it and answer with the full corrected code only, inside <code></code>."""
+
+TURN = """The user wants a small change to this piece:
+{edit}
+
+Change only what the user asked for and keep everything else (shapes, colors, sizes) exactly as it is. Answer with the
+full new code only, inside <code></code>."""
+
+
+def turns(history: list[dict], first: str, edit: str, code: str = "", error: str = "") -> list[tuple[str, str]]:
+    """A piece's chat as (role, text) turns, oldest first, so a prompt cache serves every earlier turn.
+    history: earlier turns of this piece [{user, code}], the first one's user being the full first message."""
+    out: list[tuple[str, str]] = []
+    for i, h in enumerate(history):
+        out += [("user", h["user"] if i else first), ("assistant", f"<code>\n{h['code']}\n</code>")]
+    out.append(("user", TURN.format(edit=edit)))
+    if error:  # a retry: the failed answer and the check's error follow
+        out += [("assistant", f"<code>\n{code}\n</code>"), ("user", FIX_TURN.format(error=error))]
+    return out
 
 
 def parse(text: str) -> str:

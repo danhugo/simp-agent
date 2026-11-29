@@ -40,7 +40,7 @@ from simp_agent import ai
 from simp_agent.agent import api_key_opts
 from simp_agent.agent.env import ExecutionEnv, LocalEnv
 from simp_agent.coding import clean_locale, clean_location
-from simp_agent.ai import (AssistantMessage, Context, Model, ThinkingContent, ToolResultMessage, UserMessage, from_dict,
+from simp_agent.ai import (AssistantMessage, Context, Model, TextContent, ThinkingContent, ToolResultMessage, UserMessage, from_dict,
                            to_dict)
 from simp_agent.plugins import build_plugins
 from simp_agent.memory_store import DESC_MAX, MEM_ITEM_MAX, MdMemoryStore, MemoryLog, delete_user_memory
@@ -177,6 +177,9 @@ class PersonaGen(BaseModel):
     code: str = Field("", max_length=8000)   # with error: the code that failed a check, to be fixed
     error: str = Field("", max_length=2000)
     edit: str = Field("", max_length=1000)   # with code: a change the user asked for to that existing piece
+    # the piece's earlier turns in this outfit chat, oldest first: [{"user": text, "code": answer}]; the first user
+    # text is rebuilt here from description/other, so it stays byte-identical turn after turn (prompt cache)
+    history: list[dict[str, str]] = Field(default_factory=list, max_length=8)
     # a reference picture from the user, shrunk by the app: data:image/(png|jpeg|webp);base64,...
     image: str = Field("", max_length=1_500_000, pattern=r"^(data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)?$")
 
@@ -1141,6 +1144,8 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
             raise HTTPException(502, (msg.error if msg else None) or "no response from the model")
         usage = {"input": msg.usage.get("input", 0), "output": msg.usage.get("output", 0)}
         await store.add_usage(uid, "persona", model.id, **usage, cost=budget.cost(pr, usage))
+        log.info("persona call: %s input=%d cached=%d output=%d", ctx.system_prompt[:40].replace("\n", " "),
+                 usage["input"], msg.usage.get("cached", 0), usage["output"])
         return msg
 
     @app.post("/api/persona/route")
@@ -1152,8 +1157,14 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
 
     @app.post("/api/persona/generate")
     async def generate_persona(body: PersonaGen, u=Depends(user)):
-        ctx = Context(persona_mod.system(body.slot), [UserMessage(persona_mod.user_message(
-            body.description, body.other, body.code, body.error, bool(body.image), body.edit), images=[body.image] if body.image else [])], [])
+        if body.history and body.edit:  # a change in the outfit chat: earlier turns as a real conversation
+            first = persona_mod.user_message(body.description, body.other)
+            msgs = [UserMessage(t) if role == "user" else AssistantMessage(content=[TextContent(t)])
+                    for role, t in persona_mod.turns(body.history, first, body.edit, body.code, body.error)]
+            ctx = Context(persona_mod.system(body.slot), msgs, [])
+        else:
+            ctx = Context(persona_mod.system(body.slot), [UserMessage(persona_mod.user_message(
+                body.description, body.other, body.code, body.error, bool(body.image), body.edit), images=[body.image] if body.image else [])], [])
         problem = ""
         for _ in range(2):  # one retry when the answer has no code (cut off, or prose instead of code)
             msg = await persona_call(body.profile, u["id"], ctx, 12000)
