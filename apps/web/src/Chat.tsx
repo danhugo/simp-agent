@@ -4,6 +4,9 @@ import { ext, kindOf } from "./fileKind";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import DOMPurify from "dompurify";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
 import { createPortal } from "react-dom";
 import { api, AuthError, type ConnStatus, type SkillItem } from "./api";
 import { Badge, chatName, ModelPicker } from "./App";
@@ -507,7 +510,7 @@ export const Md = ({ text, onFile, images }: { text: string; onFile?: (path: str
         : <code className={className}>{children}</code>;
     },
   }, [onFile]);
-  return <PicsCtx.Provider value={images}><div className="md"><Markdown remarkPlugins={[remarkGfm]} components={components}>{text}</Markdown></div></PicsCtx.Provider>;
+  return <PicsCtx.Provider value={images}><div className="md"><Markdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false }]]} components={components}>{text}</Markdown></div></PicsCtx.Provider>;
 };
 
 /** "Thinking…" while the model thinks, then "Thought for 4s" (or "Thoughts" when the time isn't known, e.g. after a reload). */
