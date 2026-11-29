@@ -351,24 +351,15 @@ async def resolve_images(text: str, key: str | None, sign, started: dict | None 
     return {q: [{"src": sign(x["url"]), "page": x["page"]} for x in pics] for q, pics in found}
 
 
-IMAGES_HINT = ("Pictures in your answer: when it names things with a look (places, dishes, products, animals, "
-               "buildings, people), show them with ```images blocks, one picture a line: short English search query | "
-               "caption in the user's language | optional one-line note | optional link (a page from your search results "
-               "about that thing, so the user can click through; never made up). The number of lines sets the look, so mix them:\n"
-               "- 1 line: one wide picture. Use it once, right under the opening sentence, for the overall subject.\n"
-               "- 2 lines: two large cards with notes. For dishes, or two things side by side.\n"
-               "- 3 lines without notes: a row of three pictures.\n"
-               "- 3–6 lines, each with a note of one or two sentences: a list with a picture beside each item. Use it "
-               "INSTEAD of a bullet list when the items have a look (sights, dishes, products); do not repeat them as "
-               "bullets.\n"
-               "Each block goes directly under the section it shows, never collected at the end; 2–4 blocks an answer, "
-               "never more than 6 lines a block. Example shape:\n"
-               "Opening sentence.\n```images\nQingdao coastline red roofs | Thanh Đảo nhìn từ trên cao\n```\n"
-               "## Sights\n```images\nZhanqiao Pier | Cầu tàu Zhanqiao | Biểu tượng thành phố, cầu tàu vươn ra biển. | https://...a page you found...\n"
-               "Badaguan villas | Badaguan | Khu biệt thự châu Âu, đẹp nhất mùa thu.\n"
-               "St. Michael's Cathedral Qingdao | Nhà thờ St. Michael | Nhà thờ Gothic kiểu Đức giữa phố cổ.\n```\n## Food\n...list...\n```images\n"
-               "Qingdao grilled seafood | Hải sản nướng | Tôm, sò, mực, hàu\nTsingtao draft beer | Bia Thanh Đảo | "
-               "Đặc sản nổi tiếng nhất\n```\nThe app finds and shows the pictures; never write image URLs.")
+IMAGES_HINT = ("Pictures (optional): only in a chat answer that introduces or recommends things the user would want "
+               "to see (places to visit, dishes, products, animals). Never while making or editing files (decks, documents, "
+               "spreadsheets), coding, working with data, or answering anything else. Never search the web to find pictures "
+               "or links: the app finds the pictures itself from a short English query. Format: a ```images block under the "
+               "part it shows, one picture a line: query | caption | optional one-line note | optional link (only a page "
+               "already in your search results). 1 line = one wide picture; 2 = two cards; 3–6 lines that each have a note "
+               "= a list with a picture beside each item (instead of bullets). At most 3 blocks. Example:\n"
+               "```images\nZhanqiao Pier Qingdao | Cầu tàu Zhanqiao | Biểu tượng thành phố\nBadaguan villas | Badaguan | "
+               "Biệt thự châu Âu, đẹp nhất mùa thu\nTsingtao Beer Museum | Bảo tàng bia | Nhà máy từ 1903\n```")
 
 
 def tavily_extract(url: str, key: str, post=http_post) -> str:
@@ -484,7 +475,10 @@ def make_tools(provider: str = "duckduckgo", key: str | None = None, extract=Non
         return "\n".join(lines) or "web_download error: no files"
 
     return [
-        AgentTool("web_search", "Search the web. Returns title, url, the relevant passages and the start of each page (often enough without web_fetch). Scale the "
+        AgentTool("web_search", "Search the web, only when the answer needs facts you do not have (recent events, prices, "
+                                "specific names, numbers or sources the user asked for). Not for tasks that need none: making or "
+                                "editing files from the user's material or a plain template, code, rewording, small talk. "
+                                "Returns title, url, the relevant passages and the start of each page (often enough without web_fetch). Scale the "
                                 "work to the question: one fact takes 1-3 searches; a comparison or a topic to research takes "
                                 "more, done in rounds. Each round, send several short, different queries at once (other "
                                 "words, the source's language, the official name), read what came back, then search again "
