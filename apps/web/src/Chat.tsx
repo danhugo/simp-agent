@@ -430,11 +430,11 @@ function ImageView({ src, page, cap, onClose }: { src: string; page: string; cap
   let host = page;
   try { host = new URL(page).hostname.replace(/^www\./, ""); } catch { /* shown as is */ }
   return createPortal(
-    <div className="image-view" role="dialog" aria-label={cap} onClick={onClose}>
-      <div className="image-view-box" onClick={(e) => e.stopPropagation()}>
+    <div className="pic-view" role="dialog" aria-label={cap} onClick={onClose}>
+      <div className="pic-view-box" onClick={(e) => e.stopPropagation()}>
         <img src={src} alt={cap} />
-        <div className="image-view-foot">
-          <span className="image-view-cap">{cap}</span>
+        <div className="pic-view-foot">
+          <span className="pic-view-cap">{cap}</span>
           <a href={page} target="_blank" rel="noopener noreferrer">Source: {host} ↗</a>
         </div>
       </div>
