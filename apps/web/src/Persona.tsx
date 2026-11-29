@@ -257,54 +257,6 @@ export function Persona({ onError, menuButton, profiles, models }: {
 
   // each piece's chat with the model, oldest first, sent as real turns so a prompt cache serves the earlier ones;
   // the first turn's text is rebuilt by the server from the description (user: "")
-  const routeTurns = useRef<{ user: string; reply: string }[]>([]);  // the router's chat: what was asked, what it chose
-  const hist = useRef<Partial<Record<PSlot, { user: string; code: string; other?: string; desc?: string }[]>>>({});
-  const design = async (slot: PSlot, other: string, signal: AbortSignal, description: string, edit: string, base: string, restart = false): Promise<string> => {
-    let h = hist.current[slot] ?? [];
-    // a new chat for this piece from the code it has now: picked from a version or the collection, or a restyle
-    // (the model still sees the piece, so it keeps what the request does not touch, without the old turns pulling back)
-    if (edit && (restart || h[h.length - 1]?.code !== base)) h = [{ user: "", code: base, other, desc: description }];
-    let req: { code?: string; error?: string; edit?: string; history?: { user: string; code: string; other?: string; desc?: string }[] } = edit ? { code: base, edit, history: h } : {};
-    let last = "";
-    for (let i = 0; i <= FIX_TRIES; i++) {
-      setStep(slot, { state: i ? "fixing" : "designing", tries: i, note: req.error });
-      const { code } = await api.generatePersona({ description, profile, slot, other, image: refImg || undefined, ...req }, signal);
-      if (signal.aborted) throw new DOMException("stopped", "AbortError");
-      last = code ?? "";
-      setDraft((d) => ({ ...d, [slot]: last }));  // show every attempt in the preview, good or not
-      setStep(slot, { state: "checking", tries: i });
-      const err = check(last, slot);
-      if (!err) {
-        setStep(slot, { state: "done", tries: i });
-        // keep the first turn and the last few: a short history keeps requests small, the first turn keeps the look
-        // the first turn keeps the other pieces it was drawn next to, so it stays byte-identical (prompt cache)
-        const next = edit ? [...h, { user: edit, code: last }] : [{ user: "", code: last, other, desc: description }];
-        hist.current[slot] = next.length > 5 ? [next[0], ...next.slice(-4)] : next;
-        return last;
-      }
-      req = { ...req, code: last, error: err };
-    }
-    setStep(slot, { state: "failed", note: req.error });
-    return last;
-  };
-
-  /** draw (or, with edit, change) these pieces one after the other; returns the new code per piece */
-  const run = async (todo: PSlot[], description: string, edit: string, ctl: AbortController, restart = false) => {
-    setSteps((x) => ({ ...x, ...Object.fromEntries(todo.map((s) => [s, { state: "waiting" } as Step])) }));
-    // each piece sees the 3D pieces already there (drawn in this run, or kept), so the bottom matches the top
-    const have: Partial<Record<PSlot, string>> = { hat: draft.hat ?? "", bottom: draft.bottom ?? "" };
-    if (!edit) for (const k of ["hat", "bottom"] as const) if (todo.includes(k)) have[k] = "";
-    const out: Partial<Record<PSlot, string>> = {};
-    for (const slot of todo) {
-      const other = (["hat", "bottom"] as const).filter((k) => k !== slot && have[k])
-        .map((k) => `// the ${k === "hat" ? "top" : "bottom"}:\n${have[k]}`).join("\n\n");
-      const e = draft[slot] ? edit : "";  // a piece not worn yet is drawn new
-      out[slot] = await design(slot, other, ctl.signal, description, e, draft[slot] ?? "", restart && !!draft[slot]);
-      if (slot !== "face") have[slot] = out[slot];
-    }
-    return out;
-  };
-
   const stopped = (ctl: AbortController, e: unknown) => {
     if (ctl.signal.aborted) {  // stopped by the user: slots not finished go back to how they were, no error shown
       setSteps((x) => Object.fromEntries(Object.entries(x).map(([k, s]) => [k, s && !["done", "failed"].includes(s.state) ? undefined : s])));
@@ -316,6 +268,14 @@ export function Persona({ onError, menuButton, profiles, models }: {
   };
 
   /** one chat turn: the model picks the pieces the message is about, then they are drawn or changed */
+  // the outfit agent's chat (what it was told, what it drew, what the checks said), and each piece's code as the
+  // agent last saw it: a piece changed outside the chat (a version, the collection) is shown to it again
+  type AMsg = { role: "user"; content: string; image?: string } | { role: "assistant"; content: string; calls?: { id: string; slot: PSlot; code: string }[] }
+    | { role: "tool"; id: string; content: string; error?: boolean };
+  const agentMsgs = useRef<AMsg[]>([]);
+  const known = useRef<Partial<Record<PSlot, string>>>({});
+
+  /** one chat turn: the agent draws pieces with its tool, the page checks each drawing and answers, until it replies */
   const send = async (typed?: string) => {
     const text = (typed ?? input).trim();
     if ((!text && !refImg) || !profile || busy) return;
@@ -323,46 +283,50 @@ export function Persona({ onError, menuButton, profiles, models }: {
     abort.current?.abort();
     const ctl = new AbortController();
     abort.current = ctl;
+    const message = text || "Like the picture.", image = refImg;
+    setRefImg("");
     const worn = SLOTS.map((x) => x.slot).filter((x) => draft[x]);
-    const history = msgs.filter((m) => m.role === "user").map((m) => m.text);
-    const message = text || "Like the picture.";
-    setMsgs((m) => [...m, { role: "user", text: message, img: refImg || undefined }]);
+    setMsgs((m) => [...m, { role: "user", text: message, img: image || undefined }]);
     if (!looks.length && worn.length) setLooks([lookOf(draft)]);  // version 1: how Simp looked before the chat
+    if (!draft.description?.trim()) setDraft((d) => ({ ...d, description: message }));
+    if (agentMsgs.current.length > 60) { agentMsgs.current = []; known.current = {}; }  // a long chat starts over (pieces are re-sent)
+    const cur = lookOf(draft) as Record<PSlot, string>;
+    const changed = SLOTS.map((x) => x.slot).filter((x) => (known.current[x] ?? "") !== cur[x]);
+    const content = changed.length
+      ? `${message}\n\nThe pieces as they are now:\n${changed.map((x) => (cur[x] ? `[${x}]\n${cur[x]}` : `[${x}] none`)).join("\n\n")}`
+      : message;
+    agentMsgs.current.push({ role: "user", content, image: image || undefined });
+    const touched = new Set<PSlot>();
+    let reply = "";
     try {
       setRouting(true);
-      const r = worn.length ? await api.routePersona({ message, turns: routeTurns.current.slice(-10), have: worn, profile }, ctl.signal)
-        : { pieces: SLOTS.map((x) => x.slot), fresh: true, reply: "" };
+      for (let step = 0; step < 10; step++) {
+        const r = await api.personaAgent({ messages: agentMsgs.current, profile }, ctl.signal);
+        if (ctl.signal.aborted) throw new DOMException("stopped", "AbortError");
+        agentMsgs.current.push({ role: "assistant", content: r.text, calls: r.calls });
+        if (!r.calls.length) { reply = r.text; break; }
+        for (const c of r.calls) {
+          const err = check(c.code, c.slot);
+          cur[c.slot] = c.code; touched.add(c.slot);
+          setDraft((d) => ({ ...d, [c.slot]: c.code }));  // show every attempt, good or not
+          setStep(c.slot, err ? { state: "fixing", note: err } : { state: "done" });
+          agentMsgs.current.push({ role: "tool", id: c.id, content: err ? `Not drawn, fix it: ${err}` : "ok", error: !!err });
+        }
+      }
+      known.current = { ...cur };
+      setSteps((x) => Object.fromEntries(Object.entries(x).map(([k, st]) => [k, st?.state === "fixing" ? { ...st, state: "failed" } : st])));
       setRouting(false);
-      if (worn.length) routeTurns.current.push({ user: message, reply: JSON.stringify(r) });  // the router's own chat
-      const before = Object.fromEntries(r.pieces.map((x) => [x, draft[x] ?? ""]));
-      // a new look replaces the description; redrawing some pieces in another style adds the request to it
-      const whole = r.fresh && r.pieces.length === SLOTS.length;
-      const base = draft.description?.trim() || history[0] || "";
-      const description = whole || !base ? message : r.fresh ? `${base}\n${message}` : base;
-      if (whole) setDraft((d) => ({ ...d, description: message }));
-      // a whole new look is drawn from scratch; a restyle of some pieces edits them from what they are now
-      const after = await run(r.pieces, whole ? message : description, whole ? "" : message, ctl, r.fresh && !whole);
-      setRefImg("");
-      const what = r.pieces.map((x) => NOUN[x]).join(", ");
-      const look = { ...lookOf(draft), ...after } as Look;
+      const look = { hat: cur.hat, bottom: cur.bottom, face: cur.face };
       setLooks((ls) => [...(ls.length || !worn.length ? ls : [lookOf(draft)]), look]);
-      setMsgs((m) => [...m, { role: "simp", text: r.reply || (r.fresh ? `Drew the ${what}.` : `Changed the ${what}.`), slots: r.pieces, before, after, version: (looks.length || (worn.length ? 1 : 0)) + 1 }]);
+      setMsgs((m) => [...m, { role: "simp", text: reply || "Done.", slots: [...touched], version: (looks.length || (worn.length ? 1 : 0)) + 1 }]);
     } catch (e) {
       setRouting(false);
       if (!stopped(ctl, e)) setMsgs((m) => [...m, { role: "simp", text: `Couldn't draw that: ${errorText(e)}`, failed: true }]);
     }
   };
 
-  /** draw one piece again from the outfit's description (the Redo button on a piece) */
-  const redo = async (slot: PSlot) => {
-    if (!profile || busy || !draft.description?.trim()) return;
-    setError("");
-    abort.current?.abort();
-    const ctl = new AbortController();
-    abort.current = ctl;
-    try { await run([slot], draft.description, "", ctl); } catch (e) { stopped(ctl, e); }
-  };
-
+  /** draw one piece again (the Redo button on a piece) */
+  const redo = (slot: PSlot) => send(`Draw the ${NOUN[slot]} again: a fresh take on the same look.`);
 
   // the button shows the state: "Saved" while nothing changed, "Save persona" after a change, "Saving…" in between
   const [saving, setSaving] = useState(false);
@@ -489,7 +453,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
               <div className="persona-look-head">
                 <h2 id="persona-look">Outfit</h2>
                 {msgs.length > 0 && !chatOpen && (
-                  <button className="ghost small" disabled={busy} onClick={() => { setMsgs([]); setLooks([]); setInput(""); routeTurns.current = []; hist.current = {}; }}>Start over</button>
+                  <button className="ghost small" disabled={busy} onClick={() => { setMsgs([]); setLooks([]); setInput(""); agentMsgs.current = []; known.current = {}; }}>Start over</button>
                 )}
               </div>
               {msgs.length > 0 && !chatOpen && (

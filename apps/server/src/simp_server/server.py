@@ -40,7 +40,7 @@ from simp_agent import ai
 from simp_agent.agent import api_key_opts
 from simp_agent.agent.env import ExecutionEnv, LocalEnv
 from simp_agent.coding import clean_locale, clean_location
-from simp_agent.ai import (AssistantMessage, Context, Model, TextContent, ThinkingContent, ToolResultMessage, UserMessage, from_dict,
+from simp_agent.ai import (AssistantMessage, Context, Model, TextContent, ThinkingContent, Tool, ToolCall, ToolResultMessage, UserMessage, from_dict,
                            to_dict)
 from simp_agent.plugins import build_plugins
 from simp_agent.memory_store import DESC_MAX, MEM_ITEM_MAX, MdMemoryStore, MemoryLog, delete_user_memory
@@ -158,6 +158,14 @@ class PersonaRoute(BaseModel):
     # earlier turns of this outfit chat, oldest first: [{"user": message, "reply": the JSON this router answered}]
     turns: list[dict[str, str]] = Field(default_factory=list, max_length=12)
     have: list[str] = Field(default_factory=list, max_length=3)      # pieces worn now
+    profile: str
+
+
+class PersonaAgent(BaseModel):
+    # the outfit chat so far, oldest first, in the app's own shape:
+    # {"role": "user", "content", "image"?} | {"role": "assistant", "content", "calls": [{"id", "slot", "code"}]}
+    # | {"role": "tool", "id", "content", "error"?}
+    messages: list[dict] = Field(min_length=1, max_length=80)
     profile: str
 
 
@@ -1149,6 +1157,27 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
         log.info("persona call: %s input=%d cached=%d output=%d", ctx.system_prompt[:40].replace("\n", " "),
                  usage["input"], msg.usage.get("cached", 0), usage["output"])
         return msg
+
+    @app.post("/api/persona/agent")
+    async def persona_agent(body: PersonaAgent, u=Depends(user)):
+        """one step of the outfit agent: the app runs the draw calls it returns (checks them) and calls again"""
+        msgs: list = []
+        for m in body.messages:
+            if m.get("role") == "user":
+                img = m.get("image") or ""
+                ok = img.startswith("data:image/") and len(img) < 1_500_000
+                msgs.append(UserMessage(str(m.get("content", ""))[:4000], images=[img] if ok else []))
+            elif m.get("role") == "assistant":
+                parts: list = [TextContent(str(m["content"]))] if m.get("content") else []
+                parts += [ToolCall(str(c.get("id")), "draw", {"slot": c.get("slot"), "code": c.get("code", "")}) for c in m.get("calls") or []]
+                msgs.append(AssistantMessage(content=parts, stop_reason="tool_use" if m.get("calls") else "stop"))
+            elif m.get("role") == "tool":
+                msgs.append(ToolResultMessage(str(m.get("id")), "draw", str(m.get("content", ""))[:3000], bool(m.get("error"))))
+        tool = Tool(persona_mod.DRAW_TOOL["name"], persona_mod.DRAW_TOOL["description"], persona_mod.DRAW_TOOL["parameters"])
+        msg = await persona_call(body.profile, u["id"], Context(persona_mod.agent_system(), msgs, [tool]), 16000)
+        calls = [{"id": c.id, "slot": c.arguments.get("slot"), "code": str(c.arguments.get("code", ""))}
+                 for c in msg.tool_calls() if c.arguments.get("slot") in ("hat", "bottom", "face")]
+        return {"text": msg.text(), "calls": calls}
 
     @app.post("/api/persona/route")
     async def route_persona(body: PersonaRoute, u=Depends(user)):
