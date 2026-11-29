@@ -32,7 +32,8 @@ test("MemoryList: description is the title, level 5 label, source chat, no slug"
   ];
   const html = renderToStaticMarkup(createElement(MemoryList, { items, chats: new Map([["c1", "Trip plan"]]) }));
   expect(html.indexOf("last name rule")).toBeLessThan(html.indexOf("Be brief"));
-  expect(html).toContain("Always remembered");
+  expect(html).toContain("Diamond");
+  expect(html).toContain("Silver");
   expect(html).not.toContain("Level");
   expect(html).not.toContain("zeta-rule");
   expect(html).toContain("Use Nguyen.");
@@ -44,7 +45,8 @@ test("MemoryList: description is the title, level 5 label, source chat, no slug"
 test("MemoryForm: create asks only for the text and importance, no name", () => {
   const html = renderToStaticMarkup(createElement(MemoryForm, { init: { name: "", description: "", level: 3, content: "" }, create: true, onSave: () => {}, onCancel: () => {} }));
   expect(html).not.toMatch(/aria-label="(Name|Title)"/);
-  expect(html).toContain("Always remember");
+  expect(html).toContain("Gold");
+  expect(html).toContain("Bronze");
   expect(html).toContain('aria-label="Memory text"');
 });
 
@@ -52,8 +54,8 @@ test("matches: search text AND importance", () => {
   const f = (name: string, level: 1 | 2 | 3 | 4 | 5, content: string) => ({ name, description: "", level, updated: "2026-11-29", content, provenance: [] });
   const items = [f("a", 5, "peanut allergy"), f("b", 4, "peanut butter ok"), f("c", 3, "likes peanut"), f("d", 5, "no driving")];
   expect(matches(items, "peanut").map((m) => m.name)).toEqual(["a", "b", "c"]);
-  expect(matches(items, "peanut", "always").map((m) => m.name)).toEqual(["a"]);
-  expect(matches(items, "", "always").map((m) => m.name)).toEqual(["a", "d"]);
-  expect(matches(items, "PEANUT", "normal").map((m) => m.name)).toEqual(["c"]);
-  expect(matches(items, "tea", "important")).toEqual([]);
+  expect(matches(items, "peanut", 5).map((m) => m.name)).toEqual(["a"]);
+  expect(matches(items, "", 5).map((m) => m.name)).toEqual(["a", "d"]);
+  expect(matches(items, "PEANUT", 3).map((m) => m.name)).toEqual(["c"]);
+  expect(matches(items, "tea", 4)).toEqual([]);
 });

@@ -6,6 +6,8 @@
   --bg: #ffffff; --panel: #f5f5f5; --border: #e3e3e3; --text: #1f1f1f; --muted: #5f5f5f;
   --accent: #1f1f1f; --accent-text: #ffffff; --user: #f0f0f0; --code: #f4f4f4;
   --ok: #3f6a2e; --warn: #774c0c; --err: #a3392b;
+  --diamond: #d4f1f7; --diamond-text: #0b5566; --platinum: #e3e9f0; --platinum-text: #3d4a5c; --gold: #f6eccb; --gold-text: #6b5413;
+  --silver: #ececec; --silver-text: #4f4f4f; --bronze: #f1e3d8; --bronze-text: #6e4528;
   --hover: #ededed; --active: #e6e6e6;  /* muted text stays >= 4.5:1 on both */
   --fs-xs: 12px; --fs-sm: 13px; --fs-md: 15px; --fs-lg: 18px; --fs-xl: 28px;
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
@@ -24,6 +26,8 @@
   --bg: #18191b; --panel: #1f2023; --border: #303236; --text: #ececea; --muted: #9c9ea3;
   --accent: #ececea; --accent-text: #18191b; --user: #2a2b2f; --code: #232427;
   --ok: #8fb878; --warn: #e0a957; --err: #ec8a7a;
+  --diamond: #173a42; --diamond-text: #8fe0f0; --platinum: #2b323c; --platinum-text: #b9c6d6; --gold: #39321d; --gold-text: #e3cf8e;
+  --silver: #2c2d30; --silver-text: #c4c5c8; --bronze: #382b23; --bronze-text: #dcb595;
   --hover: #27282b; --active: #2d2f32;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / .4); --shadow-md: 0 4px 16px rgb(0 0 0 / .5);
   color-scheme: dark;
@@ -234,13 +238,18 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .mem details[open] summary .chev { transform: rotate(90deg); }
 .mem-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .mem details[open] .mem-title { white-space: normal; overflow-wrap: anywhere; }
-.mem-imp { width: 11em; flex: none; display: flex; justify-content: flex-start; margin-right: 1em; }  /* fixed column: badges and dates line up row to row */
+.mem-imp { width: 5.5em; flex: none; display: flex; justify-content: flex-start; margin-right: 1em; }  /* fixed column: badges and dates line up row to row */
 .tab-count { color: var(--muted); font-size: var(--fs-xs); margin-left: 2px; }
 .mem .mem-text { margin-left: calc(14px + var(--sp-2)); color: var(--muted); }
-.badge.always { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); text-transform: none; }
+.badge.rank-5 { background: var(--diamond); color: var(--diamond-text); font-weight: 600; text-transform: none; }
 .mem .badge { text-transform: none; }
-.badge.important { color: var(--text); }
-.badge.quiet { background: none; box-shadow: inset 0 0 0 1px var(--border); }
+.rank-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.rank-dot.rank-5 { background: var(--diamond-text); } .rank-dot.rank-4 { background: var(--platinum-text); }
+.rank-dot.rank-3 { background: var(--gold-text); } .rank-dot.rank-2 { background: var(--silver-text); } .rank-dot.rank-1 { background: var(--bronze-text); }
+.badge.rank-4 { background: var(--platinum); color: var(--platinum-text); }
+.badge.rank-3 { background: var(--gold); color: var(--gold-text); }
+.badge.rank-2 { background: var(--silver); color: var(--silver-text); }
+.badge.rank-1 { background: var(--bronze); color: var(--bronze-text); }
 .mem-meta { margin-top: 0; flex: none; }
 .mem-src { color: var(--muted); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .mem-src:hover { color: var(--text); }
