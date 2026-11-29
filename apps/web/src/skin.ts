@@ -172,29 +172,23 @@ const items = new Map<string, Wear>();
  * over part of that leaves bare patches; returns a note for the model, or "" when it is all painted or none of it.
  */
 export function faceThroughTop(top: Wear, paint: Paint | null): string {
-  // the head turns up to about 40 degrees each way and tilts up to about 28 (see Mascot3D): look from all of those
   const rad = Math.PI / 180, seen = new Set<string>();
-  for (const yaw of [-42, -21, 0, 21, 42]) for (const pitch of [-28, 0, 28]) {
-    const view = [Math.sin(yaw * rad) * Math.cos(pitch * rad), Math.sin(pitch * rad), Math.cos(yaw * rad) * Math.cos(pitch * rad)];
-    for (let lat = -40; lat <= 60; lat += 3) for (let lon = -120; lon <= 120; lon += 3) {
+  for (const yaw of [-35, 0, 35]) {
+    const cy = Math.cos(yaw * rad), sy = Math.sin(yaw * rad);
+    for (let lat = -30; lat <= 44; lat += 2) for (let lon = -80; lon <= 80; lon += 2) {
       const n = [Math.cos(lat * rad) * Math.sin(lon * rad), Math.sin(lat * rad), Math.cos(lat * rad) * Math.cos(lon * rad)];
-      if (n[0] * view[0] + n[1] * view[1] + n[2] * view[2] < 0.25) continue;  // faces away at this turn
+      const view = [sy, 0, cy];  // toward the viewer, in head space, for this turn
+      if (n[0] * view[0] + n[2] * view[2] < 0.25) continue;  // this skin faces away at this turn
       let blocked = false;
-      for (let t = 0.02; t < 0.7 && !blocked; t += 0.03) blocked = (top([n[0] + view[0] * t, n[1] + view[1] * t, n[2] + view[2] * t])?.[0] ?? 1) < 0;
+      for (let t = 0.02; t < 0.6 && !blocked; t += 0.03) blocked = (top([n[0] + view[0] * t, n[1], n[2] + view[2] * t])?.[0] ?? 1) < 0;
       if (!blocked) seen.add(`${lon},${lat}`);
     }
   }
-  let painted = 0, behind = 0;
-  for (const k of seen) {
-    const [lon, lat] = k.split(",").map(Number);
-    if (Math.abs(lon) > 88) { behind++; continue; }  // face paint only reaches the front half of the head
-    const c = paint ? paint(lon, lat) : null;
-    if (c && c !== "skin") painted++;
-  }
+  let painted = 0;
+  for (const k of seen) { const [lon, lat] = k.split(",").map(Number); const c = paint ? paint(lon, lat) : null; if (c && c !== "skin") painted++; }
   const share = seen.size ? painted / seen.size : 0;
-  if (!paint || seen.size < 30 || share < 0.12 || share > 0.95) return "";
-  const back = behind > 6 ? "; some of it is beside or behind the ears, where face paint cannot reach, so the top must cover that part" : "";
-  return `the face paint covers only ${Math.round(share * 100)}% of the skin that shows through the top's openings as the head turns (up to 40 degrees each way, 28 up and down; the top floats a little off the head, so skin beside each opening shows too)${back}; paint the mask well past the openings' edges, or drop the mask so all of it is plain skin`;
+  if (!paint || seen.size < 30 || share < 0.12 || share > 0.92) return "";
+  return `the face paint covers only ${Math.round(share * 100)}% of the skin that shows through the top's openings (the head turns, and the top floats a little off the head, so the skin around and beside each opening shows too); paint the mask well past the openings' edges, or drop the mask so all of it is plain skin`;
 }
 
 export const item = (code: string, slot: Slot): Wear => {
