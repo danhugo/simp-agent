@@ -117,7 +117,17 @@ export function SmoothMd({ id, text, done = false, images, onFile }: { id: strin
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    // a hidden tab gets no frames, so the reveal would stall until the user came back: nobody watched it, so on
+    // return show everything that arrived meanwhile at once
+    const onVis = () => {
+      if (document.hidden) return;
+      pos = Math.max(pos, live.current.text.length);
+      smoothShown.set(id, pos);
+      setShown(Math.floor(pos));
+      prev = performance.now();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { cancelAnimationFrame(raf); document.removeEventListener("visibilitychange", onVis); };
   }, [id]);
   return <Md text={done && shown >= text.length ? text : text.slice(0, shown)} images={images} onFile={done ? onFile : undefined} />;
 }
