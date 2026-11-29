@@ -622,40 +622,51 @@ def shrink_picture(body: bytes, ctype: str, width: int) -> tuple[bytes, str]:
         return body, ctype
 
 
-# Added to a spreadsheet's preview, Excel-like: click selects a cell, arrows move; typing replaces it, Enter/F2 or a
-# double-click edits it, Delete/Backspace clears it. A change sends {simpCell: {cell, text}} (a value, =formula, or
-# empty) to the app, which saves it into the .xlsx and reloads the preview; Esc cancels; Enter moves down, Tab right.
-XLSX_EDIT = b"""<style>td[data-path]{cursor:cell}td.simp-sel{outline:2px solid #3182F6;outline-offset:-2px}
-.simp-cell-input{position:absolute;z-index:99;box-sizing:border-box;border:2px solid #3182F6;padding:1px 4px;
-font:inherit;font-size:11pt;background:#fff;color:#111;outline:none}</style>
-<script>(function(){
-var sel=null,box=null;
-function cells(){return Array.prototype.slice.call(document.querySelectorAll("td[data-path]"));}
-function pick(td){if(sel)sel.classList.remove("simp-sel");sel=td;if(td){td.classList.add("simp-sel");td.scrollIntoView({block:"nearest",inline:"nearest"});}}
-function near(td,dr,dc){var p=td.dataset.path.split("/"),m=/^([A-Z]+)([0-9]+)$/.exec(p[2]);if(!m)return null;
- var col=0;for(var i=0;i<m[1].length;i++)col=col*26+m[1].charCodeAt(i)-64;col+=dc;var row=+m[2]+dr;if(col<1||row<1)return null;
- var s="";while(col>0){var r=(col-1)%26;s=String.fromCharCode(65+r)+s;col=(col-1-r)/26;}
- return document.querySelector('td[data-path="/'+p[1]+"/"+s+row+'"]');}
-function send(td,t,next){td.textContent=t.charAt(0)==="="?"\\u2026":t;parent.postMessage({simpCell:{cell:td.dataset.path,text:t,next:(next||td).dataset.path}},"*");}
-function close(){if(box){var b=box;box=null;b.remove();}}
-function edit(td,start){close();pick(td);var r=td.getBoundingClientRect();box=document.createElement("input");box.className="simp-cell-input";
- box.value=start!=null?start:(td.dataset.formula||td.textContent.trim());
- box.style.left=(r.left+scrollX)+"px";box.style.top=(r.top+scrollY)+"px";box.style.width=Math.max(r.width,140)+"px";box.style.height=Math.max(r.height,24)+"px";
- document.body.appendChild(box);box.focus();if(start==null)box.select();else box.setSelectionRange(box.value.length,box.value.length);
- box.addEventListener("keydown",function(k){if(k.key==="Escape"){close();k.preventDefault();}
-  else if(k.key==="Enter"||k.key==="Tab"){var t=box.value,nx=near(td,k.key==="Enter"?1:0,k.key==="Tab"?1:0)||td;close();send(td,t,nx);pick(nx);k.preventDefault();}
-  k.stopPropagation();});
- box.addEventListener("blur",function(){setTimeout(close,0);});}
-var h=decodeURIComponent(location.hash.slice(1));if(h){var t0=document.querySelector('td[data-path="'+h.replace(/"/g,"")+'"]');if(t0){pick(t0);window.focus();}}
-document.addEventListener("click",function(e){var td=e.target.closest&&e.target.closest("td[data-path]");if(td&&!box)pick(td);});
-document.addEventListener("dblclick",function(e){var td=e.target.closest&&e.target.closest("td[data-path]");if(td)edit(td);});
-document.addEventListener("keydown",function(k){if(box||!sel||k.metaKey||k.ctrlKey||k.altKey)return;
- var mv={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[k.key];
- if(mv){var n=near(sel,mv[0],mv[1]);if(n)pick(n);k.preventDefault();}
- else if(k.key==="Delete"||k.key==="Backspace"){send(sel,"");k.preventDefault();}
- else if(k.key==="Enter"||k.key==="F2"){edit(sel);k.preventDefault();}
- else if(k.key.length===1){edit(sel,k.key);k.preventDefault();}});
-})();</script>"""
+# Spreadsheet previews edit in place: static/xlsx-editor.js (built from apps/web/xlsx-editor) is added to OfficeCLI's
+# page with the workbook's cells as JSON. Edits stay in the page (formulas recalculate there) until the user saves.
+XLSX_EDITOR = Path(__file__).parent / "static" / "xlsx-editor.js"
+XLSX_EDIT_STYLE = (b"<style>td[data-path],th.col-header,th.row-header{cursor:cell;user-select:none}"
+                   b"td.simp-range{background-image:linear-gradient(rgba(49,130,246,.12),rgba(49,130,246,.12))}"
+                   b"td.simp-sel{outline:2px solid #3182F6;outline-offset:-2px}"
+                   b"td.simp-dirty{box-shadow:inset 0 0 0 9999px rgba(250,204,21,.22)}"
+                   b".simp-cell-input{position:absolute;z-index:99;box-sizing:border-box;border:2px solid #3182F6;"
+                   b"padding:1px 4px;font:inherit;font-size:11pt;background:#fff;color:#111;outline:none}</style>")
+
+
+def with_edit_script(page: bytes, cells: dict) -> bytes:
+    """The spreadsheet preview with the editor added: its cells as JSON, and a loader for static/xlsx-editor.js.
+    OfficeCLI's page allows only scripts carrying its CSP nonce ('strict-dynamic'), so the loader carries the same one
+    and the editor it inserts is then allowed too (the server's own script, on a page the server rendered)."""
+    m = re.search(rb"'nonce-([A-Za-z0-9+/=_-]+)'", page)
+    nonce = b' nonce="' + m.group(1) + b'"' if m else b""
+    data = json.dumps({"cells": cells}, ensure_ascii=False).replace("</", "<\\/").encode()
+    add = (XLSX_EDIT_STYLE + b'<script type="application/json" id="simp-cells">' + data + b"</script>"
+           b"<script" + nonce + b'>(function(){var s=document.createElement("script");s.src="/x/xlsx-editor.js?v=' +
+           hashlib.sha256(XLSX_EDITOR.read_bytes()).hexdigest()[:12].encode() + b'";'
+           b"document.body.appendChild(s)})()</script>")
+    return page.replace(b"</body>", add + b"</body>", 1) if b"</body>" in page else page + add
+
+
+def cells_of(query: dict) -> dict:
+    """`officecli query <xlsx> cell --json` -> {"Sheet!A1": {v, f, nf, t}}: what the editor needs to recalculate."""
+    out = {}
+    for r in query.get("data", {}).get("results", []):
+        parts = str(r.get("path", "")).strip("/").split("/")
+        if len(parts) != 2:
+            continue
+        f = r.get("format") or {}
+        if f.get("empty"):
+            continue
+        c = {"t": f.get("type") or "String"}
+        if f.get("formula"):
+            c["f"] = f["formula"]
+        v = f.get("value", f.get("cachedValue", r.get("text")))
+        if v not in (None, ""):
+            c["v"] = str(v)
+        if f.get("numberformat"):
+            c["nf"] = f["numberformat"]
+        out[f"{parts[0]}!{parts[1]}"] = c
+    return out
 
 
 def cell_prop(text: str) -> dict:
@@ -670,12 +681,18 @@ def cell_prop(text: str) -> dict:
     return {"value": text}
 
 
-def with_edit_script(page: bytes) -> bytes:
-    """The spreadsheet preview with XLSX_EDIT added. OfficeCLI's page allows only scripts carrying its CSP nonce, so
-    ours carries the same one (it is the server's own script, added to a page the server rendered)."""
-    m = re.search(rb"'nonce-([A-Za-z0-9+/=_-]+)'", page)
-    add = XLSX_EDIT.replace(b"<script>", b'<script nonce="' + m.group(1) + b'">', 1) if m else XLSX_EDIT
-    return page.replace(b"</body>", add + b"</body>", 1) if b"</body>" in page else page + add
+SIZE = re.compile(r"\d{1,4}(\.\d{1,2})?pt")
+
+
+def edit_op(c) -> dict | None:
+    """One spreadsheet change from the preview -> an officecli set; None when it is not a well-formed one."""
+    if re.fullmatch(r"/[^/]{1,100}/col\[[A-Z]{1,3}\]", c.cell) and c.width and SIZE.fullmatch(c.width):
+        return {"command": "set", "path": c.cell, "props": {"width": c.width}}
+    if re.fullmatch(r"/[^/]{1,100}/row\[[0-9]{1,7}\]", c.cell) and c.height and SIZE.fullmatch(c.height):
+        return {"command": "set", "path": c.cell, "props": {"height": c.height}}
+    if re.fullmatch(r"/[^/]{1,100}/[A-Z]{1,3}[0-9]{1,7}", c.cell) and not (c.width or c.height):
+        return {"command": "set", "path": c.cell, "props": cell_prop(c.text.strip())}
+    return None
 
 
 class UserEdits:
@@ -1342,6 +1359,28 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
     office_sem = asyncio.Semaphore(settings.get("web", dict()).get("office_render_concurrency", 4))
     preview_headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
+    async def office_cells(uid: str, path: str, data: bytes) -> dict:
+        """The cells of an .xlsx for the preview's editor (see cells_of), cached like the rendered page."""
+        key = hashlib.sha256(f"{uid}\0{path}\0{hashlib.sha256(data).hexdigest()}".encode()).hexdigest()
+        cached = Path(settings["data_dir"]) / "preview-cache" / f"{key}.cells.json"
+        if cached.exists():
+            return json.loads(cached.read_text())
+        async with office_sem:
+            with tempfile.TemporaryDirectory() as tmp:
+                src = Path(tmp) / "in.xlsx"
+                src.write_bytes(data)
+                cli = settings.get("web", dict()).get("officecli", "officecli")
+                proc = await asyncio.create_subprocess_exec(cli, "query", str(src), "cell", "--json",
+                                                            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                out, _ = await asyncio.wait_for(proc.communicate(), 20)
+        try:
+            cells = cells_of(json.loads(out))
+        except ValueError:
+            cells = {}
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        cached.write_text(json.dumps(cells, ensure_ascii=False))
+        return cells
+
     async def render_office(uid: str, path: str, data: bytes) -> bytes:
         """docx/xlsx/pptx -> HTML with `officecli view <file> html`, cached on disk by user+path+content hash."""
         if len(data) > 20 * 2**20:
@@ -1374,6 +1413,12 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
         cached.write_bytes(out)  # ponytail: no size cap / LRU, add when the cache dir grows too big
         return out
 
+    @preview.get("/x/xlsx-editor.js")
+    async def xlsx_editor():
+        return Response(XLSX_EDITOR.read_bytes(), media_type="text/javascript",
+                        headers={"Cache-Control": "public, max-age=31536000, immutable",  # ?v= changes with it
+                                 "X-Content-Type-Options": "nosniff"})
+
     @preview.get("/p/{token}/{path:path}")
     async def serve_preview(token: str, path: str, render: str = ""):
         uid, exp = previews.get(token, (None, 0))
@@ -1383,8 +1428,8 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
         if render == "html" and Path(path).suffix.lower() in (".docx", ".xlsx", ".pptx"):
             try:
                 out = await render_office(uid, path, data)
-                if path.lower().endswith(".xlsx"):  # cells edit in place (see XLSX_EDIT)
-                    out = with_edit_script(out)
+                if path.lower().endswith(".xlsx"):  # cells edit in place (see XLSX_EDITOR)
+                    out = with_edit_script(out, await office_cells(uid, path, data))
             except HTTPException as e:  # shown inside the preview frame; the panel header has Download
                 return Response(RENDER_FAILED.replace("{why}", html.escape(str(e.detail))), 503, media_type="text/html",
                                 headers=preview_headers)
@@ -1413,20 +1458,20 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
             sandbox.web_changed(u["id"])  # sync mode: the running sandbox takes the file in before its next call
         return {"ok": True}
 
-    @app.post("/api/sessions/{sid}/office/cell")
-    async def edit_cell(sid: str, e: p.CellEdit, u=Depends(user)):
-        """A spreadsheet cell edited in the preview: officecli writes the value or formula (or clears the cell) into
-        the .xlsx in the workspace, which recalculates every formula; the preview is then rendered again from it."""
+    @app.post("/api/sessions/{sid}/office/cells")
+    async def edit_cells(sid: str, e: p.CellEdits, u=Depends(user)):
+        """Saving the cells edited in a spreadsheet preview, all at once: officecli writes the values and formulas
+        (or clears cells) into the .xlsx in the workspace and recalculates every formula; the preview reloads from it."""
         run = await mgr.get(u, sid)
         if not e.path.lower().endswith(".xlsx"):
             raise HTTPException(400, "only .xlsx cells can be edited here")
-        if not re.fullmatch(r"/[^/]{1,100}/[A-Z]{1,3}[0-9]{1,7}", e.cell):
-            raise HTTPException(400, "cell must look like /Sheet1/B3")
+        if not e.edits:
+            return {"ok": True}
+        if bad := [c.cell for c in e.edits if not edit_op(c)]:
+            raise HTTPException(400, f"cells must look like /Sheet1/B3, /Sheet1/col[C] or /Sheet1/row[5]: {bad[:3]}")
         if run.busy:  # the agent may be writing this file: one writer at a time
             raise HTTPException(409, "the agent is working: edit when it is done")
         data = await fs(files.read(u["id"], e.path))
-        text = e.text.strip()
-        prop = cell_prop(text)
         cli = settings.get("web", dict()).get("officecli", "officecli")
         async with office_sem:
             with tempfile.TemporaryDirectory() as tmp:
@@ -1448,11 +1493,12 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
                         bad = [out.decode(errors="replace")[-300:]]
                     return bad or (["officecli failed"] if proc.returncode else [])
 
-                if failed := await batch([{"command": "set", "path": e.cell, "props": prop}]):
-                    raise HTTPException(400, f"could not set {e.cell}: {'; '.join(map(str, failed))}")
-                # the edit leaves the formulas that depend on that cell without a stored value (viewers that don't
+                ops = [edit_op(c) for c in e.edits]
+                if failed := await batch(ops):
+                    raise HTTPException(400, f"could not save: {'; '.join(map(str, failed[:3]))}")
+                # the edits leave the formulas that depend on those cells without a stored value (viewers that don't
                 # calculate show them empty); a second write, of a throwaway cell, recalculates and stores them all
-                tmp_cell = "/" + e.cell.strip("/").split("/")[0] + "/XFD1"
+                tmp_cell = "/" + e.edits[0].cell.strip("/").split("/")[0] + "/XFD1"
                 await batch([{"command": "set", "path": tmp_cell, "props": {"value": "x"}},
                              {"command": "remove", "path": tmp_cell}])
                 new = f.read_bytes()
@@ -1462,8 +1508,12 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
         await quota.added(u["id"], len(new) - len(data))
         if hasattr(sandbox, "web_changed"):
             sandbox.web_changed(u["id"])
-        sheet, ref = e.cell.strip("/").split("/")
-        run.user_edits.notes.append(f"{e.path} {sheet}!{ref} " + (f"set to {text!r}" if text else "cleared"))
+        for c in e.edits:
+            sheet, ref = c.cell.strip("/").split("/")
+            t = c.text.strip()
+            run.user_edits.notes.append(
+                f"{e.path} {sheet} {ref} width {c.width}" if c.width else f"{e.path} {sheet} {ref} height {c.height}"
+                if c.height else f"{e.path} {sheet}!{ref} " + (f"set to {t!r}" if t else "cleared"))
         return {"ok": True}
 
     @app.delete("/api/sessions/{sid}/files")

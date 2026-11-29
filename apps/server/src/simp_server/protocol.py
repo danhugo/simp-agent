@@ -269,7 +269,15 @@ def json_schema() -> str:
 
 
 class CellEdit(_M):
-    """A spreadsheet cell edited in the preview. text: a value, a formula starting with =, or empty to clear it."""
-    path: str  # workspace path of the .xlsx
-    cell: str  # /Sheet1/B3
+    """A spreadsheet change in the preview: a cell (/Sheet1/B3) and its text (a value, a formula starting with =, or
+    empty to clear it), or a column's width (/Sheet1/col[C], "96pt") or a row's height (/Sheet1/row[5], "30pt")."""
+    cell: str
     text: str = ""
+    width: str | None = None
+    height: str | None = None
+
+
+class CellEdits(_M):
+    """The cells edited in a spreadsheet preview, saved together."""
+    path: str  # workspace path of the .xlsx
+    edits: list[CellEdit] = Field(default_factory=list, max_length=5000)

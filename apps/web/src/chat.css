@@ -510,4 +510,11 @@ details[open] > summary .chev { transform: rotate(90deg); }
 .image-view-cap { font-weight: 600; }
 .image-view-foot a { color: #fff; opacity: .85; white-space: nowrap; }
 .image-view-foot a:hover { opacity: 1; }
-.cell-note { margin: 6px 8px; font-size: var(--fs-sm); }
+/* spreadsheet edits not saved yet (Preview) */
+/* floats over the sheet's bottom right: showing or hiding it never moves the sheet */
+.files.preview { position: relative; }
+.cell-bar { position: absolute; right: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 8px;
+  padding: 6px 6px 6px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .12); font-size: var(--fs-sm); max-width: calc(100% - 24px); }
+.cell-bar .spacer { display: none; }
+.cell-note-err { color: var(--err); }
