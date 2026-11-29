@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, AuthError, type Outfit, type Persona as P } from "./api";
 import { ModelPicker } from "./App";
 import { errorText } from "./Chat";
-import { IconBookmark, IconBookmarked, IconCheck, IconPlus, IconRedo, IconStop, IconTrash, IconWand, IconX } from "./icons";
+import { IconBookmark, IconBookmarked, IconCheck, IconChevron, IconPlus, IconRedo, IconStop, IconTrash, IconWand, IconX } from "./icons";
 import { Mascot3D, readPal, render, SKIN_VIEW } from "./Mascot3D";
 import { combine, compilePaint, compileSkin, getPaint, getSkin, item, setSkin, type Paint, type Slot, type Wear } from "./skin";
 
@@ -456,10 +456,17 @@ export function Persona({ onError, menuButton, profiles, models }: {
             </section>
 
             <section aria-labelledby="persona-look" className="persona-part">
-              <div className="persona-look-head">
-                <h2 id="persona-look">Outfit</h2>
-                {msgs.length > 0 && !chatOpen && <button className="ghost small bordered" onClick={() => setChatOpen(true)}>Open outfit chat</button>}
-              </div>
+              <h2 id="persona-look">Outfit</h2>
+              {msgs.length > 0 && !chatOpen && (
+                <button className="persona-resume" onClick={() => setChatOpen(true)}>
+                  <span className="persona-resume-text">
+                    <b>Continue the chat</b>
+                    <span className="muted small">{looks.length > 1 ? `${looks.length} versions so far` : "Pick up where you left off"}</span>
+                  </span>
+                  <span className="persona-resume-bubble">{[...msgs].reverse().find((m) => m.role === "user")?.text}</span>
+                  <IconChevron size={16} className="persona-resume-chev" />
+                </button>
+              )}
               <div className="persona-ideas" aria-label="Ideas">
                 {(worn() ? EDIT_IDEAS : IDEAS).map((t) => <button key={t} className="suggestion" disabled={busy} onClick={() => setInput(t)}>{t}</button>)}
               </div>

@@ -621,8 +621,16 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 
 /* the outfit chat: opens over the form column after the first message; Simp stays in view on the right */
 .persona-form { position: relative; }
-.persona-look-head { display: flex; align-items: center; gap: var(--sp-2); }
-.persona-look-head h2 { flex: 1; }
+/* "Continue the chat": the last thing you asked, as a chat bubble, so you know which chat you go back to */
+.persona-resume { display: flex; align-items: center; gap: var(--sp-3); width: 100%; padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4); border: 1px solid var(--border); border-radius: 14px; background: var(--bg); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background .12s, border-color .12s; }
+.persona-resume:hover { background: var(--hover); }
+.persona-resume:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.persona-resume-bubble { flex: 0 1 auto; max-width: 45%; padding: 6px 12px; border-radius: 14px 14px 4px 14px; background: var(--hover); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .9em; }
+.persona-resume:hover .persona-resume-bubble { background: var(--bg); }
+.persona-resume-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.persona-resume-chev { flex: none; color: var(--muted); transition: transform .15s; }
+.persona-resume:hover .persona-resume-chev { transform: translateX(2px); }
+@media (prefers-reduced-motion: reduce) { .persona-resume-chev { transition: none; } }
 .persona-chatpanel { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-5); border-radius: 18px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); }
 .persona-chat-head { display: flex; align-items: center; }
 .persona-chat-head h2 { margin: 0; }
