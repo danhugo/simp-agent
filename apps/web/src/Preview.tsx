@@ -87,7 +87,8 @@ export function Preview({ sid, path, writes, onClose, onError, filesOpen, onTogg
   };
   const saveRef = useRef(saveCells);  // Cmd/Ctrl+S in the sheet: the latest save (it closes over the edits)
   saveRef.current = () => { if (edits.length && !saving) saveCells(); };
-  const discardCells = () => { setEdits([]); setCellNote(undefined); setN((x) => x + 1); };
+  // the page undoes its unsaved steps itself (no reload, nothing flashes); it then reports no edits
+  const discardCells = () => { setCellNote(undefined); frame.current?.contentWindow?.postMessage({ simpDiscard: true }, "*"); };
   useEffect(() => { setRaw(false); setEdits([]); setCellNote(undefined); }, [path]);
 
   useEffect(() => {

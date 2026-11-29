@@ -203,9 +203,19 @@ function edgeOf(e) { // the header edge under the pointer: its dims key, or null
   if (!target || !target.matches?.("th.col-header,th.row-header")) return null;
   return Object.keys(dims).find((d) => dims[d].th === target) || null;
 }
+let dragging = false;
+function cursor(kind) { // "col" / "row" / "": the resize cursor everywhere (the headers' own cursor must not win)
+  const html = document.documentElement;
+  html.classList.toggle("simp-col-resize", kind === "col");
+  html.classList.toggle("simp-row-resize", kind === "row");
+}
+let edgeTh = null;
+function mark(th) { if (edgeTh !== th) { edgeTh?.classList.remove("simp-edge"); edgeTh = th; th?.classList.add("simp-edge"); } }
 document.addEventListener("mousemove", (e) => {
+  if (dragging) return;
   const d = edgeOf(e);
-  document.documentElement.style.cursor = d ? (d.includes("!col:") ? "col-resize" : "row-resize") : "";
+  cursor(d ? (d.includes("!col:") ? "col" : "row") : "");
+  mark(d ? dims[d].th : null);
 });
 document.addEventListener("mousedown", (e) => {
   const d = edgeOf(e);
@@ -214,6 +224,7 @@ document.addEventListener("mousedown", (e) => {
   const x = dims[d], col = d.includes("!col:"), start = col ? e.clientX : e.clientY, before = sizeOf(d);
   const from = col ? x.el.getBoundingClientRect().width : x.el.getBoundingClientRect().height;
   const tableFrom = x.table.getBoundingClientRect().width;
+  dragging = true;
   const onMove = (m) => {
     const size = Math.max(col ? 16 : 10, from + (col ? m.clientX : m.clientY) - start);
     if (col) { x.el.style.width = size + "px"; x.table.style.width = tableFrom + size - from + "px"; }
@@ -221,6 +232,7 @@ document.addEventListener("mousedown", (e) => {
   };
   const onUp = () => {
     removeEventListener("mousemove", onMove); removeEventListener("mouseup", onUp);
+    dragging = false; cursor(""); mark(null);
     if (sizeOf(d).css !== before.css) resized(d, before);
   };
   addEventListener("mousemove", onMove); addEventListener("mouseup", onUp);
@@ -350,6 +362,12 @@ document.addEventListener("keydown", (e) => {
 });
 
 // saved: the file now holds what the page shows, so keep the page (selection, scroll) and only drop the marks
+window.addEventListener("message", (e) => {  // discard: undo every unsaved step here, no reload
+  if (e.source !== parent || !e.data?.simpDiscard) return;
+  while (undo.length) travel(undo, redo, "before");
+  redo.length = 0;
+  tell();
+});
 window.addEventListener("message", (e) => {
   if (e.source !== parent || !e.data?.simpSaved) return;
   for (const k of Object.keys(pending)) { td[k]?.classList.remove("simp-dirty"); delete pending[k]; }
