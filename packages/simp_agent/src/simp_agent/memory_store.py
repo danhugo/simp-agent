@@ -13,6 +13,7 @@ from datetime import date
 from pathlib import Path
 
 MEM_ITEM_MAX = 500
+DESC_MAX = 200
 INDEX_LINES = 50
 NAME_RE = re.compile(r"^[a-z0-9-]{1,60}$")
 RESERVED = {"memory", "core"}
@@ -51,6 +52,9 @@ class MemoryLog:
             (user_id, agent_id, time.time() - 30 * 86400))
         return dict(rows)
 
+    def close(self) -> None:
+        self._db.close()
+
     def delete_user(self, user_id) -> None:
         self._run("delete from memory_log where user_id=?", (user_id,))
 
@@ -58,14 +62,14 @@ class MemoryLog:
         self._run("delete from memory_log where user_id=? and agent_id=?", (user_id, agent_id))
 
 
-def _parse(text: str) -> dict | None:
+def _parse(text: str, name: str) -> dict | None:
     head, sep, body = text.partition("\n---\n") if text.startswith("---\n") else ("", "", "")
     if not sep:
         return None
     meta = dict(l.partition(": ")[::2] for l in head[4:].splitlines() if ": " in l)
     try:
         prov = meta["provenance"].strip("[]")
-        return {"name": meta["name"], "description": meta["description"], "level": int(meta["level"]),
+        return {"name": name, "description": meta["description"], "level": int(meta["level"]),
                 "provenance": [p.strip() for p in prov.split(",") if p.strip()],
                 "updated": meta["updated"], "content": body}
     except (KeyError, ValueError):
@@ -87,35 +91,43 @@ class MdMemoryStore:
 
     def _load(self, name: str) -> dict | None:
         try:
-            return _parse((self.dir / f"{name}.md").read_text())
-        except OSError:
+            return _parse((self.dir / f"{name}.md").read_text(encoding="utf-8"), name)
+        except (OSError, UnicodeDecodeError):
             return None
 
     def write(self, name, content, description, level, by="agent", provenance=None) -> str:
         if not NAME_RE.match(name or "") or name in RESERVED:
             raise ValueError(f"bad name {name!r}: use a-z, 0-9 and '-', up to 60 chars; 'memory' and 'core' are reserved")
-        if not isinstance(level, int) or not 1 <= level <= 5:
+        if not isinstance(level, int) or isinstance(level, bool) or not 1 <= level <= 5:
             raise ValueError("level must be an integer 1..5")
         prov = list(provenance or [])
         if by == "agent" and self.session_id:
             prov.append(self.session_id)
         content = self.mask(content)[:MEM_ITEM_MAX]
-        desc = " ".join(self.mask(description).split())
+        desc = " ".join(self.mask(description).split())[:DESC_MAX]
         text = (f"---\nname: {name}\ndescription: {desc}\nlevel: {level}\nprovenance: [{', '.join(prov)}]\n"
                 f"updated: {date.today().isoformat()}\n---\n{content}")
         with _lock(self.user_id):
             self.dir.mkdir(parents=True, exist_ok=True)
-            op = "update" if (self.dir / f"{name}.md").exists() else "write"
-            self._atomic(self.dir / f"{name}.md", text)
+            path = self.dir / f"{name}.md"
+            try:
+                old = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                old = None
+            self._atomic(path, text)
             self._reindex()
-            self._log(op, name, by)
-        return "updated" if op == "update" else "written"
+            self._log("write" if old is None else "update", name, by, old=old)
+        return "written" if old is None else "updated"
 
     def _atomic(self, path: Path, text: str) -> None:
         fd, tmp = tempfile.mkstemp(dir=self.dir, suffix=".tmp")
-        with os.fdopen(fd, "w") as fh:
-            fh.write(text)
-        os.replace(tmp, path)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            os.replace(tmp, path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
 
     def _reindex(self) -> None:
         self._atomic(self.dir / "MEMORY.md", "\n".join(_line(f) for f in self.list()) + "\n")
@@ -127,21 +139,30 @@ class MdMemoryStore:
         return f
 
     def delete(self, name, by="agent") -> bool:
-        f = self._load(name) if NAME_RE.match(name or "") else None
-        if not f:
+        if not NAME_RE.match(name or "") or name in RESERVED:
             return False
         with _lock(self.user_id):
-            (self.dir / f"{name}.md").unlink(missing_ok=True)
+            path = self.dir / f"{name}.md"
+            try:
+                old = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                return False
+            path.unlink(missing_ok=True)
             self._reindex()
-            self._log("delete", name, by, old=f["content"])
+            self._log("delete", name, by, old=old)
         return True
 
     def list(self) -> list[dict]:
         facts = []
         for p in self.dir.glob("*.md") if self.dir.exists() else []:
-            f = None if p.stem.upper() in ("MEMORY", "CORE") else _parse(p.read_text())
-            if f:
-                facts.append(f | {"_mt": p.stat().st_mtime_ns})
+            if p.stem.upper() in ("MEMORY", "CORE"):
+                continue
+            try:
+                f = _parse(p.read_text(encoding="utf-8"), p.stem)
+                if f:
+                    facts.append(f | {"_mt": p.stat().st_mtime_ns})
+            except (OSError, UnicodeDecodeError):
+                continue
         uses = self.log.uses_30d(self.user_id, self.agent_id)
         facts.sort(key=lambda f: (f["updated"], f.pop("_mt")), reverse=True)  # date has no time: mtime breaks same-day ties
         facts.sort(key=lambda f: (f["level"], uses.get(f["name"], 0)), reverse=True)
@@ -153,10 +174,10 @@ class MdMemoryStore:
         for f in self.list():
             lines = f["content"].splitlines()
             idx = [i for i, l in enumerate(lines) if rx.search(l)]
-            if not idx:
+            if not idx and not rx.search(f["name"] + "\n" + f["description"]):
                 continue
             keep = sorted({j for i in idx for j in range(max(0, i - 2), min(len(lines), i + 3))})
-            hits.append({"name": f["name"], "lines": [] if files_only else [lines[j] for j in keep]})
+            hits.append({"name": f["name"], "lines": [] if files_only else [lines[j] for j in keep] or [f["description"]]})
             self._log("search_hit", f["name"], "agent", query=pattern)
         return hits
 
@@ -168,12 +189,15 @@ class MdMemoryStore:
         if len(rest) > INDEX_LINES:
             lines.append(f"[+{len(rest) - INDEX_LINES} older facts: use memory_search]")
         core = self.dir / "CORE.md"
-        out = f"<core>\n{core.read_text().strip()}\n</core>\n" if core.exists() else ""
+        out = f"<core>\n{core.read_text(encoding="utf-8").strip()}\n</core>\n" if core.exists() else ""
         if lines:
             out += "<memory>\n" + "\n".join(lines) + "\n</memory>"
         return out
 
 
 def delete_user_memory(root: Path, log: MemoryLog, user_id: str) -> None:
-    shutil.rmtree(Path(root) / user_id, ignore_errors=True)
-    log.delete_user(user_id)
+    if not user_id or "/" in user_id or user_id in (".", ".."):
+        raise ValueError(f"unsafe user_id {user_id!r}")
+    with _lock(user_id):
+        shutil.rmtree(Path(root) / user_id, ignore_errors=True)
+        log.delete_user(user_id)

@@ -8,7 +8,9 @@ from simp_agent.memory_store import MdMemoryStore, MemoryLog, delete_user_memory
 
 @pytest.fixture
 def log(tmp_path):
-    return MemoryLog(tmp_path / "log.db")
+    lg = MemoryLog(tmp_path / "log.db")
+    yield lg
+    lg.close()
 
 
 @pytest.fixture
@@ -35,7 +37,7 @@ def test_bad_name_refused(store, bad):
     assert not any(store.dir.glob("*.md")) if store.dir.exists() else True
 
 
-@pytest.mark.parametrize("lvl", [0, 6])
+@pytest.mark.parametrize("lvl", [0, 6, True])
 def test_bad_level_refused(store, lvl):
     with pytest.raises(ValueError):
         store.write("k", "c", "d", lvl)
@@ -43,9 +45,11 @@ def test_bad_level_refused(store, lvl):
 
 def test_content_masked_and_cut(tmp_path, log):
     s = MdMemoryStore(tmp_path, "u", "a", log, mask=lambda t: t.replace("sk-123", "***"))
-    s.write("k", "sk-123 " + "x" * 600, "d sk-123", 3)
+    s.write("k", "x" * 497 + "sk-123 tail", "d sk-123", 3)  # secret straddles the cut
     f = s.read("k")
-    assert "sk-123" not in f["content"] + f["description"] and len(f["content"]) <= 500
+    assert "sk-" not in f["content"] + f["description"] and len(f["content"]) <= 500
+    s.write("long", "c", "y" * 300, 3)
+    assert len(s.read("long")["description"]) == 200
 
 
 def test_index_order_level_then_use_then_new(store):
@@ -84,7 +88,7 @@ def test_broken_frontmatter_skipped(store):
 def test_delete_logs_old(store, log):
     store.write("k", "previous content", "d", 3)
     assert store.delete("k") is True and store.delete("k") is False
-    assert ops(log, "delete") == [("k", "previous content")]
+    assert ops(log, "delete")[0][1].endswith("---\nprevious content")
     assert "k.md" not in (store.dir / "MEMORY.md").read_text()
 
 
@@ -125,3 +129,43 @@ def test_delete_user_memory(tmp_path, log):
     assert not (tmp_path / "u").exists() and (tmp_path / "v").exists()
     assert log._db.execute("select count(*) from memory_log where user_id='u'").fetchone()[0] == 0
     assert log._db.execute("select count(*) from memory_log where user_id='v'").fetchone()[0] == 1
+
+
+def test_non_utf8_file_skipped(store):
+    store.write("good", "c", "d", 3)
+    (store.dir / "bin.md").write_bytes(b"---\n\xff\xfe")
+    assert [f["name"] for f in store.list()] == ["good"]
+
+
+def test_broken_file_deletable_and_old_is_raw(store, log):
+    store.write("good", "c", "d", 3)
+    (store.dir / "bad.md").write_text("no frontmatter")
+    assert store.delete("bad") is True and not (store.dir / "bad.md").exists()
+    store.delete("good")
+    old = dict(ops(log, "delete"))["good"]
+    assert old.startswith("---\nname: good") and "level: 3" in old
+
+
+def test_update_logs_previous_raw_text(store, log):
+    store.write("k", "one", "d", 3)
+    store.write("k", "two", "d", 3)
+    assert "one" in ops(log, "update")[0][1] and "level: 3" in ops(log, "update")[0][1]
+
+
+def test_search_matches_description_and_name(store):
+    store.write("pet-cat", "has a tabby", "owns a feline", 3)
+    assert [h["name"] for h in store.search("feline")] == ["pet-cat"]
+    assert [h["name"] for h in store.search("pet-")] == ["pet-cat"]
+
+
+def test_name_from_file_stem(store):
+    store.write("k", "c", "d", 3)
+    p = store.dir / "k.md"
+    p.write_text(p.read_text().replace("name: k", "name: ../evil"))
+    assert store.read("k")["name"] == "k"
+
+
+@pytest.mark.parametrize("bad", ["", "..", ".", "a/b"])
+def test_delete_user_memory_unsafe_id(tmp_path, log, bad):
+    with pytest.raises(ValueError):
+        delete_user_memory(tmp_path, log, bad)
