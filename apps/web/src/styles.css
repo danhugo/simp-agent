@@ -632,3 +632,6 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .persona-versions button { min-width: 36px; height: 36px; padding: 0 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); font-weight: 500; }
 .persona-versions button.on { box-shadow: inset 0 0 0 2px var(--text); border-color: transparent; color: inherit; }
 .persona-msg-v { color: var(--muted); font-size: .85em; }
+.persona-chatpanel { animation: persona-chat-in .22s cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 100%; }
+@keyframes persona-chat-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .persona-chatpanel { animation: none; } }
