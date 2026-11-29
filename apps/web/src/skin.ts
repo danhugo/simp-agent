@@ -227,6 +227,9 @@ function attached(w: Wear): Wear {
     loose++;
     if (!at) at = [lo[0] + Math.floor(a / (ny * nz)) * CELL, lo[1] + (Math.floor(a / nz) % ny) * CELL, lo[2] + (a % nz) * CELL];
   }
+  // a few loose cells are crumbs (a knife-thin sliver left between two cut holes), not a part: erase them so they are not
+  // drawn as specks over the face
+  if (loose && loose <= Math.max(8, inside * 0.01)) for (let a = 0; a < N; a++) if (dist[a] < 0 && !seen[a]) dist[a] = CELL;
   if (loose > Math.max(8, inside * 0.01)) throw new Error(`a part floats on its own near [${at!.map((v) => v.toFixed(2)).join(", ")}]: every part must touch the rest of the piece (or the head), like a pom-pom sewn onto the hat; move it in or make it bigger so it overlaps`);
   return w;
 }
