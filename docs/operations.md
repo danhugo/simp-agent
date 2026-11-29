@@ -18,12 +18,12 @@ the apps import only the library (checked by `packages/simp_agent/tests/test_lay
 
 ### Memory plugin (off by default)
 
-`Memory` gives the agent long-term memory. Scope is a plain string: `global` = facts about the user, `agent` = lessons from tasks.
-The agent saves with the `memory_save` tool (no auto-extraction), finds with `memory_search`, fixes with `memory_update`, removes with `memory_delete`.
-Each turn the prompt gets short rules (including "never save secrets") plus `store.load()`.
+`Memory` gives the agent long-term memory: one Markdown file per fact, per agent. No scopes.
+The agent writes with the `memory_write` tool (no auto-extraction), finds with `memory_search`, reads with `memory_read`, removes with `memory_delete`.
+Each turn the prompt gets short rules (including "never save secrets") plus `store.prompt()`.
 
-Enable: `build_plugins(["memory"])` with `plugin_config={"memory": {"dir": "~/.simp_agent/memory", "max_chars": 2000}}`
-(the default `FileMemoryStore` writes one JSONL file per scope). On the server, memory is always on and per user (see Server > Memory); a `"memory"` entry in a profile is ignored.
+Enable: `build_plugins(["memory"])` with `plugin_config={"memory": {"dir": "~/.simp_agent/memory"}}`
+(the default `MdMemoryStore` keeps one `.md` file per fact plus an index, `MEMORY.md`). On the server, memory is always on, per user and agent (see Server > Memory); a `"memory"` entry in a profile is ignored.
 
 Own store: pass any object with `load() -> str`, `search(query, scope=None, limit=10) -> list[dict]`,
 `save(content, scope) -> id`, `delete(id) -> bool` (the `MemoryStore` Protocol), e.g. `AgentSession(..., plugins=[Memory(MyStore())])`.

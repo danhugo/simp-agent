@@ -25,9 +25,8 @@ export interface AppDetail extends AppItem {
   scopes: string[]; url: string; tools: { name: string; needs_approval: boolean }[];
   calls: { at: number; tool: string; account: string | null; ok: boolean; decision: string }[];
 }
-/** REST-only (GET /api/memories), not in the protocol schema. */
-export interface MemoryItem { id: string; scope: "global" | "agent"; agent_id: string | null; content: string; created: number; source_run_id: string | null;
-  /** the chat it was saved in, if that chat still exists ("" = untitled) */ source_title?: string | null; source_created?: number | null }
+/** REST-only (/api/memories): one fact file, by name. */
+export interface MemoryItem { name: string; description: string; level: 1 | 2 | 3 | 4 | 5; updated: string; content: string; provenance: string[] }
 
 /** REST-only (/api/persona): Simp's personality (the user's words) and outfit slot code (see skin.ts). {} = none. */
 export interface Persona { name?: string; description?: string; instruction?: string; hat?: string; bottom?: string; face?: string; profile?: string }
@@ -141,9 +140,11 @@ export const api = {
   saveToken: (provider: string, token: string) => call(`/api/connections/${provider}/token`, json({ token })),
   disconnect: (linkId: string) => call(`/api/connections/${linkId}`, { method: "DELETE" }),
   memories: async (): Promise<MemoryItem[]> => (await call("/api/memories")).json(),
-  addMemory: (content: string) => call("/api/memories", json({ content })),
-  editMemory: (id: string, content: string) => call(`/api/memories/${id}`, { ...json({ content }), method: "PATCH" }),
-  deleteMemory: (id: string) => call(`/api/memories/${id}`, { method: "DELETE" }),
+  addMemory: (m: Pick<MemoryItem, "content"> & Partial<Pick<MemoryItem, "name" | "description" | "level">>) => call("/api/memories", json(m)),
+  editMemory: (name: string, patch: Partial<Pick<MemoryItem, "description" | "level" | "content">>) =>
+    call(`/api/memories/${encodeURIComponent(name)}`, { ...json(patch), method: "PATCH" }),
+  deleteMemory: (name: string) => call(`/api/memories/${encodeURIComponent(name)}`, { method: "DELETE" }),
+  deleteAllMemory: () => call("/api/memories", { method: "DELETE" }),
   persona: async (): Promise<Persona> => (await call("/api/persona")).json(),
   savePersona: (p: Persona) => call("/api/persona", { ...json(p), method: "PUT" }),
   generatePersona: async (b: { description: string; profile: string; slot: "hat" | "bottom" | "face"; other?: string; code?: string; error?: string; image?: string }, signal?: AbortSignal): Promise<{ code: string }> =>

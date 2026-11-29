@@ -252,11 +252,9 @@ CREATE TABLE IF NOT EXISTS entries(session_id TEXT, user_id TEXT, seq INTEGER, t
 CREATE TABLE IF NOT EXISTS usage(user_id TEXT, session_id TEXT, model TEXT, input INTEGER, output INTEGER, at REAL,
     cost REAL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS agents(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT, persona TEXT, created REAL);
-CREATE TABLE IF NOT EXISTS memories(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, agent_id TEXT, scope TEXT, content TEXT,
-    created REAL, source_run_id TEXT);
 ```
 
-`sessions` also gets an `agent_id` column (added by `open()`); old sessions get the user's first agent. In `memories`, a `"global"` row has `agent_id` NULL; an `"agent"` row has its agent's id ([27](27-store-auth.md#agents-and-memories)).
+`sessions` also gets an `agent_id` column (added by `open()`); old sessions get the user's first agent. Memory is not in `simp.db`: facts are Markdown files in `<data_dir>/memory/<user>/<agent>/`, and `<data_dir>/memory/log.db` has one table, `memory_log(user_id, agent_id, at, op, name, by, session_id, query, old)` ([27](27-store-auth.md#agents-and-memories)).
 
 `sessions.profile` names the model profile ([22](22-profiles-plugins.md)); `sessions.sandbox_ref` names the sandbox to open again ([29](29-docker-sandbox.md)).
 

@@ -1,45 +1,127 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, AuthError, type MemoryItem } from "./api";
-import { chatName } from "./App";
 import { errorText } from "./Chat";
-import { IconDownload, IconEdit, IconPlus, IconSearch, IconTrash } from "./icons";
+import { IconChevron, IconDownload, IconEdit, IconPlus, IconSearch, IconTrash } from "./icons";
 import { Mascot3D } from "./Mascot3D";
 
-const SECTIONS = [
-  { scope: "global", title: "About you", about: "Simp uses these everywhere, in every chat.",
-    empty: "Tell me something about you. I'll remember it in every chat." },
-  { scope: "agent", title: "Simp's notes", about: "What Simp wrote down while working with you, to do it better next time.",
-    empty: "Simp hasn't saved anything from your chats yet." },
-] as const;
+type Fields = { name: string; description: string; level: MemoryItem["level"]; content: string };
+const PAGE = 50;
+/** Importance as a rank: 5 Diamond (always kept in Simp's prompt) down to 1 Bronze. */
+export const RANK: Record<MemoryItem["level"], string> = { 5: "Diamond", 4: "Platinum", 3: "Gold", 2: "Silver", 1: "Bronze" };
+const LEVELS = [5, 4, 3, 2, 1] as const;
+const DIAMOND_TIP = "Diamond: always kept in Simp's mind";
+/** 0 = all levels. */
+export type Kind = 0 | MemoryItem["level"];
+const KINDS: [Kind, string][] = [[0, "All"], ...LEVELS.map((l) => [l, RANK[l]] as [Kind, string])];
+/** Search text (name, description, content) AND importance. */
+export function matches(items: MemoryItem[], q: string, kind: Kind = 0): MemoryItem[] {
+  const n = q.trim().toLowerCase();
+  return items.filter((m) => (!kind || m.level === kind) && (!n || `${m.name} ${m.description} ${m.content}`.toLowerCase().includes(n)));
+}
+const BLANK: Fields = { name: "", description: "", level: 3, content: "" };
+
+const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** The content, unless it only repeats the description. */
+export const extra = (m: Pick<MemoryItem, "description" | "content">) => {
+  const c = norm(m.content), d = norm(m.description);
+  return c && !(d && d.includes(c)) ? m.content : "";
+};
+
+/** "today", "yesterday", "5 days ago", "3 weeks ago", "2 months ago" for a "YYYY-MM-DD" day. */
+export function daysAgo(day: string, now = new Date()): string {
+  const d = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.parse(day)) / 86400000);
+  if (!(d > 0)) return "today";
+  if (d === 1) return "yesterday";
+  if (d < 14) return `${d} days ago`;
+  if (d < 60) return `${Math.floor(d / 7)} weeks ago`;
+  if (d < 365) return `${Math.floor(d / 30)} months ago`;
+  return `${Math.floor(d / 365)} year${d >= 730 ? "s" : ""} ago`;
+}
+
+/** The facts, in the order given: description as title, importance, then (on open) the content. `chats` maps chat id to title for "From chat". */
+export function MemoryList({ items, chats, actions, editor }: { items: MemoryItem[]; chats?: Map<string, string>;
+  actions?: (m: MemoryItem) => React.ReactNode; editor?: (m: MemoryItem) => React.ReactNode }) {
+  return (
+    <ul className="mem-list">
+      {items.map((m) => {
+        const more = extra(m), label = RANK[m.level];
+        const src = [...m.provenance].reverse().find((id) => chats?.has(id));
+        return (
+          <li key={m.name} className="mem">
+            {editor?.(m) ?? <>
+              <details>
+                <summary title={more ? "Show more" : undefined}>
+                  {more ? <IconChevron size={14} className="chev" /> : <span className="chev" />}
+                  <span className="mem-title">{m.description || m.content}</span>
+                </summary>
+                {more && <p className="mem-text">{more}</p>}
+              </details>
+              <div className="mem-meta muted small">
+                {src && <a href={`#${src}`} className="mem-src">From chat: {chats!.get(src) || "Untitled"}</a>}
+                <span className="mem-imp"><span className={`badge rank-${m.level}`}
+                  title={m.level === 5 ? DIAMOND_TIP : undefined}>{label}</span></span>
+                <span className="mem-date" title={m.updated}>{daysAgo(m.updated)}</span>
+                {actions?.(m)}
+              </div></>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+
+/** Create (just the text) or edit one fact. */
+export function MemoryForm({ init, create, onSave, onCancel }: { init: Fields; create: boolean; onSave: (f: Fields) => void; onCancel: () => void }) {
+  const [f, setF] = useState(init);
+  const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setF((p) => ({ ...p, [k]: v }));
+  return (
+    <form className="mem-form" onSubmit={(e) => { e.preventDefault(); onSave({ ...f, description: f.description.trim(), content: f.content.trim() }); }}
+      onKeyDown={(e) => e.key === "Escape" && onCancel()}>
+      {!create && <input value={f.description} onChange={(e) => set("description", e.target.value)} maxLength={200} placeholder="One line: what is this about?" aria-label="Title" />}
+      <textarea aria-label="Memory text" autoFocus value={f.content} rows={3} maxLength={500} onChange={(e) => set("content", e.target.value)}
+        placeholder={create ? "What should Simp remember? e.g. My daughter Sara is allergic to peanuts." : "What Simp should remember…"} />
+      <div className="row">
+        <select value={f.level} onChange={(e) => set("level", Number(e.target.value) as Fields["level"])} aria-label="Importance">
+          {LEVELS.map((n) => <option key={n} value={n} title={n === 5 ? DIAMOND_TIP : undefined}>{RANK[n]}</option>)}</select>
+        <span className="spacer" />
+        <button type="button" className="ghost" onClick={onCancel}>Cancel</button>
+        <button className="primary" disabled={!f.content.trim()}>{create ? "Add" : "Save"}</button>
+      </div>
+    </form>
+  );
+}
 
 /** What the agent remembers: view, edit, delete, export. */
 export function Memory({ onError, menuButton }: { onError: (e: unknown) => void; menuButton: React.ReactNode }) {
   const [items, setItems] = useState<MemoryItem[] | null>(null);
   const [error, setError] = useState("");
-  const [editing, setEditing] = useState("");  // id being edited
-  const [draft, setDraft] = useState("");
-  const [confirm, setConfirm] = useState("");  // id whose delete was clicked once
-  const fail = useCallback((e: unknown) => { onError(e); if (!(e instanceof AuthError)) setError(errorText(e)); }, [onError]);
-  const load = useCallback(() => api.memories().then((m) => { setItems(m); setError(""); }, fail), [fail]);
-  useEffect(() => { load(); }, [load]);
-
-  const save = async (id: string) => {
-    try { await api.editMemory(id, draft.trim()); setEditing(""); await load(); } catch (e) { fail(e); }
-  };
-  const [adding, setAdding] = useState("");
-  const [q, setQ] = useState("");  // search: content or the chat it came from
+  const [editing, setEditing] = useState("");  // name being edited
+  const [confirm, setConfirm] = useState("");  // name whose delete was clicked once
+  const [q, setQ] = useState("");  // search: name, description or content
   const [searching, setSearching] = useState(false);  // the search icon opens the field
-  const [view, setView] = useState<"all" | "global" | "agent">("all");
-  const [addOpen, setAddOpen] = useState(false);  // "New memory" opens the add field
-  const add = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!adding.trim()) return;
-    try { await api.addMemory(adding.trim()); setAdding(""); setAddOpen(false); await load(); } catch (e) { fail(e); }
+  const [addOpen, setAddOpen] = useState(false);  // "New memory" opens the form
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [kind, setKind] = useState<Kind>(0);
+  const [showAll, setShowAll] = useState(false);  // long lists start with the first PAGE rows
+  const fail = useCallback((e: unknown) => { onError(e); if (!(e instanceof AuthError)) setError(errorText(e)); }, [onError]);
+  const [chats, setChats] = useState(new Map<string, string>());
+  const load = useCallback(() => api.memories().then((m) => { setItems(m); setError(""); }, fail), [fail]);
+  useEffect(() => { load(); api.sessions().then((s) => setChats(new Map(s.map((x) => [x.id, x.title ?? ""]))), () => {}); }, [load]);
+
+  const add = async (f: Fields) => {
+    try { await api.addMemory({ content: f.content, level: f.level }); setAddOpen(false); await load(); } catch (e) { fail(e); }
   };
-  const remove = async (id: string) => {
-    if (confirm !== id) return setConfirm(id);  // first click asks, second deletes (like session delete)
+  const save = async (name: string, f: Fields) => {
+    try { await api.editMemory(name, { description: f.description, level: f.level, content: f.content }); setEditing(""); await load(); } catch (e) { fail(e); }
+  };
+  const remove = async (name: string) => {
+    if (confirm !== name) return setConfirm(name);  // first click asks, second deletes (like session delete)
     setConfirm("");
-    try { await api.deleteMemory(id); await load(); } catch (e) { fail(e); }
+    try { await api.deleteMemory(name); await load(); } catch (e) { fail(e); }
+  };
+  const removeAll = async () => {
+    try { await api.deleteAllMemory(); setConfirmAll(false); await load(); } catch (e) { fail(e); }
   };
   const exportAll = async () => {
     try {
@@ -48,12 +130,17 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
       URL.revokeObjectURL(url);
     } catch (e) { fail(e); }
   };
+  const needle = q.trim().toLowerCase();
+  const searched = matches(items ?? [], q);
+  const count = (k: Kind) => (!k ? searched.length : searched.filter((m) => m.level === k).length);
+  const found = matches(searched, "", kind);
+  const sorted = [...found].sort((a, b) => Number(b.level === 5) - Number(a.level === 5));  // Diamond first
+  const list = showAll || needle ? sorted : sorted.slice(0, PAGE);
 
   return (
     <main className="memory">
       <header className="home-head">{menuButton}</header>
       <div className="memory-body">
-        {/* title row carries the actions (search, export, add); the tabs get their own row, so they fit on a phone */}
         <div className="page-head">
           <h1 className="page-title">Memory</h1>
           <span className="spacer" />
@@ -66,77 +153,36 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
             <button className="ghost icon" aria-label="Search" title="Search" disabled={!items?.length} onClick={() => setSearching(true)}><IconSearch /></button>
           )}
           <button className="ghost icon" onClick={exportAll} disabled={!items?.length} aria-label="Export" title="Export all as JSON"><IconDownload /></button>
-          <button className="primary new-mem" aria-label="New memory" onClick={() => { setAddOpen(true); setView((v) => (v === "agent" ? "all" : v)); }}><IconPlus size={16} />New<span className="only-desktop">&nbsp;memory</span></button>
+          <button className="ghost icon" onClick={() => setConfirmAll(true)} disabled={!items?.length} aria-label="Delete all memory" title="Delete all memory"><IconTrash /></button>
+          <button className="primary new-mem" aria-label="New memory" onClick={() => setAddOpen(true)}><IconPlus size={16} />New<span className="only-desktop">&nbsp;memory</span></button>
         </div>
-        <div className="mem-toolbar">
-          <div className="tabs" role="tablist">
-            {([["all", "All"], ["global", "About you"], ["agent", "Simp's notes"]] as const).map(([v, label]) => (
-              <button key={v} role="tab" aria-selected={view === v} className="tab" onClick={() => setView(v)}>{label}</button>
-            ))}
-          </div>
-        </div>
-        {addOpen && (
-          <form className="mem-add" onSubmit={add}>
-            <IconPlus size={16} />
-            <input value={adding} autoFocus onChange={(e) => setAdding(e.target.value)} maxLength={500}
-              onKeyDown={(e) => e.key === "Escape" && (setAdding(""), setAddOpen(false))}
-              placeholder="Something Simp should know about you…" aria-label="Add a memory" />
-            <button className="primary" disabled={!adding.trim()}>Add</button>
-            <button type="button" className="ghost" onClick={() => { setAdding(""); setAddOpen(false); }}>Cancel</button>
-          </form>
-        )}
+        <p className="muted small mem-about">What Simp remembers about you across chats. It saves notes as you talk; edit or delete anything here.{items?.length ? ` ${found.length} note${found.length === 1 ? "" : "s"}.` : ""}</p>
+        {!!items?.length && <div className="tabs" role="tablist" aria-label="Importance">
+          {KINDS.filter(([k]) => !k || k === kind || count(k) > 0).map(([k, t]) => (
+            <button key={k} role="tab" aria-selected={kind === k} className="tab" title={k === 5 ? DIAMOND_TIP : undefined} onClick={() => setKind(k)}>{!!k && <span className={`rank-dot rank-${k}`} aria-hidden />}{t} <span className="tab-count">{count(k)}</span></button>))}
+        </div>}
+        {confirmAll && <p className="error" role="alert">This erases everything Simp remembers about you and cannot be undone.{" "}
+          <button className="ghost del confirm" onClick={removeAll}>Yes, delete all</button>{" "}
+          <button className="ghost" onClick={() => setConfirmAll(false)}>Cancel</button></p>}
+        {addOpen && <MemoryForm init={BLANK} create onSave={add} onCancel={() => setAddOpen(false)} />}
         {error && <p className="error" role="alert">{error}</p>}
-        {items === null ? !error && <p className="muted">Loading…</p> : SECTIONS.filter(({ scope }) => view === "all" || view === scope).map(({ scope, title, about, empty }) => {
-          const all = items.filter((m) => m.scope === scope), needle = q.trim().toLowerCase();
-          const list = needle ? all.filter((m) => `${m.content} ${m.source_title ?? ""}`.toLowerCase().includes(needle)) : all;
-          return (
-            <section key={scope} aria-label={title}>
-              <h2>{title}</h2>
-              <p className="muted small mem-about">{about}</p>
-              {needle && all.length > 0 && list.length === 0 && <p className="muted small">No notes match “{q.trim()}”.</p>}
-              {all.length === 0 && (scope === "global"
-                ? <div className="mem-empty"><Mascot3D size={40} pixels={48} mood="asking" /><p className="muted">{empty}</p>
-                    {!addOpen && <button className="ghost" onClick={() => setAddOpen(true)}>New memory</button>}</div>
-                : <p className="muted small">{empty}</p>)}
-              {list.length > 0 && <ul className={`mem-list ${scope}`}>
-                {list.map((m) => (
-                  <li key={m.id} className="mem">
-                    {editing === m.id ? (
-                      <form onSubmit={(e) => { e.preventDefault(); save(m.id); }}>
-                        <textarea aria-label="Memory text" value={draft} autoFocus rows={3}
-                          onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setEditing("")} />
-                        <div className="row">
-                          <button className="primary" disabled={!draft.trim()}>Save</button>
-                          <button type="button" className="ghost" onClick={() => setEditing("")}>Cancel</button>
-                        </div>
-                      </form>
-                    ) : (
-                      <>
-                        <button className="ghost mem-text" title="Edit" aria-label={`Edit: ${m.content}`}
-                          onClick={() => { setEditing(m.id); setDraft(m.content); }}>{m.content}</button>
-                        <div className="mem-meta muted small">
-                          {/* fixed columns, so dates and sources line up down the list */}
-                          {!m.source_run_id ? <span className="mem-src" />
-                            : m.source_title != null
-                            ? <a className="mem-src" href={`#${m.source_run_id}`} title="Open the chat this came from">
-                                {chatName({ title: m.source_title, created: m.source_created ?? undefined })}</a>
-                            : <span className="mem-src" title="The chat this came from was deleted">Deleted chat</span>}
-                          <span className="mem-date" title={new Date(m.created * 1000).toLocaleString()}>{ago(m.created)}</span>
-                          <button className="ghost icon edit" aria-label={`Edit memory: ${m.content}`} title="Edit memory"
-                            onClick={() => { setEditing(m.id); setDraft(m.content); }}><IconEdit size={14} /></button>
-                          <button className={`ghost del ${confirm === m.id ? "confirm" : "icon"}`} aria-label="Delete memory"
-                            title="Delete memory" onClick={() => remove(m.id)} onBlur={() => setConfirm("")}>
-                            {confirm === m.id ? "Delete?" : <IconTrash size={14} />}
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>}
-            </section>
-          );
-        })}
+        {items === null ? !error && <p className="muted">Loading…</p> : (
+          <section className="mem-panel" aria-label="Memory">
+            {items.length === 0 && <div className="mem-empty"><Mascot3D size={40} pixels={48} mood="asking" /><p className="muted">Nothing remembered yet. Tell me something, or let Simp save notes as you chat.</p>
+              {!addOpen && <button className="ghost" onClick={() => setAddOpen(true)}>New memory</button>}</div>}
+            {items.length > 0 && list.length === 0 && <p className="muted small mem-empty">No notes match{needle ? ` “${q.trim()}”` : ""}{kind ? ` in ${KINDS.find(([k]) => k === kind)![1]}` : ""}.</p>}
+            <MemoryList items={list} chats={chats} actions={(m) => (
+              <>
+                <button className="ghost icon edit" aria-label={`Edit memory: ${m.description || m.name}`} title="Edit memory" onClick={() => setEditing(m.name)}><IconEdit size={14} /></button>
+                <button className={`ghost del ${confirm === m.name ? "confirm" : "icon"}`} aria-label={`Delete memory: ${m.description || m.name}`}
+                  title="Delete memory" onClick={() => remove(m.name)} onBlur={() => setConfirm("")}>
+                  {confirm === m.name ? "Delete?" : <IconTrash size={14} />}
+                </button>
+              </>)}
+              editor={(m) => editing === m.name ? <MemoryForm init={m} create={false} onSave={(f) => save(m.name, f)} onCancel={() => setEditing("")} /> : null} />
+            {list.length < sorted.length && <button className="ghost small mem-more" onClick={() => setShowAll(true)}>Show all {sorted.length}</button>}
+          </section>
+        )}
       </div>
     </main>
   );

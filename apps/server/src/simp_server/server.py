@@ -43,6 +43,7 @@ from simp_agent.coding import clean_locale, clean_location
 from simp_agent.ai import (AssistantMessage, Context, Model, ThinkingContent, ToolResultMessage, UserMessage, from_dict,
                            to_dict)
 from simp_agent.plugins import build_plugins
+from simp_agent.memory_store import DESC_MAX, MEM_ITEM_MAX, MdMemoryStore, MemoryLog, delete_user_memory
 from simp_agent.plugins.memory import Memory
 from simp_agent.plugins.office import Office
 from simp_server import policy
@@ -58,7 +59,6 @@ from .user_skills import UserSkills
 from .sandboxes.toolset import DECK_DIR, OFFICE_REFERENCE_DOCX
 from .connections import STATE_TTL, Connections, UserMcp, providers
 from .fake import sse
-from .store import MEM_ITEM_MAX, DbMemoryStore
 from . import web_tools
 from .web_tools import Web
 
@@ -173,8 +173,24 @@ class PersonaGen(BaseModel):
     image: str = Field("", max_length=1_500_000, pattern=r"^(data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)?$")
 
 
-class MemoryEdit(BaseModel):
+class MemoryEdit(BaseModel):  # name is checked by the store (400): it also knows the reserved ones
+    name: str | None = None  # missing: made from the description (never overwrites an existing fact)
     content: str = Field(min_length=1, max_length=MEM_ITEM_MAX)
+    description: str | None = Field(None, max_length=DESC_MAX)
+    level: int = Field(3, ge=1, le=5)
+
+
+def mem_slug(text: str) -> str:
+    """"Gia đình Sara" -> "gia-dinh-sara": ASCII-folded, a-z0-9 and -, at most 60 chars."""
+    import unicodedata
+    t = unicodedata.normalize("NFKD", text.lower().replace("đ", "d")).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", t)[:60].strip("-") or "note"
+
+
+class MemoryPatch(BaseModel):
+    content: str | None = Field(None, min_length=1, max_length=MEM_ITEM_MAX)
+    description: str | None = Field(None, max_length=DESC_MAX)
+    level: int | None = Field(None, ge=1, le=5)
 
 
 def load_plugin(path: str):
@@ -233,7 +249,7 @@ log = logging.getLogger("simp_server")
 
 def core_plugins(profile: dict) -> list[str]:
     """Profile plugin names minus the always-on ones (web lives in the server, redact_secrets is added first,
-    memory is always on with a per-user DbMemoryStore; plain "memory" would share one file dir across users)."""
+    memory is always on with a per-agent MdMemoryStore; plain "memory" would share one file dir across users)."""
     return [n for n in profile.get("plugins", []) if n not in ("redact_secrets", "web", "memory")]
 
 
@@ -266,8 +282,8 @@ class Run:
             context_file=False,  # a general agent: no AGENTS.md/CLAUDE.md (reading them woke the sandbox on every first message)
             get_api_key=mgr.api_key_for(self.model), approve=self.approve,
             messages=[from_dict(e["data"]) for e in entries if e["type"] == "msg"],
-            plugins=[policy.Policy(self.verdict), *build_plugins(["redact_secrets", *core_plugins(self.profile)]), Web(mgr.keys.get("TAVILY_API_KEY"), extract=self.extract), Memory(store=DbMemoryStore(
-                mgr.store.mem, row["user_id"], row["agent_id"], row["id"], mgr.redact.mask)), self.mcp, SandboxSync(env), self.user_edits,
+            plugins=[policy.Policy(self.verdict), *build_plugins(["redact_secrets", *core_plugins(self.profile)]), Web(mgr.keys.get("TAVILY_API_KEY"), extract=self.extract), Memory(store=MdMemoryStore(
+                mgr.mem_root, row["user_id"], row["agent_id"], mgr.mem_log, mgr.redact.mask, session_id=row["id"])), self.mcp, SandboxSync(env), self.user_edits,
                      *([skills_mod.plugin(mgr.uskills.source(self.user_id), lambda: self.enabled_skills()), Office(OFFICE_REFERENCE_DOCX, DECK_DIR)] if self.has_skills else [])],
             plugin_config={"redact_secrets": {"secrets": list(mgr.keys.values())}},
             locale=row.get("locale"), timezone=row.get("timezone"), location=row.get("location"))
@@ -739,8 +755,10 @@ class SessionManager:
         self.tools_seen: dict[str, dict] = dict()  # user -> app -> tool -> needs approval (portal detail page)
         self.uskills: UserSkills | None = None  # set by create_app (needs the workspace store)
         self.limits = budget.limits(settings)
-        self.redact = RedactSecrets()  # same mask for memory_save content (RedactSecrets never sees tool args)
+        self.redact = RedactSecrets()  # same mask for memory_write content (RedactSecrets never sees tool args)
         self.redact.setup(None, {"secrets": list(self.keys.values())})
+        self.mem_root = Path(settings["data_dir"]) / "memory"  # Markdown facts: <user>/<agent>/*.md
+        self.mem_log = MemoryLog(self.mem_root / "log.db")
         self.runs: dict[str, Run] = dict()
         self.last_used: dict[str, float] = dict()
         self.idle_s = settings.get("idle_minutes", 15) * 60
@@ -886,6 +904,7 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
             await mgr.close_run(run)
         if hasattr(sandbox, "close_all"):
             await sandbox.close_all()
+        mgr.mem_log.close()
         await store.close()
 
     app = FastAPI(lifespan=lifespan)
@@ -1002,29 +1021,63 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
                 "paused": mgr.paused(),
                 "billing_enabled": billing[0], "points_balance": c.get("balance"), "points_granted": c.get("granted")}
 
+    async def mem_store(u, agent: str | None) -> MdMemoryStore:
+        """The user's memory for ?agent= (default agent if absent); an agent that is not theirs is a 404."""
+        mine = set(await store.agent_ids(u["id"]))
+        if agent and agent not in mine:
+            raise HTTPException(404, "no such agent")
+        return MdMemoryStore(mgr.mem_root, u["id"], agent or await store.default_agent(u["id"]), mgr.mem_log, mgr.redact.mask)
+
+    def mem_json(f: dict) -> dict:
+        return {k: f[k] for k in ("name", "description", "level", "updated", "content", "provenance")}
+
     @app.get("/api/memories")
-    async def list_memories(u=Depends(user)):
-        return await store.memories(u["id"])
+    async def list_memories(agent: str | None = None, u=Depends(user)):
+        return [mem_json(f) for f in await asyncio.to_thread((await mem_store(u, agent)).list)]
 
     @app.get("/api/memories/export")
-    async def export_memories(u=Depends(user)):
-        return JSONResponse(await store.memories(u["id"]),
+    async def export_memories(agent: str | None = None, u=Depends(user)):
+        return JSONResponse([mem_json(f) for f in await asyncio.to_thread((await mem_store(u, agent)).list)],
                             headers={"content-disposition": 'attachment; filename="memories.json"'})
 
     @app.post("/api/memories")
-    async def add_memory(m: MemoryEdit, u=Depends(user)):
-        return {"id": await store.add_memory(u["id"], mgr.redact.mask(m.content.strip()))}
+    async def add_memory(m: MemoryEdit, agent: str | None = None, u=Depends(user)):
+        if not m.content.strip():
+            raise HTTPException(400, "content is empty")
+        content = m.content.strip()
+        desc = m.description if m.description is not None else content.splitlines()[0][:200]
+        ms = await mem_store(u, agent)
+        if m.name is not None:
+            names = [m.name]
+        else:  # auto name: skip names in use, so a new note never replaces an old one
+            base, taken = mem_slug(desc or content), {f["name"] for f in await asyncio.to_thread(ms.list)}
+            names = [n for n in (base if i < 2 else f"{base[:56]}-{i}" for i in range(1, 100)) if n not in taken][:5]
+        for i, name in enumerate(names):
+            try:
+                return {"result": await asyncio.to_thread(ms.write, name, content, desc, m.level, "user"), "name": name}
+            except ValueError as e:  # e.g. a reserved name: an auto name tries the next one
+                if i == len(names) - 1:
+                    raise HTTPException(400, str(e))
 
-    @app.patch("/api/memories/{mid}")
-    async def edit_memory(mid: str, m: MemoryEdit, u=Depends(user)):
-        if not await store.update_memory(u["id"], mid, mgr.redact.mask(m.content)):
+    @app.patch("/api/memories/{name}")
+    async def edit_memory(name: str, m: MemoryPatch, agent: str | None = None, u=Depends(user)):
+        new = m.model_dump()
+        if not await asyncio.to_thread(lambda ms: ms.patch(name, **new), await mem_store(u, agent)):
             raise HTTPException(404, "no such memory")
         return {"ok": True}
 
-    @app.delete("/api/memories/{mid}")
-    async def delete_memory(mid: str, u=Depends(user)):
-        if not await store.delete_memory(u["id"], mid):
+    @app.delete("/api/memories/{name}")
+    async def delete_memory(name: str, agent: str | None = None, u=Depends(user)):
+        if not await asyncio.to_thread((await mem_store(u, agent)).delete, name, "user"):
             raise HTTPException(404, "no such memory")
+        return {"ok": True}
+
+    @app.delete("/api/memories")
+    async def delete_all_memories(u=Depends(user)):
+        await asyncio.to_thread(delete_user_memory, mgr.mem_root, mgr.mem_log, u["id"])
+        for aid in await store.agent_ids(u["id"]):
+            await asyncio.to_thread(mgr.mem_log.add, u["id"], aid, "dream", None, "dreamy",
+                                    query="memory deleted by user; learn only from new chats")
         return {"ok": True}
 
     @app.get("/api/persona")

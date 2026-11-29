@@ -145,9 +145,9 @@ Real code: [store.py](../../apps/server/src/simp_server/store.py) — `SqliteSto
 
 ### Agents and memories
 
-Ana told her agent last week that she writes Python 3.12. Today she opens a new session and expects it to still know. In [22 · Memory](22-profiles-plugins.md#memory-remember-across-sessions) the notes lived in files; on the server they live in `simp.db`, so they follow Ana, not the machine.
+Ana told her agent last week that she writes Python 3.12. Today she opens a new session and expects it to still know. In [22 · Memory](22-profiles-plugins.md#memory-remember-across-sessions) the facts were files in one folder; on the server each user and agent gets a folder under the server's data dir, so they follow Ana, not the machine.
 
-Each user has at least one **agent** (a row in `agents`: name and persona), and each session row has an `agent_id` that says which agent runs it. The `memories` table holds the notes: one row per note, with `user_id`, `scope` and `content`. A `"global"` note (a fact about Ana) has `agent_id` NULL, so all her agents see it; an `"agent"` note (a lesson from a task) belongs to one agent. Every query has `user_id=?`, so Bob never reads Ana's notes. The `Run` reads and writes them through `DbMemoryStore` ([25](25-server-run.md#how-does-the-server-plug-into-the-agentsession)); how a memory store works is in [22](22-profiles-plugins.md#memory-remember-across-sessions), not repeated here.
+Each user has at least one **agent** (a row in `agents`: name and persona), and each session row has an `agent_id` that says which agent runs it. Each agent has its own folder of Markdown facts, `<data_dir>/memory/<user>/<agent>/`, one file per fact, and nothing is shared between agents. The uses and edits of facts go to a `memory_log` table in `<data_dir>/memory/log.db`, not `simp.db`. The folder is built from the server's ids, so Bob never reads Ana's facts. The `Run` reads and writes them through `MdMemoryStore` ([25](25-server-run.md#how-does-the-server-plug-into-the-agentsession)); how the store works is in [22](22-profiles-plugins.md#memory-remember-across-sessions), not repeated here.
 
 Ana can also see and fix her notes herself, through REST:
 
@@ -160,7 +160,7 @@ Ana can also see and fix her notes herself, through REST:
 
 A wrong id, or someone else's id, gets `404`.
 
-Real code: [store.py](../../apps/server/src/simp_server/store.py) — `SqliteStore.memories`, `DbMemoryStore`; [server.py](../../apps/server/src/simp_server/server.py) — the `/api/memories` routes.
+Real code: [store.py](../../apps/server/src/simp_server/store.py) — `SqliteStore.agent_ids`; [memory_store.py](../../packages/simp_agent/src/simp_agent/memory_store.py) — `MdMemoryStore`; [server.py](../../apps/server/src/simp_server/server.py) — the `/api/memories` routes.
 
 <a id="connections"></a>
 
