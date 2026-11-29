@@ -524,3 +524,9 @@ details[open] > summary .chev { transform: rotate(90deg); }
 .cell-bar button { padding: 2px 10px; min-height: 0; height: 24px; font-size: var(--fs-xs); }
 .cell-bar .spacer { display: none; }
 .cell-note-err { color: var(--err); }
+
+/* ```svg block in an answer: a diagram drawn in the flow of the text */
+.md .svg-block { margin: 10px 0 14px; }
+.md .svg-block svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.md .svg-block .svg-in { animation: svg-in .45s ease-out both; }
+@keyframes svg-in { from { opacity: 0 } }
