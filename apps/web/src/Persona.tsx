@@ -346,6 +346,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
                     {outfits && <span className={`persona-count ${full(slot) ? "full" : ""}`} title={`${count(slot)} of ${MAX_OUTFITS} ${NOUN[slot]}s saved`}>{count(slot)}/{MAX_OUTFITS}</span>}
                     <button className="ghost persona-piece-pic" disabled={working} aria-label={`Change ${label}`} title="Change from collection"
                       aria-expanded={picker === slot} aria-haspopup="dialog" onClick={() => setPicker((x) => (x === slot ? null : slot))}>
+                      {working && (c.wear || c.paint) && <span className="persona-piece-busy" aria-hidden="true"><span className="persona-dot" /></span>}
                       {c.wear ? <ItemView wear={c.wear} /> : c.paint ? <FaceView paint={c.paint} /> : <span className="persona-piece-empty" aria-hidden="true">{working ? <span className="persona-dot" /> : <SlotShape slot={slot} />}</span>}
                     </button>
                     {picker === slot && (
@@ -371,7 +372,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
                       </div>
                     )}
                     <b className="small persona-piece-label">{label}</b>
-                    {working ? <span className="muted small" role="status">{st?.tries ? `Fixing (${st.tries}/${FIX_TRIES})…` : "Drawing…"}</span>
+                    {working ? <span className="persona-sr" role="status">{st?.tries ? `Fixing the ${NOUN[slot]} (${st.tries}/${FIX_TRIES})` : `Drawing the ${NOUN[slot]}`}</span>
                       : state === "failed" ? <span className="persona-note small" role="status" title={note}>Couldn't draw</span>
                       : !code ? <span className="muted small">No {NOUN[slot]} yet</span> : null}
                     {!busy && (

@@ -504,7 +504,9 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .persona-drawer .outfit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: var(--sp-2); list-style: none; margin: var(--sp-2) 0 0; padding: 0; }
 @keyframes persona-in { from { transform: translateX(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .persona-drawer { animation: none; } }
-.persona-piece-pic { padding: 0; border-radius: 10px; cursor: pointer; }
+.persona-piece-pic { position: relative; padding: 0; border-radius: 10px; cursor: pointer; }
+.persona-piece-busy { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: color-mix(in srgb, var(--bg) 55%, transparent); }
+.persona-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .persona-piece-pic:hover:not(:disabled) { background: var(--hover); }
 /* quick picker: a small popover under the piece card, saved pieces of that slot only */
 .persona-stage { position: relative; }
