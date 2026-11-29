@@ -251,13 +251,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
   const goLook = (l: Look) => { setDraft((d) => ({ ...d, ...l })); setSteps({}); };
   const [input, setInput] = useState("");
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatWide, setChatWide] = useState(false);  // the chat as a big window over the page (Simp shown small in its header)
-  useEffect(() => {
-    if (!chatWide) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setChatWide(false); };
-    addEventListener("keydown", esc);
-    return () => removeEventListener("keydown", esc);
-  }, [chatWide]);  // the chat opens with the first message, over the form
+  // the chat opens with the first message, over the form
   const thread = useRef<HTMLDivElement>(null);
   useEffect(() => { thread.current?.scrollTo({ top: thread.current.scrollHeight }); }, [msgs, routing]);
 
@@ -480,16 +474,16 @@ export function Persona({ onError, menuButton, profiles, models }: {
                 )}
               </div>
               {msgs.length > 0 && !chatOpen && (
-                // the closed chat, as a peek at its last lines and its input: click anywhere to go back in
-                <button className="persona-peek" onClick={() => setChatOpen(true)} aria-label="Continue the outfit chat">
+                // the chat folded down: the same window, showing only its title bar, last lines and input; click to unfold
+                <button className="persona-peek" onClick={() => setChatOpen(true)} aria-label="Open the outfit chat">
+                  <span className="persona-chat-head">
+                    <span className="persona-chat-title"><b>Outfit chat</b><span className="muted small">{looks.length > 1 ? `${looks.length} versions` : "Pick up where you left off"}</span></span>
+                    <span className="persona-peek-open" aria-hidden="true"><IconExpand size={16} /></span>
+                  </span>
                   <span className="persona-peek-thread" aria-hidden="true">
-                    {msgs.slice(-3).map((m, i) => <span key={i} className={`persona-msg ${m.role} ${m.failed ? "failed" : ""}`}>{m.version && <b className="persona-msg-v">v{m.version} · </b>}{m.text}</span>)}
+                    {msgs.slice(-2).map((m, i) => <span key={i} className={`persona-msg ${m.role} ${m.failed ? "failed" : ""}`}>{m.version && <b className="persona-msg-v">v{m.version} · </b>}{m.text}</span>)}
                   </span>
-                  <span className="persona-peek-input">
-                    <span className="muted">Continue the chat…</span>
-                    {looks.length > 1 && <span className="muted small">{looks.length} versions</span>}
-                    <span className="persona-go" aria-hidden="true"><IconChevron size={16} /></span>
-                  </span>
+                  <span className="persona-peek-input"><span className="muted">Tell Simp what to change…</span></span>
                 </button>
               )}
               {msgs.length === 0 && <>
@@ -530,14 +524,10 @@ export function Persona({ onError, menuButton, profiles, models }: {
 
             {chatOpen && (
               <>
-              {chatWide && <div className="persona-scrim" aria-hidden="true" onClick={() => setChatWide(false)} />}
-              <section className={`persona-chatpanel ${chatWide ? "wide" : ""}`} role={chatWide ? "dialog" : undefined} aria-label="Outfit chat">
+              <section className="persona-chatpanel" aria-label="Outfit chat">
                 <div className="persona-chat-head">
-                  {chatWide && <span className="persona-chat-simp" aria-hidden="true"><Mascot3D size={44} pixels={40} fit skin={shown} paint={face.paint} working={busy} /></span>}
                   <span className="persona-chat-title"><b>Outfit chat</b><span className="muted small">Only what you ask for changes</span></span>
-                  <button className="ghost icon" aria-label={chatWide ? "Make the chat smaller" : "Make the chat bigger"} title={chatWide ? "Smaller" : "Bigger"}
-                    onClick={() => setChatWide((x) => !x)}>{chatWide ? <IconCompact size={16} /> : <IconExpand size={16} />}</button>
-                  <button className="ghost icon" aria-label="Close outfit chat" title="Close" onClick={() => { setChatOpen(false); setChatWide(false); }}><IconX size={16} /></button>
+                  <button className="ghost icon" aria-label="Fold the outfit chat" title="Fold" onClick={() => setChatOpen(false)}><IconCompact size={16} /></button>
                 </div>
                 <div className="persona-thread" ref={thread} aria-live="polite">
                   {msgs.length === 0 && <p className="muted small persona-chat-empty">{worn() ? "Tell Simp what to change, like \"make the hat red\", or describe a new look." : "Describe a look, or add a picture. Then keep chatting to change it."}</p>}
