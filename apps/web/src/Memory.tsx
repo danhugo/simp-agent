@@ -16,8 +16,8 @@ export function matches(items: MemoryItem[], q: string, kind: Kind = "all"): Mem
 }
 const BLANK: Fields = { name: "", description: "", level: 3, content: "" };
 
-/** Importance in user words: only 4 and 5 get a label; 5 is always in Simp's prompt. */
-const IMPORTANCE: Partial<Record<MemoryItem["level"], string>> = { 4: "Important", 5: "Always remembered" };
+/** Importance in user words; 5 is always in Simp's prompt. */
+const IMPORTANCE: Record<MemoryItem["level"], string> = { 1: "Normal", 2: "Normal", 3: "Normal", 4: "Important", 5: "Always remembered" };
 const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** The content, unless it only repeats the description. */
 export const extra = (m: Pick<MemoryItem, "description" | "content">) => {
@@ -56,7 +56,7 @@ export function MemoryList({ items, chats, actions, editor }: { items: MemoryIte
               </details>
               <div className="mem-meta muted small">
                 {src && <a href={`#${src}`} className="mem-src">From chat: {chats!.get(src) || "Untitled"}</a>}
-                <span className="mem-imp">{label && <span className={m.level === 5 ? "badge always" : "badge"}
+                <span className="mem-imp">{label && <span className={`badge ${m.level === 5 ? "always" : m.level === 4 ? "important" : "quiet"}`}
                   title={m.level === 5 ? "Always in Simp's mind, in every chat" : undefined}>{label}</span>}</span>
                 <span className="mem-date" title={m.updated}>{daysAgo(m.updated)}</span>
                 {actions?.(m)}

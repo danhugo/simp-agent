@@ -239,6 +239,8 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .mem .mem-text { margin-left: calc(14px + var(--sp-2)); color: var(--muted); }
 .badge.always { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); text-transform: none; }
 .mem .badge { text-transform: none; }
+.badge.important { color: var(--text); }
+.badge.quiet { background: none; box-shadow: inset 0 0 0 1px var(--border); }
 .mem-meta { margin-top: 0; flex: none; }
 .mem-src { color: var(--muted); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .mem-src:hover { color: var(--text); }
