@@ -20,6 +20,10 @@ def test_parse_and_prompts():
     assert [r for r, _ in ts] == ["user", "assistant", "user", "assistant", "user"]
     assert ts[0][1] == "FIRST" and "B" in ts[3][1] and "add stripes" in ts[4][1]
     assert "covers the eyes" in persona.turns([], "F", "x", "BAD", "covers the eyes")[-1][1]
+    # the other pieces changed since the first turn: shown in the new turn, the first turn stays as it was
+    ts = persona.turns([{"user": "", "code": "A", "other": "OLD"}], "FIRST", "red", other_now="NEW")
+    assert ts[0][1] == "FIRST" and "NEW" in ts[-1][1]
+    assert "NEW" not in persona.turns([{"user": "", "code": "A", "other": "NEW"}], "F", "red", other_now="NEW")[-1][1]
     # outfit chat routing: a change to a worn piece, a new piece, junk
     assert persona.parse_route('{"pieces":["hat"],"fresh":false,"reply":"ok"}', ["hat", "bottom"]) == {"pieces": ["hat"], "fresh": False, "reply": "ok"}
     assert persona.parse_route('{"pieces":["face"],"fresh":false}', ["hat"])["fresh"] is True

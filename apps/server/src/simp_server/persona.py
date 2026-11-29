@@ -224,13 +224,16 @@ Change only what the user asked for and keep everything else (shapes, colors, si
 full new code only, inside <code></code>."""
 
 
-def turns(history: list[dict], first: str, edit: str, code: str = "", error: str = "") -> list[tuple[str, str]]:
+def turns(history: list[dict], first: str, edit: str, code: str = "", error: str = "", other_now: str = "") -> list[tuple[str, str]]:
     """A piece's chat as (role, text) turns, oldest first, so a prompt cache serves every earlier turn.
     history: earlier turns of this piece [{user, code}], the first one's user being the full first message."""
     out: list[tuple[str, str]] = []
     for i, h in enumerate(history):
         out += [("user", h["user"] if i else first), ("assistant", f"<code>\n{h['code']}\n</code>")]
-    out.append(("user", TURN.format(edit=edit)))
+    now = TURN.format(edit=edit)
+    if other_now and other_now != (history[0].get("other", "") if history else ""):  # the other pieces changed since
+        now = "The other pieces now look like this:\n" + CONTEXT.format(code=other_now) + "\n" + now
+    out.append(("user", now))
     if error:  # a retry: the failed answer and the check's error follow
         out += [("assistant", f"<code>\n{code}\n</code>"), ("user", FIX_TURN.format(error=error))]
     return out
@@ -252,7 +255,8 @@ ROUTE_SYSTEM = """You help a user dress Simp, a round mascot with 3 pieces: "hat
   "the hair", "the hat" -> hat; "the robe", "shorter", "the shirt" -> bottom; "glasses", "blush" -> face.
 - fresh: true when it asks for a new character or look (draw from scratch), false for a change to what is there.
   With no pieces worn yet, fresh is always true.
-- reply: one short sentence in the user's language saying what you will draw or change."""
+- reply: one short sentence saying what you will draw or change, written in the SAME language as the latest
+  message (English if it is unclear); never switch to another language."""
 
 
 def route_message(message: str, history: list[str], have: list[str]) -> str:

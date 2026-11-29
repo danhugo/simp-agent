@@ -257,11 +257,11 @@ export function Persona({ onError, menuButton, profiles, models }: {
 
   // each piece's chat with the model, oldest first, sent as real turns so a prompt cache serves the earlier ones;
   // the first turn's text is rebuilt by the server from the description (user: "")
-  const hist = useRef<Partial<Record<PSlot, { user: string; code: string }[]>>>({});
+  const hist = useRef<Partial<Record<PSlot, { user: string; code: string; other?: string }[]>>>({});
   const design = async (slot: PSlot, other: string, signal: AbortSignal, description: string, edit: string, base: string): Promise<string> => {
     let h = hist.current[slot] ?? [];
-    if (edit && h[h.length - 1]?.code !== base) h = [{ user: "", code: base }];  // picked from a version or the collection: start from it
-    let req: { code?: string; error?: string; edit?: string; history?: { user: string; code: string }[] } = edit ? { code: base, edit, history: h } : {};
+    if (edit && h[h.length - 1]?.code !== base) h = [{ user: "", code: base, other }];  // picked from a version or the collection: start from it
+    let req: { code?: string; error?: string; edit?: string; history?: { user: string; code: string; other?: string }[] } = edit ? { code: base, edit, history: h } : {};
     let last = "";
     for (let i = 0; i <= FIX_TRIES; i++) {
       setStep(slot, { state: i ? "fixing" : "designing", tries: i, note: req.error });
@@ -274,7 +274,8 @@ export function Persona({ onError, menuButton, profiles, models }: {
       if (!err) {
         setStep(slot, { state: "done", tries: i });
         // keep the first turn and the last few: a short history keeps requests small, the first turn keeps the look
-        const next = edit ? [...h, { user: edit, code: last }] : [{ user: "", code: last }];
+        // the first turn keeps the other pieces it was drawn next to, so it stays byte-identical (prompt cache)
+        const next = edit ? [...h, { user: edit, code: last }] : [{ user: "", code: last, other }];
         hist.current[slot] = next.length > 5 ? [next[0], ...next.slice(-4)] : next;
         return last;
       }
