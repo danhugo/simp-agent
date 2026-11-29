@@ -130,11 +130,14 @@ export function compileSkin(code: string, slot?: Slot): Wear {
     const out = wear([x, 0.02, 1.0]);
     if (out && out[0] < 0) throw new Error(`it covers the eyes: point [${x}, 0.02, 1.0] is inside the ${out[1]} part; keep the face (front, y between -0.45 and 0.5) clear. ${seen}`);
   }
-  // the whole face (eyes, brows, cheeks), just in front of the sphere: a stray lock or a high collar hides it
-  for (let lat = -20; lat <= 12; lat += 4) for (let lon = -32; lon <= 32; lon += 4) {
+  // what must show: the eyes (with a margin) and the mouth, just in front of the sphere; the rest of the face may be
+  // covered (a cowl, a helmet, a visor with eye holes), so a stray lock or a high collar is still caught
+  const open = (lon: number, lat: number) => Math.hypot(Math.abs(lon) - 18, lat - 2) < 13 || (Math.abs(lon) < 16 && lat > -24 && lat < -8);
+  for (let lat = -24; lat <= 16; lat += 3) for (let lon = -32; lon <= 32; lon += 3) {
+    if (!open(lon, lat)) continue;
     const a = (lon * Math.PI) / 180, b = (lat * Math.PI) / 180, q = [1.04 * Math.cos(b) * Math.sin(a), 1.04 * Math.sin(b), 1.04 * Math.cos(b) * Math.cos(a)];
     const out = wear(q);
-    if (out && out[0] < 0) throw new Error(`it covers the face: point [${q.map((v) => v.toFixed(2)).join(", ")}] in front of the face is inside the ${out[1]} part. The face (front, |x| < 0.7, y from -0.4 to 0.3) must stay fully clear: bangs end above y = 0.35, side hair hangs at |x| > 0.8, a bottom starts below y = -0.5. ${seen}`);
+    if (out && out[0] < 0) throw new Error(`it covers the face: point [${q.map((v) => v.toFixed(2)).join(", ")}] in front of the ${Math.abs(lon) > 6 && lat > -8 ? "eyes" : "mouth"} is inside the ${out[1]} part. The eyes (around (+-0.3, 0.03, 0.95), radius ~0.22) and the mouth (|x| < 0.27, y from -0.4 to -0.14) must stay clear; the rest of the face may be covered (with eye holes). ${seen}`);
   }
   if (slot && !touches) throw new Error(`it floats: no part touches the head (sphere of radius 1). ${seen}`);
   if (slot && misplaced / inside > 0.08) throw new Error(slot === "hat"
