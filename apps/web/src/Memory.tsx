@@ -37,7 +37,7 @@ export function daysAgo(day: string, now = new Date()): string {
 }
 
 /** The facts, in the order given: description as title, importance, then (on open) the content. `chats` maps chat id to title for "From chat". */
-export function MemoryList({ items, chats, kind = "all", actions, editor }: { items: MemoryItem[]; chats?: Map<string, string>; kind?: Kind;
+export function MemoryList({ items, chats, actions, editor }: { items: MemoryItem[]; chats?: Map<string, string>;
   actions?: (m: MemoryItem) => React.ReactNode; editor?: (m: MemoryItem) => React.ReactNode }) {
   return (
     <ul className="mem-list">
@@ -56,7 +56,7 @@ export function MemoryList({ items, chats, kind = "all", actions, editor }: { it
               </details>
               <div className="mem-meta muted small">
                 {src && <a href={`#${src}`} className="mem-src">From chat: {chats!.get(src) || "Untitled"}</a>}
-                <span className="mem-imp">{label && kindOf(m.level) !== kind && <span className={m.level === 5 ? "badge always" : "badge"}
+                <span className="mem-imp">{label && <span className={m.level === 5 ? "badge always" : "badge"}
                   title={m.level === 5 ? "Always in Simp's mind, in every chat" : undefined}>{label}</span>}</span>
                 <span className="mem-date" title={m.updated}>{daysAgo(m.updated)}</span>
                 {actions?.(m)}
@@ -171,7 +171,7 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
             {items.length === 0 && <div className="mem-empty"><Mascot3D size={40} pixels={48} mood="asking" /><p className="muted">Nothing remembered yet. Tell me something, or let Simp save notes as you chat.</p>
               {!addOpen && <button className="ghost" onClick={() => setAddOpen(true)}>New memory</button>}</div>}
             {items.length > 0 && list.length === 0 && <p className="muted small mem-empty">No notes match{needle ? ` “${q.trim()}”` : ""}{kind !== "all" ? ` in ${KINDS.find(([k]) => k === kind)![1]}` : ""}.</p>}
-            <MemoryList items={list} chats={chats} kind={kind} actions={(m) => (
+            <MemoryList items={list} chats={chats} actions={(m) => (
               <>
                 <button className="ghost icon edit" aria-label={`Edit memory: ${m.description || m.name}`} title="Edit memory" onClick={() => setEditing(m.name)}><IconEdit size={14} /></button>
                 <button className={`ghost del ${confirm === m.name ? "confirm" : "icon"}`} aria-label={`Delete memory: ${m.description || m.name}`}
