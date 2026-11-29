@@ -207,6 +207,7 @@ export interface Snapshot {
   run_started: number | null;
   server_now: number;
   parallel_tools: string[];
+  first_seq: number;
 }
 /**
  * This interface was referenced by `Protocol`'s JSON-Schema

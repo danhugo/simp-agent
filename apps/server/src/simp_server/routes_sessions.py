@@ -49,9 +49,10 @@ def mount(app: FastAPI, settings: dict, mgr, store, user, authed) -> None:
         return {"ok": True}
 
     @app.get("/api/sessions/{sid}/events")
-    async def events(sid: str, request: Request, after: int | None = None, u=Depends(user)):
+    async def events(sid: str, request: Request, after: int | None = None, tail: int = 0, u=Depends(user)):
         run = await mgr.get(u, sid)
-        first, q = run.subscribe(after if after is not None else int(request.headers.get("last-event-id") or 0))
+        first, q = run.subscribe(after if after is not None else int(request.headers.get("last-event-id") or 0),
+                                 max(0, min(tail, 1000)))
 
         async def gen():
             try:
@@ -68,3 +69,9 @@ def mount(app: FastAPI, settings: dict, mgr, store, user, authed) -> None:
                 run.subs.discard(q)
 
         return StreamingResponse(gen(), media_type="text/event-stream")
+
+    @app.get("/api/sessions/{sid}/history")
+    async def history(sid: str, before: int, turns: int = 10, u=Depends(user)):
+        """An older page of a chat (the event stream sent only its last turns): its durable events, oldest first."""
+        events, first = (await mgr.get(u, sid)).history(before, max(1, min(turns, 100)))
+        return {"events": events, "first_seq": first}

@@ -24,13 +24,15 @@ export interface ChatState {
   /** this browser's clock minus the server's, in ms (from the last snapshot) */
   skew: number;
   parallelTools: string[];  // this session's read-only tools: calls of them next to each other run at once
+  /** durable events before this seq are not loaded yet (older pages come from api.history); 0 = all loaded */
+  firstSeq: number;
 }
 
 const emptyInFlight = (): InFlight => ({ msg_id: null, thinking: "", text: "", tool_outputs: {} });
 
 export const initialState = (): ChatState => ({
   lastSeq: 0, runState: "idle", items: [], inFlight: emptyInFlight(),
-  toolOutputs: {}, results: {}, decisions: {}, pending: null, title: "", runStarted: null, skew: 0, parallelTools: [],
+  toolOutputs: {}, results: {}, decisions: {}, pending: null, title: "", runStarted: null, skew: 0, parallelTools: [], firstSeq: 0,
 });
 
 /** Append `delta` only when it starts exactly at the end of `cur`; anything else is a dup or a gap. */
@@ -90,8 +92,18 @@ export function reduce(s: ChatState, ev: ServerEvent): ChatState {
         })(),
         inFlight: ev.in_flight, toolOutputs: { ...s.toolOutputs, ...ev.in_flight.tool_outputs },
         parallelTools: ev.parallel_tools ?? s.parallelTools,
+        firstSeq: ev.first_seq || s.firstSeq,  // a reconnect sends 0 (nothing left out): keep what we know
       };
   }
+}
+
+/** Put an older page of the chat (its durable events, oldest first, ending before s.firstSeq) above what is shown. */
+export function prepend(s: ChatState, events: ServerEvent[], firstSeq: number): ChatState {
+  const old = events.filter((e) => "seq" in e && e.seq < s.firstSeq).reduce(reduce, initialState());
+  return {
+    ...s, firstSeq, items: [...old.items, ...s.items],
+    results: { ...old.results, ...s.results }, decisions: { ...old.decisions, ...s.decisions },
+  };
 }
 
 /** Offer "Continue" after a run that ended in error or was cut off by a server restart (nothing since). */

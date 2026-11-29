@@ -75,3 +75,13 @@ def test_edit_op():
     assert edit_op(CellEdit(cell="/S/row[5]", height="30.5pt"))["props"] == {"height": "30.5pt"}
     assert edit_op(CellEdit(cell="/S/col[C]", width="96; rm")) is None
     assert edit_op(CellEdit(cell="/S/../x", text="1")) is None
+
+
+def test_history_pages_start_at_user_turns():
+    from types import SimpleNamespace
+    from simp_server.run import Run
+    log = [{"seq": i, "type": "user_message" if i % 3 == 1 else "assistant_message"} for i in range(1, 10)]  # turns at 1,4,7
+    r = SimpleNamespace(log=log, page_start=lambda b, t: Run.page_start(r, b, t))
+    assert Run.page_start(r, 10, 1) == 7 and Run.page_start(r, 10, 2) == 4 and Run.page_start(r, 10, 3) == 0
+    events, first = Run.history(r, 7, 1)
+    assert first == 4 and [e["seq"] for e in events] == [4, 5, 6]

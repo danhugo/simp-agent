@@ -281,17 +281,18 @@ def commons_images(query: str, get=None, count: int = 3) -> list[dict]:
 
 
 IMAGE_MAX = 8_000_000  # bytes of one picture the server fetches
+PEEK = 64_000  # bytes read to check a found picture
 
 
 def picture_ok(url: str, get=None) -> bool:
-    """The picture loads: an image (not SVG) of at most IMAGE_MAX bytes. Broken ones are dropped when found, so the
-    page never waits on one that fails."""
+    """The picture answers as an image (not SVG). Only its first bytes are read: enough to drop broken links, without
+    fetching the whole picture twice (the proxy fetches it when shown, and refuses one over IMAGE_MAX)."""
     try:
-        _, ctype, body = (get or http_get)(url, max_bytes=IMAGE_MAX + 1)
+        _, ctype, body = (get or http_get)(url, max_bytes=PEEK)
     except WebError:
         return False
     ctype = ctype.split(";")[0].strip().lower()
-    return ctype.startswith("image/") and ctype != "image/svg+xml" and 0 < len(body) <= IMAGE_MAX
+    return ctype.startswith("image/") and ctype != "image/svg+xml" and len(body) > 0
 
 
 def find_images(query: str, key: str | None, count: int = 3, check=picture_ok) -> list[dict]:
