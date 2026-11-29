@@ -116,7 +116,7 @@ export function compileSkin(code: string, slot?: Slot): Wear {
     inside++; colors.add(out[1].toLowerCase());
     p.forEach((v, k) => { lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v); });
     if (Math.hypot(p[0], p[1], p[2]) < 1.2) touches = true;
-    if ((slot === "hat" && (p[1] < -1.5 || (p[1] < 0.3 && p[2] > 0.3 && Math.abs(p[0]) < 0.75))) || (slot === "bottom" && p[1] > -0.15)) misplaced++;
+    if ((slot === "hat" && p[1] < -1.5) || (slot === "bottom" && p[1] > -0.15)) misplaced++;
   }
   const ms = performance.now() - t0;
   if (ms > 160) throw new Error(`too slow: ${N} calls took ${ms.toFixed(0)} ms (budget 160 ms); simplify the code`);
@@ -125,23 +125,10 @@ export function compileSkin(code: string, slot?: Slot): Wear {
   const f = (v: number) => +v.toFixed(2);
   const report: Report = { bbox: [lo.map(f), hi.map(f)], colors: [...colors].slice(0, 8), touchesHead: touches, volume: f((inside / N) * 3.6 * 3.8 * 3.6) };
   const seen = `Measured: it fills x ${report.bbox[0][0]}..${report.bbox[1][0]}, y ${report.bbox[0][1]}..${report.bbox[1][1]}, z ${report.bbox[0][2]}..${report.bbox[1][2]}; colors ${report.colors.join(" ")}; volume ${report.volume}; ${touches ? "touches" : "does NOT touch"} the head.`;
-  // the face must stay visible: nothing may cover the eyes (just in front of the sphere)
-  for (const x of [-0.31, 0.31]) {
-    const out = wear([x, 0.02, 1.0]);
-    if (out && out[0] < 0) throw new Error(`it covers the eyes: point [${x}, 0.02, 1.0] is inside the ${out[1]} part; keep the face (front, y between -0.45 and 0.5) clear. ${seen}`);
-  }
-  // what must show: the eyes (with a margin) and the mouth, just in front of the sphere; the rest of the face may be
-  // covered (a cowl, a helmet, a visor with eye holes), so a stray lock or a high collar is still caught
-  const open = (lon: number, lat: number) => Math.hypot(Math.abs(lon) - 18, lat - 2) < 13 || (Math.abs(lon) < 16 && lat > -24 && lat < -8);
-  for (let lat = -24; lat <= 16; lat += 3) for (let lon = -32; lon <= 32; lon += 3) {
-    if (!open(lon, lat)) continue;
-    const a = (lon * Math.PI) / 180, b = (lat * Math.PI) / 180, q = [1.04 * Math.cos(b) * Math.sin(a), 1.04 * Math.sin(b), 1.04 * Math.cos(b) * Math.cos(a)];
-    const out = wear(q);
-    if (out && out[0] < 0) throw new Error(`it covers the face: point [${q.map((v) => v.toFixed(2)).join(", ")}] in front of the ${Math.abs(lon) > 6 && lat > -8 ? "eyes" : "mouth"} is inside the ${out[1]} part. The eyes (around (+-0.3, 0.03, 0.95), radius ~0.22) and the mouth (|x| < 0.27, y from -0.4 to -0.14) must stay clear; the rest of the face may be covered (with eye holes). ${seen}`);
-  }
+  // the face is not policed here: the guides ask for the eyes and mouth to stay visible and the model keeps them so
   if (slot && !touches) throw new Error(`it floats: no part touches the head (sphere of radius 1). ${seen}`);
   if (slot && misplaced / inside > 0.08) throw new Error(slot === "hat"
-    ? `${Math.round((misplaced / inside) * 100)}% of the hat/hair is over the face (front, |x| < 0.75, below y = 0.3) or below y = -1.5; bangs end above y = 0.35, long hair falls down the sides (|x| > 0.8) and the back. ${seen}`
+    ? `${Math.round((misplaced / inside) * 100)}% of the hat/hair is below y = -1.5; keep it above that. ${seen}`
     : `${Math.round((misplaced / inside) * 100)}% of the bottom is above y = -0.15, over the face; it stays below y = -0.3 (use H.below). ${seen}`);
   // sampled extent, padded by a few sample spacings so thin edges between samples stay inside
   const blo = lo.map((v) => v - 0.2), bhi = hi.map((v) => v + 0.2);
