@@ -10,11 +10,11 @@ export type Box = { lo: number[]; hi: number[] };
 export type Wear = ((p: number[]) => Part) & { boxes?: Box[]; grid?: number[]; solid?: { lo: number[]; n: number[]; dist: Float32Array } };
 type V = number[];
 
-const len = (x: number, y: number, z: number) => Math.hypot(x, y, z);
+const len = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z);  // Math.hypot is several times slower
 const sub = (p: V, c: V) => [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
 
 export const H = {
-  sphere: (p: V, c: V, r: number) => len(...(sub(p, c) as [number, number, number])) - r,
+  sphere: (p: V, c: V, r: number) => len(p[0] - c[0], p[1] - c[1], p[2] - c[2]) - r,
   box: (p: V, c: V, h: V) => {
     const q = sub(p, c).map((v, i) => Math.abs(v) - h[i]);
     return len(Math.max(q[0], 0), Math.max(q[1], 0), Math.max(q[2], 0)) + Math.min(Math.max(q[0], q[1], q[2]), 0);
@@ -36,13 +36,20 @@ export const H = {
   },
   /** a tapered lock of hair (or spike, horn): from root a (thickness r) to the pointed tip b, bent toward m if given */
   lock: (p: V, a: V, b: V, r: number, m?: V) => {
-    const mid = m ?? a.map((v, k) => (v + b[k]) / 2), at = (t: number) => a.map((v, k) => (1 - t) ** 2 * v + 2 * (1 - t) * t * mid[k] + t * t * b[k]);
-    let best = 9, prev = at(0);
+    // hot path (called several times per sample, ~100k samples per bake): plain numbers, no arrays
+    const mx = m ? m[0] : (a[0] + b[0]) / 2, my = m ? m[1] : (a[1] + b[1]) / 2, mz = m ? m[2] : (a[2] + b[2]) / 2;
+    let best = 9, px = a[0], py = a[1], pz = a[2];
     for (let i = 1; i <= 8; i++) {
-      const cur = at(i / 8), d = sub(cur, prev), q = sub(p, prev), L = d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1;
-      const h = Math.max(0, Math.min(1, (q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / L));
-      best = Math.min(best, len(q[0] - d[0] * h, q[1] - d[1] * h, q[2] - d[2] * h) - r * (1 - (i - 1 + h) / 8));
-      prev = cur;
+      const t = i / 8, u = 1 - t, A = u * u, B = 2 * u * t, C = t * t;
+      const cx = A * a[0] + B * mx + C * b[0], cy = A * a[1] + B * my + C * b[1], cz = A * a[2] + B * mz + C * b[2];
+      const dx = cx - px, dy = cy - py, dz = cz - pz, qx = p[0] - px, qy = p[1] - py, qz = p[2] - pz;
+      const L = dx * dx + dy * dy + dz * dz || 1;
+      let h = (qx * dx + qy * dy + qz * dz) / L;
+      h = h < 0 ? 0 : h > 1 ? 1 : h;
+      const ex = qx - dx * h, ey = qy - dy * h, ez = qz - dz * h;
+      const d = Math.sqrt(ex * ex + ey * ey + ez * ez) - r * (1 - (i - 1 + h) / 8);
+      if (d < best) best = d;
+      px = cx; py = cy; pz = cz;
     }
     return best;
   },
