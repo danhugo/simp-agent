@@ -12,7 +12,8 @@ const deg = (r: number) => (r * 180) / Math.PI;
 const LIGHT = (() => { const v = [-0.55, 0.62, 0.56]; const n = Math.hypot(...v); return v.map((x) => x / n); })();
 const FOCUS_AFTER_MS = 2 * 60 * 1000;     // 2 min of continuous work: focused (squint, sweat, tremble)
 const DBG = () => !!(globalThis as { __skinDebug?: boolean }).__skinDebug;  // set window.__skinDebug = true to see where rays miss
-const HUG = 0.06;  // about one baked grid cell: how far behind the head's surface an outfit part still shows
+const HUG = 0.06;
+const HIT = 0.02;  // a ray hits the outfit closer than this  // about one baked grid cell: how far behind the head's surface an outfit part still shows
 const OVERLOAD_AFTER_MS = 5 * 60 * 1000;  // 5 min: overloaded (> < eyes, red cheeks, steam)
 /** Short-lived or state-driven faces beyond idle/working (see public/mascot-states.html). */
 export type Mood = "idle" | "done" | "asking" | "error" | "stopped";
@@ -124,14 +125,16 @@ export function render(ctx: CanvasRenderingContext2D, N: number, pal: Pal, yaw: 
           if (zIn <= z) continue;
           z = zIn;
           let i = 0;
-          for (; i < 32 && z > zOut; i++) {
+          for (; i < 48 && z > zOut; i++) {
             part = skin(toHead(u, v, z));
-            const d = part?.[0] ?? 1;
-            if (d < 0.02) break;
+            // null = just outside the baked grid (a ray enters a box at its very edge): step one cell, never a long
+            // jump, which would leap over a thin shell and the head's front and leave a hole
+            const d = part ? part[0] : 0.05;
+            if (d < HIT) break;
             part = null;
             z -= Math.max(d, 0.02);  // baked distances are smooth: full steps are safe
           }
-          if (i === 32 && !part) ranOut = true;
+          if (i === 48 && !part) ranOut = true;
           if (part) break;
         }
         if (DBG()) {  // debug colors: purple = the ray ran out of steps, red = a hit behind the head
