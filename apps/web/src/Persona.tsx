@@ -4,7 +4,7 @@ import { ModelPicker } from "./App";
 import { errorText } from "./Chat";
 import { IconBookmark, IconBookmarked, IconCheck, IconCompact, IconExpand, IconChevron, IconPlus, IconRedo, IconStop, IconTrash, IconWand, IconX } from "./icons";
 import { Mascot3D, readPal, render, SKIN_VIEW } from "./Mascot3D";
-import { combine, compilePaint, compileSkin, getPaint, getSkin, item, setSkin, type Paint, type Slot, type Wear } from "./skin";
+import { combine, compilePaint, compileSkin, faceThroughTop, getPaint, getSkin, item, setSkin, type Paint, type Slot, type Wear } from "./skin";
 
 type PSlot = Slot | "face";  // face paint is a slot too, but paint, not a 3D piece
 const SLOTS: { slot: PSlot; label: string }[] = [{ slot: "hat", label: "Top" }, { slot: "bottom", label: "Bottom" }, { slot: "face", label: "Face" }];
@@ -306,8 +306,11 @@ export function Persona({ onError, menuButton, profiles, models }: {
         agentMsgs.current.push({ role: "assistant", content: r.text, calls: r.calls });
         if (!r.calls.length) { reply = r.text; break; }
         for (const c of r.calls) {
-          const err = check(c.code, c.slot);
+          let err = check(c.code, c.slot);
           cur[c.slot] = c.code; touched.add(c.slot);
+          if (!err && (c.slot === "hat" || c.slot === "face") && cur.hat && cur.face) {  // the mask must fill what shows through the top
+            try { err = faceThroughTop(item(cur.hat, "hat"), compilePaint(cur.face)); } catch { /* the other piece is broken: its own check says so */ }
+          }
           setDraft((d) => ({ ...d, [c.slot]: c.code }));  // show every attempt, good or not
           setStep(c.slot, err ? { state: "fixing", note: err } : { state: "done" });
           agentMsgs.current.push({ role: "tool", id: c.id, content: err ? `Not drawn, fix it: ${err}` : "ok", error: !!err });

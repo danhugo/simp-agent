@@ -166,6 +166,31 @@ export function compileSkin(code: string, slot?: Slot): Wear {
 // baking is the slow part (it calls the model's code ~100k times): the same code gives the same piece, so keep the
 // last few, and going back to a version or a saved piece is instant
 const items = new Map<string, Wear>();
+/**
+ * How the face paint meets the top: the skin seen through the top's openings, from the front and from the head turned
+ * both ways (a top floats a little off the head, so a turned head shows skin further to the side). A mask painted only
+ * over part of that leaves bare patches; returns a note for the model, or "" when it is all painted or none of it.
+ */
+export function faceThroughTop(top: Wear, paint: Paint | null): string {
+  const rad = Math.PI / 180, seen = new Set<string>();
+  for (const yaw of [-35, 0, 35]) {
+    const cy = Math.cos(yaw * rad), sy = Math.sin(yaw * rad);
+    for (let lat = -30; lat <= 44; lat += 2) for (let lon = -80; lon <= 80; lon += 2) {
+      const n = [Math.cos(lat * rad) * Math.sin(lon * rad), Math.sin(lat * rad), Math.cos(lat * rad) * Math.cos(lon * rad)];
+      const view = [sy, 0, cy];  // toward the viewer, in head space, for this turn
+      if (n[0] * view[0] + n[2] * view[2] < 0.25) continue;  // this skin faces away at this turn
+      let blocked = false;
+      for (let t = 0.02; t < 0.6 && !blocked; t += 0.03) blocked = (top([n[0] + view[0] * t, n[1], n[2] + view[2] * t])?.[0] ?? 1) < 0;
+      if (!blocked) seen.add(`${lon},${lat}`);
+    }
+  }
+  let painted = 0;
+  for (const k of seen) { const [lon, lat] = k.split(",").map(Number); const c = paint ? paint(lon, lat) : null; if (c && c !== "skin") painted++; }
+  const share = seen.size ? painted / seen.size : 0;
+  if (!paint || seen.size < 30 || share < 0.12 || share > 0.92) return "";
+  return `the face paint covers only ${Math.round(share * 100)}% of the skin that shows through the top's openings (the head turns, and the top floats a little off the head, so the skin around and beside each opening shows too); paint the mask well past the openings' edges, or drop the mask so all of it is plain skin`;
+}
+
 export const item = (code: string, slot: Slot): Wear => {
   const key = `${slot}\n${code}`;
   let w = items.get(key);
