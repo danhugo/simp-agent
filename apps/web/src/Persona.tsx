@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, AuthError, type Outfit, type Persona as P } from "./api";
 import { ModelPicker } from "./App";
 import { errorText } from "./Chat";
-import { IconBookmark, IconBookmarked, IconCheck, IconPlus, IconRedo, IconStop, IconTrash, IconWand, IconX } from "./icons";
+import { IconBookmark, IconBookmarked, IconCheck, IconEdit, IconPlus, IconRedo, IconStop, IconTrash, IconWand, IconX } from "./icons";
 import { Mascot3D, readPal, render, SKIN_VIEW } from "./Mascot3D";
 import { combine, compilePaint, compileSkin, getPaint, getSkin, item, setSkin, type Paint, type Slot, type Wear } from "./skin";
 
@@ -240,11 +240,11 @@ export function Persona({ onError, menuButton, profiles, models }: {
   /** Design one slot: ask, check in the page, send problems back, until it passes or tries run out. */
   const [refImg, setRefImg] = useState("");  // a reference picture for the model (data URL), not saved
   const imgPicker = useRef<HTMLInputElement>(null);
-  // edit mode: the composer holds a change to the pieces Simp already wears ("make the hat red"), not a new design
-  const [editing, setEditing] = useState(false);
+  // edit mode: the composer holds a change to ONE piece Simp already wears ("make it red"), not a new design
+  const [editing, setEditing] = useState<PSlot | null>(null);
   const [change, setChange] = useState("");
-  const canEdit = !!(draft.hat || draft.bottom || draft.face);
-  const editMode = editing && canEdit;
+  const editMode = !!editing && !!draft[editing];
+  const startEdit = (slot: PSlot) => { setEditing(slot); setPicker(null); setTimeout(() => document.getElementById("persona-desc")?.focus()); };
   const design = async (slot: PSlot, other: string, signal: AbortSignal, edit = ""): Promise<string> => {
     const description = draft.description?.trim() || edit || "Like the picture.";
     let req: { code?: string; error?: string; edit?: string } = edit ? { code: draft[slot] ?? "", edit } : {};
@@ -272,7 +272,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
     abort.current?.abort();
     const ctl = new AbortController();
     abort.current = ctl;
-    const todo = only ? [only] : SLOTS.map((s) => s.slot).filter((x) => picked.includes(x) && (!edit || draft[x]));  // edit: only pieces that exist
+    const todo = edit && editing ? [editing] : only ? [only] : SLOTS.map((s) => s.slot).filter((x) => picked.includes(x));
     setSteps((x) => ({ ...x, ...Object.fromEntries(todo.map((s) => [s, { state: "waiting" } as Step])) }));
     try {
       // one after the other (top, bottom, face): each piece sees the 3D pieces already there (drawn in this run, or
@@ -352,6 +352,8 @@ export function Persona({ onError, menuButton, profiles, models }: {
                           setPicker(null);
                           if (draft.description?.trim()) generate(slot); else document.getElementById("persona-desc")?.focus();
                         }}>{code ? `Redesign the ${NOUN[slot]}` : `Design a ${NOUN[slot]}`}<span className="muted small">{draft.description?.trim() ? "from your description" : "describe it in Outfit first"}</span></button>
+                        {code && <button className="ghost persona-picker-design" disabled={busy || !profile} onClick={() => startEdit(slot)}>
+                          {`Edit the ${NOUN[slot]}`}<span className="muted small">change a little, keep the rest</span></button>}
                         <button className="ghost small persona-picker-all" onClick={() => openDrawer(slot)}>See all in collection</button>
                         {pieces(slot).length === 0
                           ? <p className="muted small">Saved {NOUN[slot]}s show up here.</p>
@@ -373,6 +375,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
                     {!busy && (
                       <span className="persona-piece-acts">
                         {code && draft.description?.trim() && <button className="ghost icon" aria-label={`Redo ${label}`} title="Redo" onClick={() => generate(slot)}><IconRedo size={15} /></button>}
+                        {code && <button className={`ghost icon ${editing === slot ? "on" : ""}`} aria-label={`Edit ${label}`} aria-pressed={editing === slot} title="Edit with a prompt" onClick={() => editing === slot ? setEditing(null) : startEdit(slot)}><IconEdit size={15} /></button>}
                         {code && <button className="ghost icon" aria-label={`Remove ${label}`} title="Remove" onClick={() => clearSlot(slot)}><IconTrash size={15} /></button>}
                         {(c.wear || c.paint) && <button className="ghost icon" aria-label={has(slot) ? `${label} saved to collection` : `Save ${label} to collection`}
                           title={has(slot) ? "Saved to collection" : "Save to collection"} aria-pressed={has(slot)} disabled={has(slot)} onClick={() => full(slot) ? (openDrawer(slot), setFullNote(slot)) : keep(slot)}>
@@ -415,7 +418,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
                       e.preventDefault();
                       try { setRefImg(await shrink(f)); } catch { setError("that picture could not be read"); }
                     }}
-                    placeholder={editMode ? "What to change: make the hat red, add a feather" : "Long pink hair with a purple wizard hat and a blue skirt"}
+                    placeholder={editMode && editing ? `What to change in the ${NOUN[editing]}: make it red, add a feather`  : "Long pink hair with a purple wizard hat and a blue skirt"}
                     onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); generate(); } }} />
                   <div className="composer-bar">
                     <button type="button" className="round attach" aria-label="Add a reference picture" title="Add a reference picture"
@@ -424,9 +427,8 @@ export function Persona({ onError, menuButton, profiles, models }: {
                       const f = e.target.files?.[0]; e.target.value = "";
                       if (f) try { setRefImg(await shrink(f)); } catch { setError("that picture could not be read"); }
                     }} />
-                    {canEdit && <button type="button" className={`ghost small persona-edit-toggle ${editing ? "on" : ""}`} aria-pressed={editing} disabled={busy}
-                      title={editing ? "Back to designing a new outfit" : "Change the current outfit a little instead of starting over"}
-                      onClick={() => setEditing((x) => !x)}>Edit current</button>}
+                    {editMode && editing && <span className="persona-edit-chip small">Editing the {NOUN[editing]}
+                      <button type="button" className="ghost icon" aria-label="Stop editing" title="Back to a new design" disabled={busy} onClick={() => setEditing(null)}><IconX size={12} /></button></span>}
                     {profiles.length > 0 && <ModelPicker value={profile} options={profiles} labels={models} onChange={setProfile} />}
                     <span className="spacer" />
                     {busy ? <button className="persona-go stop" aria-label="Stop" title="Stop" onClick={stopNow}><IconStop size={16} /></button>
