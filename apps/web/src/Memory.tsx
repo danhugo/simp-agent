@@ -1,50 +1,83 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, AuthError, type MemoryItem } from "./api";
 import { errorText } from "./Chat";
-import { IconDownload, IconEdit, IconPlus, IconSearch, IconTrash } from "./icons";
+import { IconChevron, IconDownload, IconEdit, IconPlus, IconSearch, IconTrash } from "./icons";
 import { Mascot3D } from "./Mascot3D";
 
 type Fields = { name: string; description: string; level: MemoryItem["level"]; content: string };
 const BLANK: Fields = { name: "", description: "", level: 3, content: "" };
 
-/** The facts, in the order given: name, level, description, content (opens on click). `editor(m)`, when it returns a form, replaces that item's body; `actions` adds per-item buttons. */
-export function MemoryList({ items, actions, editor }: { items: MemoryItem[]; actions?: (m: MemoryItem) => React.ReactNode; editor?: (m: MemoryItem) => React.ReactNode }) {
+/** Importance in user words: only 4 and 5 get a label; 5 is always in Simp's prompt. */
+const IMPORTANCE: Partial<Record<MemoryItem["level"], string>> = { 4: "Important", 5: "Always remembered" };
+const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** The content, unless it only repeats the description. */
+export const extra = (m: Pick<MemoryItem, "description" | "content">) => {
+  const c = norm(m.content), d = norm(m.description);
+  return c && !(d && d.includes(c)) ? m.content : "";
+};
+
+/** "today", "yesterday", "5 days ago", "3 weeks ago", "2 months ago" for a "YYYY-MM-DD" day. */
+export function daysAgo(day: string, now = new Date()): string {
+  const d = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.parse(day)) / 86400000);
+  if (!(d > 0)) return "today";
+  if (d === 1) return "yesterday";
+  if (d < 14) return `${d} days ago`;
+  if (d < 60) return `${Math.floor(d / 7)} weeks ago`;
+  if (d < 365) return `${Math.floor(d / 30)} months ago`;
+  return `${Math.floor(d / 365)} year${d >= 730 ? "s" : ""} ago`;
+}
+
+/** The facts, in the order given: description as title, importance, then (on open) the content. `chats` maps chat id to title for "From chat". */
+export function MemoryList({ items, chats, actions, editor }: { items: MemoryItem[]; chats?: Map<string, string>;
+  actions?: (m: MemoryItem) => React.ReactNode; editor?: (m: MemoryItem) => React.ReactNode }) {
   return (
     <ul className="mem-list">
-      {items.map((m) => (
-        <li key={m.name} className="mem">
-          {editor?.(m) ?? <>
-          <details>
-            <summary>
-              <span className="mem-title"><strong>{m.name}</strong> <span className="badge" title="How important (1-5)">Level {m.level}</span></span>
-              {m.description && <span className="muted small mem-desc">{m.description}</span>}</summary>
-            <p className="mem-text">{m.content}</p>
-          </details>
-          <div className="mem-meta muted small">
-            <span className="mem-date">{m.updated}</span>
-            {actions?.(m)}
-          </div></>}
-        </li>
-      ))}
+      {items.map((m) => {
+        const more = extra(m), label = IMPORTANCE[m.level];
+        const src = [...m.provenance].reverse().find((id) => chats?.has(id));
+        return (
+          <li key={m.name} className={m.level === 5 ? "mem always" : "mem"}>
+            {editor?.(m) ?? <>
+              <details>
+                <summary title={more ? "Show more" : undefined}>
+                  {more ? <IconChevron size={14} className="chev" /> : <span className="chev" />}
+                  <span className="mem-title">{m.description || m.content}</span>
+                  {label && <span className={m.level === 5 ? "badge always" : "badge"}
+                    title={m.level === 5 ? "Always in Simp's mind, in every chat" : undefined}>{label}</span>}
+                </summary>
+                {more && <p className="mem-text">{more}</p>}
+              </details>
+              <div className="mem-meta muted small">
+                {src && <a href={`#${src}`} className="mem-src">From chat: {chats!.get(src) || "Untitled"}</a>}
+                <span className="mem-date" title={m.updated}>{daysAgo(m.updated)}</span>
+                {actions?.(m)}
+              </div></>}
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-/** Create (name editable) or edit (name fixed) one fact. */
-function MemoryForm({ init, create, onSave, onCancel }: { init: Fields; create: boolean; onSave: (f: Fields) => void; onCancel: () => void }) {
+const LEVELS: [MemoryItem["level"], string][] = [[3, "Normal"], [4, "Important"], [5, "Always remember"]];
+
+/** Create (just the text) or edit one fact. */
+export function MemoryForm({ init, create, onSave, onCancel }: { init: Fields; create: boolean; onSave: (f: Fields) => void; onCancel: () => void }) {
   const [f, setF] = useState(init);
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setF((p) => ({ ...p, [k]: v }));
+  const levels = init.level < 3 ? [[init.level, "Normal"] as [MemoryItem["level"], string], ...LEVELS.slice(1)] : LEVELS;
   return (
-    <form className="mem-form" onSubmit={(e) => { e.preventDefault(); onSave({ ...f, name: f.name.trim(), content: f.content.trim() }); }}
+    <form className="mem-form" onSubmit={(e) => { e.preventDefault(); onSave({ ...f, description: f.description.trim(), content: f.content.trim() }); }}
       onKeyDown={(e) => e.key === "Escape" && onCancel()}>
-      {create && <input value={f.name} autoFocus onChange={(e) => set("name", e.target.value)} maxLength={60} pattern="[a-z0-9\-]+" title="a-z, 0-9 and -" placeholder="name, like preferred-tone (a-z, 0-9, -)" aria-label="Name" />}
-      <input value={f.description} autoFocus={!create} onChange={(e) => set("description", e.target.value)} maxLength={200} placeholder="One line: what is this about?" aria-label="Description" />
-      <label className="small muted mem-level">Level <select value={f.level} onChange={(e) => set("level", Number(e.target.value) as Fields["level"])} aria-label="Level">
-        {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
-      <textarea aria-label="Memory text" value={f.content} rows={3} maxLength={500} onChange={(e) => set("content", e.target.value)} placeholder="What Simp should remember…" />
+      {!create && <input value={f.description} onChange={(e) => set("description", e.target.value)} maxLength={200} placeholder="One line: what is this about?" aria-label="Title" />}
+      <textarea aria-label="Memory text" autoFocus value={f.content} rows={3} maxLength={500} onChange={(e) => set("content", e.target.value)}
+        placeholder={create ? "What should Simp remember? e.g. My daughter Sara is allergic to peanuts." : "What Simp should remember…"} />
       <div className="row">
-        <button className="primary" disabled={!f.content.trim() || (create && !f.name.trim())}>{create ? "Add" : "Save"}</button>
+        <select value={f.level} onChange={(e) => set("level", Number(e.target.value) as Fields["level"])} aria-label="Importance">
+          {levels.map(([n, t]) => <option key={n} value={n}>{t}</option>)}</select>
+        <span className="spacer" />
         <button type="button" className="ghost" onClick={onCancel}>Cancel</button>
+        <button className="primary" disabled={!f.content.trim()}>{create ? "Add" : "Save"}</button>
       </div>
     </form>
   );
@@ -61,11 +94,12 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
   const [addOpen, setAddOpen] = useState(false);  // "New memory" opens the form
   const [confirmAll, setConfirmAll] = useState(false);
   const fail = useCallback((e: unknown) => { onError(e); if (!(e instanceof AuthError)) setError(errorText(e)); }, [onError]);
+  const [chats, setChats] = useState(new Map<string, string>());
   const load = useCallback(() => api.memories().then((m) => { setItems(m); setError(""); }, fail), [fail]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); api.sessions().then((s) => setChats(new Map(s.map((x) => [x.id, x.title ?? ""]))), () => {}); }, [load]);
 
   const add = async (f: Fields) => {
-    try { await api.addMemory(f); setAddOpen(false); await load(); } catch (e) { fail(e); }
+    try { await api.addMemory({ content: f.content, level: f.level }); setAddOpen(false); await load(); } catch (e) { fail(e); }
   };
   const save = async (name: string, f: Fields) => {
     try { await api.editMemory(name, { description: f.description, level: f.level, content: f.content }); setEditing(""); await load(); } catch (e) { fail(e); }
@@ -113,22 +147,22 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
             {items.length === 0 && <div className="mem-empty"><Mascot3D size={40} pixels={48} mood="asking" /><p className="muted">Nothing remembered yet. Tell me something, or let Simp save notes as you chat.</p>
               {!addOpen && <button className="ghost" onClick={() => setAddOpen(true)}>New memory</button>}</div>}
             {needle && items.length > 0 && list.length === 0 && <p className="muted small">No notes match “{q.trim()}”.</p>}
-            <MemoryList items={list} actions={(m) => (
+            <MemoryList items={list} chats={chats} actions={(m) => (
               <>
-                <button className="ghost icon edit" aria-label={`Edit memory: ${m.name}`} title="Edit memory" onClick={() => setEditing(m.name)}><IconEdit size={14} /></button>
-                <button className={`ghost del ${confirm === m.name ? "confirm" : "icon"}`} aria-label={`Delete memory: ${m.name}`}
+                <button className="ghost icon edit" aria-label={`Edit memory: ${m.description || m.name}`} title="Edit memory" onClick={() => setEditing(m.name)}><IconEdit size={14} /></button>
+                <button className={`ghost del ${confirm === m.name ? "confirm" : "icon"}`} aria-label={`Delete memory: ${m.description || m.name}`}
                   title="Delete memory" onClick={() => remove(m.name)} onBlur={() => setConfirm("")}>
                   {confirm === m.name ? "Delete?" : <IconTrash size={14} />}
                 </button>
               </>)}
               editor={(m) => editing === m.name ? <MemoryForm init={m} create={false} onSave={(f) => save(m.name, f)} onCancel={() => setEditing("")} /> : null} />
-            {items.length > 0 && (confirmAll ? (
-              <p className="error" role="alert">This erases everything Simp remembers about you and cannot be undone.{" "}
-                <button className="ghost del confirm" onClick={removeAll}>Yes, delete all</button>{" "}
-                <button className="ghost" onClick={() => setConfirmAll(false)}>Cancel</button></p>
-            ) : <button className="ghost danger small mem-delall" onClick={() => setConfirmAll(true)}>Delete all memory</button>)}
           </section>
         )}
+        {!!items?.length && <footer className="mem-danger">{confirmAll ? (
+          <p className="error" role="alert">This erases everything Simp remembers about you and cannot be undone.{" "}
+            <button className="ghost del confirm" onClick={removeAll}>Yes, delete all</button>{" "}
+            <button className="ghost" onClick={() => setConfirmAll(false)}>Cancel</button></p>
+        ) : <button className="ghost danger small" onClick={() => setConfirmAll(true)}>Delete all memory</button>}</footer>}
       </div>
     </main>
   );

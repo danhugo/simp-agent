@@ -167,8 +167,8 @@ async def test_memory_api_post_list_export(tmp_path):
     app, mgr, ha, hb = await _api(tmp_path)
     async with _client(app) as c:
         r = await c.post("/api/memories", json=_fact(content=f"likes tea {SECRET}"), headers=ha)
-        assert r.json() == {"result": "written"}
-        assert (await c.post("/api/memories", json=_fact(), headers=ha)).json() == {"result": "updated"}
+        assert r.json()["result"] == "written"
+        assert (await c.post("/api/memories", json=_fact(), headers=ha)).json() == {"result": "updated", "name": "tea"}
         assert (await c.post("/api/memories", json=_fact("Bad Name"), headers=ha)).status_code == 400
         assert (await c.post("/api/memories", json=_fact("core"), headers=ha)).status_code == 400
         assert (await c.post("/api/memories", json=_fact(content="  "), headers=ha)).status_code == 400
@@ -177,6 +177,19 @@ async def test_memory_api_post_list_export(tmp_path):
         ex = await c.get("/api/memories/export", headers=ha)
         assert "attachment" in ex.headers["content-disposition"] and ex.json() == [f]
         assert (await c.get("/api/memories", headers=hb)).json() == []
+    await _close(mgr)
+
+
+async def test_memory_api_auto_name(tmp_path):
+    app, mgr, ha, _ = await _api(tmp_path)
+    async with _client(app) as c:
+        new = {"content": "Gia đình: vợ là Sara", "level": 4}
+        assert (await c.post("/api/memories", json=new, headers=ha)).json() == {"result": "written", "name": "gia-dinh-vo-la-sara"}
+        assert (await c.post("/api/memories", json=new | {"content": "Gia đình: vợ là Sara!"}, headers=ha)).json()["name"] == "gia-dinh-vo-la-sara-2"
+        assert (await c.post("/api/memories", json={"content": "x", "description": "Core"}, headers=ha)).json()["name"] == "core-2"
+        facts = {f["name"]: f for f in (await c.get("/api/memories", headers=ha)).json()}
+        assert facts["gia-dinh-vo-la-sara"]["content"] == "Gia đình: vợ là Sara"
+        assert facts["gia-dinh-vo-la-sara"]["description"] == "Gia đình: vợ là Sara"
     await _close(mgr)
 
 

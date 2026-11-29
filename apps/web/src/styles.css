@@ -174,10 +174,12 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .memory-body .mem-about { margin: 0 0 var(--sp-3); }
 .memory-body ul { list-style: none; margin: 0; padding: 0; }
 /* memories: one list per section, a row per memory (text left, date/source/delete right) */
-/* memories as small notes in a grid: short, scannable, a couple hundred still fit (about 4 per row) */
-.memory-body ul.mem-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3); }
-.mem { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 112px; padding: var(--sp-3) var(--sp-3) var(--sp-2);
-  border: 0; border-radius: 12px; background: var(--panel); font-size: var(--fs-sm); line-height: 1.45; }
+.memory-body ul.mem-list { display: flex; flex-direction: column; gap: var(--sp-1); }
+.mem { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3);
+  border-radius: 10px; font-size: var(--fs-sm); line-height: 1.45; }
+.mem:hover { background: var(--panel); }
+.mem details { flex: 1; min-width: 0; }
+.mem.always { background: color-mix(in srgb, var(--warn) 8%, transparent); }
 .mem > form { flex: 1; }
 .mem-text { flex: none; min-width: 0; text-align: left; justify-content: flex-start; align-items: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); padding: 0; font-size: var(--fs-sm); align-self: stretch; margin: var(--sp-1) 0 0; }
 .mem-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-1); margin-top: auto; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
@@ -227,10 +229,19 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .mem-form input:not([type]), .mem-form input[type="text"], .mem-form textarea { width: 100%; box-sizing: border-box; margin: 0; }
 .mem-form .mem-level { display: flex; align-items: center; gap: var(--sp-2); }
 .mem-form .row { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
-.mem summary { display: flex; flex-direction: column; gap: 2px; }
-.mem-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; overflow-wrap: anywhere; }
-.mem-desc { overflow-wrap: anywhere; }
-.mem-delall { margin-top: var(--sp-4); }
+.mem summary { display: flex; align-items: baseline; gap: var(--sp-2); list-style: none; cursor: pointer; }
+.mem summary::-webkit-details-marker { display: none; }
+.mem summary .chev { flex: none; width: 14px; color: var(--muted); transition: transform .15s; align-self: center; }
+.mem details[open] summary .chev { transform: rotate(90deg); }
+.mem-title { min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+.mem .mem-text { margin-left: calc(14px + var(--sp-2)); color: var(--muted); }
+.badge.always { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); text-transform: none; }
+.mem .badge { text-transform: none; }
+.mem-meta { margin-top: 0; flex: none; }
+.mem-src { color: var(--muted); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.mem-src:hover { color: var(--text); }
+.mem-danger { margin-top: var(--sp-8); padding-top: var(--sp-4); border-top: 1px solid var(--border); }
+@media (max-width: 560px) { .mem { flex-direction: column; gap: var(--sp-1); } }
 .home-hero {
   flex: 1; display: flex; flex-direction: column; justify-content: center; gap: var(--sp-4);
   width: 100%; max-width: 760px; margin: 0 auto; padding: 0 var(--sp-5) 12vh;

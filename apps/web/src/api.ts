@@ -140,7 +140,7 @@ export const api = {
   saveToken: (provider: string, token: string) => call(`/api/connections/${provider}/token`, json({ token })),
   disconnect: (linkId: string) => call(`/api/connections/${linkId}`, { method: "DELETE" }),
   memories: async (): Promise<MemoryItem[]> => (await call("/api/memories")).json(),
-  addMemory: (m: Pick<MemoryItem, "name" | "description" | "level" | "content">) => call("/api/memories", json(m)),
+  addMemory: (m: Pick<MemoryItem, "content"> & Partial<Pick<MemoryItem, "name" | "description" | "level">>) => call("/api/memories", json(m)),
   editMemory: (name: string, patch: Partial<Pick<MemoryItem, "description" | "level" | "content">>) =>
     call(`/api/memories/${encodeURIComponent(name)}`, { ...json(patch), method: "PATCH" }),
   deleteMemory: (name: string) => call(`/api/memories/${encodeURIComponent(name)}`, { method: "DELETE" }),

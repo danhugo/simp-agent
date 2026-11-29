@@ -174,10 +174,17 @@ class PersonaGen(BaseModel):
 
 
 class MemoryEdit(BaseModel):  # name is checked by the store (400): it also knows the reserved ones
-    name: str
+    name: str | None = None  # missing: made from the description (never overwrites an existing fact)
     content: str = Field(min_length=1, max_length=MEM_ITEM_MAX)
-    description: str = Field(max_length=DESC_MAX)
+    description: str | None = Field(None, max_length=DESC_MAX)
     level: int = Field(3, ge=1, le=5)
+
+
+def mem_slug(text: str) -> str:
+    """"Gia đình Sara" -> "gia-dinh-sara": ASCII-folded, a-z0-9 and -, at most 60 chars."""
+    import unicodedata
+    t = unicodedata.normalize("NFKD", text.lower().replace("đ", "d")).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", t)[:60].strip("-") or "note"
 
 
 class MemoryPatch(BaseModel):
@@ -1037,12 +1044,20 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
     async def add_memory(m: MemoryEdit, agent: str | None = None, u=Depends(user)):
         if not m.content.strip():
             raise HTTPException(400, "content is empty")
-        try:
-            res = await asyncio.to_thread((await mem_store(u, agent)).write, m.name, m.content.strip(), m.description,
-                                          m.level, "user")
-        except ValueError as e:
-            raise HTTPException(400, str(e))
-        return {"result": res}
+        content = m.content.strip()
+        desc = m.description if m.description is not None else content.splitlines()[0][:200]
+        ms = await mem_store(u, agent)
+        if m.name is not None:
+            names = [m.name]
+        else:  # auto name: skip names in use, so a new note never replaces an old one
+            base, taken = mem_slug(desc or content), {f["name"] for f in await asyncio.to_thread(ms.list)}
+            names = [n for n in (base if i < 2 else f"{base[:56]}-{i}" for i in range(1, 100)) if n not in taken][:5]
+        for i, name in enumerate(names):
+            try:
+                return {"result": await asyncio.to_thread(ms.write, name, content, desc, m.level, "user"), "name": name}
+            except ValueError as e:  # e.g. a reserved name: an auto name tries the next one
+                if i == len(names) - 1:
+                    raise HTTPException(400, str(e))
 
     @app.patch("/api/memories/{name}")
     async def edit_memory(name: str, m: MemoryPatch, agent: str | None = None, u=Depends(user)):
