@@ -193,8 +193,6 @@ export function Preview({ sid, path, writes, onClose, onError, filesOpen, onTogg
 
 /** A placeholder shaped like the file while it loads; after 1.5 s it says the first render can take a moment. */
 function Skeleton({ name }: { name: string }) {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setSlow(true), 1500); return () => clearTimeout(t); }, []);
   const x = ext(name), k = kindOf(name);
   const shape = ["pptx", "ppt", "key", "odp"].includes(x) ? "slide"
     : ["xlsx", "xls", "ods", "csv", "tsv"].includes(x) ? "grid"
@@ -208,7 +206,6 @@ function Skeleton({ name }: { name: string }) {
       ) : (
         <div className="sheet">{Array.from({ length: shape === "image" ? 0 : 7 }, (_, i) => <i key={i} />)}</div>
       )}
-      {slow && <p className="muted small">Đang chuẩn bị bản xem…</p>}
     </div>
   );
 }
