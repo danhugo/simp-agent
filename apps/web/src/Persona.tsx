@@ -10,6 +10,7 @@ type PSlot = Slot | "face";  // face paint is a slot too, but paint, not a 3D pi
 const SLOTS: { slot: PSlot; label: string }[] = [{ slot: "hat", label: "Top" }, { slot: "bottom", label: "Bottom" }, { slot: "face", label: "Face" }];
 const FIX_TRIES = 3;  // the model gets the check's error (with what it measured) back this many times
 const IDEAS = ["a grumpy pirate", "a sleepy wizard", "a cheerful chef", "a cowboy"];
+const EDIT_IDEAS = ["another color", "a bit bigger", "a bit smaller", "add a pattern"];
 
 type Step = { state: "waiting" | "designing" | "checking" | "fixing" | "done" | "failed"; note?: string; tries?: number };
 
@@ -283,6 +284,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
           .map((k) => `// the ${k === "hat" ? "top" : "bottom"}:\n${have[k]}`).join("\n\n");
         have[slot] = await design(slot, other, ctl.signal, edit);
       }
+      if (edit) setChange("");  // done: ready for the next small change to the same piece
     } catch (e) {
       if (ctl.signal.aborted) {  // stopped by the user: slots not finished go back to how they were, no error shown
         setSteps((x) => Object.fromEntries(Object.entries(x).map(([k, s]) => [k, s && !["done", "failed"].includes(s.state) ? undefined : s])));
@@ -336,7 +338,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
                 const working = !!state && !["done", "failed"].includes(state);
                 const note = st?.note || (state === "failed" ? c.err : "");
                 return (
-                  <li key={slot} className={`persona-piece ${state ?? "empty"} ${picked.includes(slot) ? "picked" : ""}`}>
+                  <li key={slot} className={`persona-piece ${state ?? "empty"} ${picked.includes(slot) ? "picked" : ""} ${editMode && editing === slot ? "editing" : ""}`}>
                     <label className="persona-pick" title={picked.includes(slot) && picked.length === 1 ? "At least one piece is drawn" : `Draw the ${NOUN[slot]} with the wand`}>
                       <input type="checkbox" checked={picked.includes(slot)} disabled={busy || (picked.includes(slot) && picked.length === 1)}
                         onChange={() => togglePick(slot)} aria-label={`Draw ${label}`} />
@@ -369,7 +371,8 @@ export function Persona({ onError, menuButton, profiles, models }: {
                       </div>
                     )}
                     <b className="small persona-piece-label">{label}</b>
-                    {working ? <span className="muted small" role="status">{st?.tries ? `Fixing (${st.tries}/${FIX_TRIES})…` : "Drawing…"}</span>
+                    {editMode && editing === slot && !working ? <span className="muted small">Editing…</span>
+                      : working ? <span className="muted small" role="status">{st?.tries ? `Fixing (${st.tries}/${FIX_TRIES})…` : "Drawing…"}</span>
                       : state === "failed" ? <span className="persona-note small" role="status" title={note}>Couldn't draw</span>
                       : !code ? <span className="muted small">No {NOUN[slot]} yet</span> : null}
                     {!busy && (
@@ -405,11 +408,20 @@ export function Persona({ onError, menuButton, profiles, models }: {
             <section aria-labelledby="persona-look" className="persona-part">
               <h2 id="persona-look">Outfit</h2>
               <div className="persona-ideas" aria-label="Ideas">
-                {IDEAS.map((t) => <button key={t} className="suggestion" disabled={busy} onClick={() => setDraft((d) => ({ ...d, description: t }))}>{t}</button>)}
+                {editMode ? EDIT_IDEAS.map((t) => <button key={t} className="suggestion" disabled={busy} onClick={() => setChange(t)}>{t}</button>)
+                  : IDEAS.map((t) => <button key={t} className="suggestion" disabled={busy} onClick={() => setDraft((d) => ({ ...d, description: t }))}>{t}</button>)}
               </div>
               <div className="composer persona-composer">
-                <div className="composer-card expanded" onClick={(e) => { if (e.target === e.currentTarget) (e.currentTarget.querySelector("textarea") as HTMLTextAreaElement | null)?.focus(); }}>
-                  {refImg && <ul className="attached" aria-label="Reference picture"><li className="pic"><img src={refImg} alt="Reference picture" />
+                <div className={`composer-card expanded ${editMode ? "editing" : ""}`} onClick={(e) => { if (e.target === e.currentTarget) (e.currentTarget.querySelector("textarea") as HTMLTextAreaElement | null)?.focus(); }}>
+                  {editMode && editing && (
+                    <div className="persona-edit-head">
+                      <span className="persona-edit-thumb" aria-hidden="true">{compiled[editing].wear ? <ItemView wear={compiled[editing].wear!} /> : compiled[editing].paint ? <FaceView paint={compiled[editing].paint!} /> : null}</span>
+                      <span><b className="small">Editing the {NOUN[editing]}</b><span className="muted small">The rest stays as it is.</span></span>
+                      <span className="spacer" />
+                      <button type="button" className="ghost small" disabled={busy} onClick={() => setEditing(null)}>New design instead</button>
+                    </div>
+                  )}
+                  {!editMode && refImg && <ul className="attached" aria-label="Reference picture"><li className="pic"><img src={refImg} alt="Reference picture" />
                     <button type="button" className="ghost icon remove" aria-label="Remove the picture" title="Remove" disabled={busy} onClick={() => setRefImg("")}><IconX size={12} /></button></li></ul>}
                   <textarea id="persona-desc" aria-labelledby="persona-look" rows={2} maxLength={1000} value={editMode ? change : draft.description ?? ""} disabled={busy} onChange={editMode ? (e) => setChange(e.target.value) : set("description")}
                     onPaste={async (e) => {  // a pasted picture becomes the reference picture
@@ -419,16 +431,14 @@ export function Persona({ onError, menuButton, profiles, models }: {
                       try { setRefImg(await shrink(f)); } catch { setError("that picture could not be read"); }
                     }}
                     placeholder={editMode && editing ? `What to change in the ${NOUN[editing]}: make it red, add a feather`  : "Long pink hair with a purple wizard hat and a blue skirt"}
-                    onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); generate(); } }} />
+                    onKeyDown={(e) => { if (e.key === "Escape" && editMode) { setEditing(null); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); generate(); } }} />
                   <div className="composer-bar">
-                    <button type="button" className="round attach" aria-label="Add a reference picture" title="Add a reference picture"
-                      disabled={busy} onClick={() => imgPicker.current?.click()}><IconPlus size={16} /></button>
+                    {!editMode && <button type="button" className="round attach" aria-label="Add a reference picture" title="Add a reference picture"
+                      disabled={busy} onClick={() => imgPicker.current?.click()}><IconPlus size={16} /></button>}
                     <input ref={imgPicker} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
                       const f = e.target.files?.[0]; e.target.value = "";
                       if (f) try { setRefImg(await shrink(f)); } catch { setError("that picture could not be read"); }
                     }} />
-                    {editMode && editing && <span className="persona-edit-chip small">Editing the {NOUN[editing]}
-                      <button type="button" className="ghost icon" aria-label="Stop editing" title="Back to a new design" disabled={busy} onClick={() => setEditing(null)}><IconX size={12} /></button></span>}
                     {profiles.length > 0 && <ModelPicker value={profile} options={profiles} labels={models} onChange={setProfile} />}
                     <span className="spacer" />
                     {busy ? <button className="persona-go stop" aria-label="Stop" title="Stop" onClick={stopNow}><IconStop size={16} /></button>
