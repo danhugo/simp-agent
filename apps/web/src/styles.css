@@ -456,6 +456,8 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .persona .persona-composer .composer-card { padding: var(--sp-2); border-radius: 18px; }
 .persona-go { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-text); cursor: pointer; }
 .persona-go:disabled { background: color-mix(in srgb, var(--accent) 22%, var(--bg)); color: var(--bg); cursor: not-allowed; }
+.persona-edit-toggle { border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; }
+.persona-edit-toggle.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .persona-go.stop { background: var(--text); color: var(--bg); }
 .persona-ideas { display: flex; gap: var(--sp-2); overflow-x: auto; scrollbar-width: none; }
 .persona-ideas .suggestion { flex: none; white-space: nowrap; }
