@@ -1168,6 +1168,8 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
             first = persona_mod.user_message(h0.get("desc") or body.description, h0.get("other", body.other))
             msgs = [UserMessage(t) if role == "user" else AssistantMessage(content=[TextContent(t)])
                     for role, t in persona_mod.turns(body.history, first, body.edit, body.code, body.error, body.other)]
+            if body.image:  # a picture sent with this change goes with the newest turn
+                msgs[-1] = UserMessage(msgs[-1].content, images=[body.image])
             ctx = Context(persona_mod.system(body.slot), msgs, [])
         else:
             ctx = Context(persona_mod.system(body.slot), [UserMessage(persona_mod.user_message(

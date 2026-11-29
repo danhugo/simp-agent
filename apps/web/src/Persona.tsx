@@ -259,14 +259,16 @@ export function Persona({ onError, menuButton, profiles, models }: {
   // the first turn's text is rebuilt by the server from the description (user: "")
   const routeTurns = useRef<{ user: string; reply: string }[]>([]);  // the router's chat: what was asked, what it chose
   const hist = useRef<Partial<Record<PSlot, { user: string; code: string; other?: string; desc?: string }[]>>>({});
-  const design = async (slot: PSlot, other: string, signal: AbortSignal, description: string, edit: string, base: string): Promise<string> => {
+  const design = async (slot: PSlot, other: string, signal: AbortSignal, description: string, edit: string, base: string, restart = false): Promise<string> => {
     let h = hist.current[slot] ?? [];
-    if (edit && h[h.length - 1]?.code !== base) h = [{ user: "", code: base, other, desc: description }];  // picked from a version or the collection: start from it
+    // a new chat for this piece from the code it has now: picked from a version or the collection, or a restyle
+    // (the model still sees the piece, so it keeps what the request does not touch, without the old turns pulling back)
+    if (edit && (restart || h[h.length - 1]?.code !== base)) h = [{ user: "", code: base, other, desc: description }];
     let req: { code?: string; error?: string; edit?: string; history?: { user: string; code: string; other?: string; desc?: string }[] } = edit ? { code: base, edit, history: h } : {};
     let last = "";
     for (let i = 0; i <= FIX_TRIES; i++) {
       setStep(slot, { state: i ? "fixing" : "designing", tries: i, note: req.error });
-      const { code } = await api.generatePersona({ description, profile, slot, other, image: edit ? undefined : refImg || undefined, ...req }, signal);
+      const { code } = await api.generatePersona({ description, profile, slot, other, image: refImg || undefined, ...req }, signal);
       if (signal.aborted) throw new DOMException("stopped", "AbortError");
       last = code ?? "";
       setDraft((d) => ({ ...d, [slot]: last }));  // show every attempt in the preview, good or not
@@ -287,7 +289,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
   };
 
   /** draw (or, with edit, change) these pieces one after the other; returns the new code per piece */
-  const run = async (todo: PSlot[], description: string, edit: string, ctl: AbortController) => {
+  const run = async (todo: PSlot[], description: string, edit: string, ctl: AbortController, restart = false) => {
     setSteps((x) => ({ ...x, ...Object.fromEntries(todo.map((s) => [s, { state: "waiting" } as Step])) }));
     // each piece sees the 3D pieces already there (drawn in this run, or kept), so the bottom matches the top
     const have: Partial<Record<PSlot, string>> = { hat: draft.hat ?? "", bottom: draft.bottom ?? "" };
@@ -296,7 +298,8 @@ export function Persona({ onError, menuButton, profiles, models }: {
     for (const slot of todo) {
       const other = (["hat", "bottom"] as const).filter((k) => k !== slot && have[k])
         .map((k) => `// the ${k === "hat" ? "top" : "bottom"}:\n${have[k]}`).join("\n\n");
-      out[slot] = await design(slot, other, ctl.signal, description, edit, draft[slot] ?? "");
+      const e = draft[slot] ? edit : "";  // a piece not worn yet is drawn new
+      out[slot] = await design(slot, other, ctl.signal, description, e, draft[slot] ?? "", restart && !!draft[slot]);
       if (slot !== "face") have[slot] = out[slot];
     }
     return out;
@@ -337,8 +340,9 @@ export function Persona({ onError, menuButton, profiles, models }: {
       const base = draft.description?.trim() || history[0] || "";
       const description = whole || !base ? message : r.fresh ? `${base}\n${message}` : base;
       if (whole) setDraft((d) => ({ ...d, description: message }));
-      const after = await run(r.pieces, description, r.fresh ? "" : message, ctl);
-      if (r.fresh) setRefImg("");
+      // a whole new look is drawn from scratch; a restyle of some pieces edits them from what they are now
+      const after = await run(r.pieces, whole ? message : description, whole ? "" : message, ctl, r.fresh && !whole);
+      setRefImg("");
       const what = r.pieces.map((x) => NOUN[x]).join(", ");
       const look = { ...lookOf(draft), ...after } as Look;
       setLooks((ls) => [...(ls.length || !worn.length ? ls : [lookOf(draft)]), look]);
