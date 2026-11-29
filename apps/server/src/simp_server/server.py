@@ -1016,7 +1016,8 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
 
     @app.get("/api/profiles")
     async def profiles(u=Depends(user)) -> list[str]:
-        return list(settings["profiles"])
+        names = list(settings["profiles"])  # the default first: pages start on it
+        return sorted(names, key=lambda n: n != settings.get("default_profile"))
 
     @app.get("/api/models")
     async def models(u=Depends(user)) -> dict[str, str]:  # profile name -> model id, for display

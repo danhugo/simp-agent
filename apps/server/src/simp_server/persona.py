@@ -220,8 +220,9 @@ Fix it and answer with the full corrected code only, inside <code></code>."""
 TURN = """The user wants a small change to this piece:
 {edit}
 
-Change only what the user asked for and keep everything else (shapes, colors, sizes) exactly as it is. Answer with the
-full new code only, inside <code></code>."""
+Change ONLY what the user asked for. Start from the code above and edit as few lines as you can: every shape, position,
+size, angle and color the request does not name keeps its exact number (a new color changes color strings only; "taller"
+changes heights only). Do not rewrite or tidy the rest. Answer with the full new code only, inside <code></code>."""
 
 
 def turns(history: list[dict], first: str, edit: str, code: str = "", error: str = "", other_now: str = "") -> list[tuple[str, str]]:

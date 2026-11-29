@@ -153,7 +153,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
   const fail = useCallback((e: unknown) => { onError(e); if (!(e instanceof AuthError)) setError(errorText(e)); }, [onError]);
 
   useEffect(() => {
-    api.persona().then((p) => { setSaved(p); setDraft(p); if (p.profile) setProfile(p.profile); }, fail);
+    api.persona().then((p) => { setSaved(p); setDraft(p); }, fail);  // the model starts on the server's default, not an old pick
   }, [fail]);
   useEffect(() => { if (!profile && profiles.length) setProfile(profiles[0]); }, [profiles, profile]);
   useEffect(() => () => abort.current?.abort(), []);
