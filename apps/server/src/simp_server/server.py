@@ -43,7 +43,7 @@ from simp_agent.coding import clean_locale, clean_location
 from simp_agent.ai import (AssistantMessage, Context, Model, ThinkingContent, ToolResultMessage, UserMessage, from_dict,
                            to_dict)
 from simp_agent.plugins import build_plugins
-from simp_agent.memory_store import DESC_MAX, MEM_ITEM_MAX, MdMemoryStore, MemoryLog, NAME_RE, delete_user_memory
+from simp_agent.memory_store import DESC_MAX, MEM_ITEM_MAX, MdMemoryStore, MemoryLog, delete_user_memory
 from simp_agent.plugins.memory import Memory
 from simp_agent.plugins.office import Office
 from simp_server import policy
@@ -1035,6 +1035,8 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
 
     @app.post("/api/memories")
     async def add_memory(m: MemoryEdit, agent: str | None = None, u=Depends(user)):
+        if not m.content.strip():
+            raise HTTPException(400, "content is empty")
         try:
             res = await asyncio.to_thread((await mem_store(u, agent)).write, m.name, m.content.strip(), m.description,
                                           m.level, "user")
@@ -1044,13 +1046,9 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
 
     @app.patch("/api/memories/{name}")
     async def edit_memory(name: str, m: MemoryPatch, agent: str | None = None, u=Depends(user)):
-        ms = await mem_store(u, agent)
-        f = await asyncio.to_thread(ms._load, name) if NAME_RE.match(name) else None
-        if not f:
+        new = m.model_dump()
+        if not await asyncio.to_thread(lambda ms: ms.patch(name, **new), await mem_store(u, agent)):
             raise HTTPException(404, "no such memory")
-        new = {k: v for k, v in m.model_dump().items() if v is not None}
-        await asyncio.to_thread(ms.write, name, new.get("content", f["content"]), new.get("description", f["description"]),
-                                new.get("level", f["level"]), "user", f["provenance"])
         return {"ok": True}
 
     @app.delete("/api/memories/{name}")

@@ -169,3 +169,16 @@ def test_name_from_file_stem(store):
 def test_delete_user_memory_unsafe_id(tmp_path, log, bad):
     with pytest.raises(ValueError):
         delete_user_memory(tmp_path, log, bad)
+
+
+def test_patch_keeps_provenance_and_other_fields(tmp_path, log):
+    s = MdMemoryStore(tmp_path, "u", "a", log, session_id="s1")
+    s.write("tea", "likes tea", "tea", 3)
+    assert s.patch("tea", level=4)
+    f = s.read("tea")
+    assert f["level"] == 4 and f["content"] == "likes tea" and f["description"] == "tea" and f["provenance"] == ["s1"]
+    assert s.patch("tea") and not s.patch("nope", level=2)
+
+
+def test_patch_on_missing_is_false(store):
+    assert store.patch("nope", content="x") is False

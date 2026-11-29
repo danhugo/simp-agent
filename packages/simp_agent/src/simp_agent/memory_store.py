@@ -19,13 +19,13 @@ NAME_RE = re.compile(r"^[a-z0-9-]{1,60}$")
 RESERVED = {"memory", "core"}
 
 # ponytail: locks live in RAM of one server process; use a shared lock (SQLite row or Redis) when a second server process is added.
-_LOCKS: dict[str, threading.Lock] = {}
+_LOCKS: dict[str, threading.RLock] = {}  # re-entrant: patch() holds it around write()
 _LOCKS_GUARD = threading.Lock()
 
 
-def _lock(user_id: str) -> threading.Lock:
+def _lock(user_id: str) -> threading.RLock:
     with _LOCKS_GUARD:
-        return _LOCKS.setdefault(user_id, threading.Lock())
+        return _LOCKS.setdefault(user_id, threading.RLock())
 
 
 class MemoryLog:
@@ -118,6 +118,21 @@ class MdMemoryStore:
             self._reindex()
             self._log("write" if old is None else "update", name, by, old=old)
         return "written" if old is None else "updated"
+
+    def patch(self, name, content=None, description=None, level=None, by="user") -> bool:
+        """Change given fields of one fact (load + write under one lock); False if it is missing."""
+        if not NAME_RE.match(name or "") or name in RESERVED:
+            return False
+        with _lock(self.user_id):
+            f = self._load(name)
+            if not f:
+                return False
+            if content is None and description is None and level is None:
+                return True
+            self.write(name, f["content"] if content is None else content,
+                       f["description"] if description is None else description,
+                       f["level"] if level is None else level, by, f["provenance"])
+        return True
 
     def _atomic(self, path: Path, text: str) -> None:
         fd, tmp = tempfile.mkstemp(dir=self.dir, suffix=".tmp")
