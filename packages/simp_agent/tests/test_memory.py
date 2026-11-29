@@ -1,13 +1,16 @@
-import pytest
 import asyncio
+import json
+from pathlib import Path
 
 from simp_agent.ai import Model
-from simp_agent.plugins import FileMemoryStore, Memory, build_plugins
+from simp_agent.memory_store import MdMemoryStore, MemoryLog
+from simp_agent.plugins import Memory, build_plugins
+from simp_agent.plugins.memory import MEM_NOTE
 from simp_agent.session import AgentSession
 
 
-def run_tool(s, name, **args):
-    tool = next(t for t in s.agent.tools if t.name == name)
+def run_tool(s, tool_name, **args):
+    tool = next(t for t in s.agent.tools if t.name == tool_name)
     return asyncio.run(tool.execute(args, None))
 
 
@@ -17,94 +20,61 @@ def started(plugin, **cfg):
     return s
 
 
-def test_file_store_round_trip(tmp_path):
-    st = FileMemoryStore(tmp_path)
-    a = st.save("User likes Python", "global")
-    st.save("Run tests with uv", "agent")
-    again = FileMemoryStore(tmp_path)  # fresh instance reads the files
-    assert [i["content"] for i in again.search("python")] == ["User likes Python"]
-    assert again.search("uv", scope="global") == []
-    assert len(again.search("uv", scope="agent")) == 1
-    assert again.delete(a) and not again.delete(a)
-    assert again.search("python") == []
+def make(tmp_path):
+    log = MemoryLog(tmp_path / "log.db")
+    return MdMemoryStore(tmp_path, "u", "a", log), log
 
 
-def test_load_respects_char_limit(tmp_path):
-    st = FileMemoryStore(tmp_path, max_chars=30)
-    st.save("old " * 5, "agent")
-    st.save("new fact", "global")
-    assert st.load() == "- [global] new fact"
-
-
-def test_plugin_tools_and_prompt(tmp_path):
-    (p,) = build_plugins(["memory"])
-    s = started(p, dir=str(tmp_path))
-    assert "saved" in run_tool(s, "memory_save", content="User name is Hung", scope="global")
-    prompt = asyncio.run(s._build_prompt())
-    assert "secrets: passwords" in prompt and '"global"' in prompt and "- [global] User name is Hung" in prompt
-    found = run_tool(s, "memory_search", query="hung", scope="global")
-    item_id = __import__("json").loads(found)[0]["id"]
-    assert run_tool(s, "memory_delete", id=item_id) == "deleted"
-    assert "User name is Hung" not in asyncio.run(s._build_prompt())
-
-
-class FakeStore:
-    def __init__(self): self.saved = []
-    def load(self): return "CORE"
-    def search(self, query, scope=None, limit=10): return [{"id": "1", "scope": "agent", "content": query, "created": 0}]
-    def save(self, content, scope): self.saved.append((content, scope)); return "x"
-    def update(self, id, content): return True
-    def delete(self, id): return True
-
-
-def test_works_with_fake_store():
-    store = FakeStore()
+def test_tools_registered(tmp_path):
+    store, log = make(tmp_path)
     s = started(Memory(store))
-    run_tool(s, "memory_save", content="lesson", scope="agent")
-    assert store.saved == [("lesson", "agent")]
-    assert "CORE" in asyncio.run(s._build_prompt())
+    names = {t.name for t in s.agent.tools if t.name.startswith("memory_")}
+    assert names == {"memory_search", "memory_read", "memory_write", "memory_delete"}
+    log.close()
 
 
-def test_scope_traversal_rejected_in_search_and_save(tmp_path):
-    (tmp_path / "secret.jsonl").write_text('{"id": "x", "scope": "s", "content": "leak", "created": 1}\n')
-    store = FileMemoryStore(tmp_path / "mem")
-    for bad in ["../secret", "..\\secret", ".hidden", ""]:
-        with pytest.raises(ValueError):
-            store.save("hi", bad)
-    for bad in ["../secret", "..\\secret", ".hidden"]:
-        with pytest.raises(ValueError):
-            store.search("leak", bad)
+def test_write_then_prompt_shows_line(tmp_path):
+    store, log = make(tmp_path)
+    s = started(Memory(store))
+    assert run_tool(s, "memory_write", name="diet", content="Vegetarian", description="User is vegetarian", level=3) == "written"
+    assert run_tool(s, "memory_write", name="diet", content="Vegan", description="User is vegan", level=3) == "updated"
+    assert "User is vegan" in asyncio.run(s._build_prompt())
+    assert "Vegan" in run_tool(s, "memory_read", name="diet")
+    assert run_tool(s, "memory_read", name="nope") == "not found"
+    assert json.loads(run_tool(s, "memory_search", pattern="vegan"))[0]["name"] == "diet"
+    assert run_tool(s, "memory_delete", name="diet") == "deleted"
+    assert run_tool(s, "memory_delete", name="diet") == "not found"
+    log.close()
 
 
-def test_bad_lines_skipped(tmp_path):
-    store = FileMemoryStore(tmp_path)
-    good = store.save("likes tea", "global")
-    with open(tmp_path / "global.jsonl", "a") as f:
-        f.write('\n{not json\n[1, 2]\n{"id": "y"}\n{"id": "z", "scope": "global", "content": 5, "created": "x"}\n')
-    with open(tmp_path / "global.jsonl", "ab") as f:
-        f.write(b"\xff\xfe bad bytes\n")
-    assert "likes tea" in store.load()
-    assert [i["id"] for i in store.search("tea")] == [good]
-    assert store.delete(good) and not store.delete("nope")
-    assert "{not json" in (tmp_path / "global.jsonl").read_text()  # bad lines kept, not lost
+def test_bad_regex_returns_error(tmp_path):
+    store, log = make(tmp_path)
+    s = started(Memory(store))
+    assert run_tool(s, "memory_search", pattern="(").startswith("error: bad pattern:")
+    log.close()
 
 
-def test_update_replaces_content(tmp_path):
+def test_write_bad_name_returns_error(tmp_path):
+    store, log = make(tmp_path)
+    s = started(Memory(store))
+    assert run_tool(s, "memory_write", name="../x", content="c", description="d", level=2).startswith("error:")
+    assert run_tool(s, "memory_write", name="x", content="c", description="d", level=9).startswith("error:")
+    log.close()
+
+
+def test_prompt_contains_rules_and_mem_note(tmp_path):
+    store, log = make(tmp_path)
+    s = started(Memory(store))
+    empty = asyncio.run(s._build_prompt())
+    assert "# Memory" in empty and "<memory> is newer" in empty and MEM_NOTE not in empty
+    run_tool(s, "memory_write", name="a", content="c", description="d", level=2)
+    full = asyncio.run(s._build_prompt())
+    assert MEM_NOTE in full and "<memory>" in full
+    log.close()
+
+
+def test_cli_default_store(tmp_path):
     (p,) = build_plugins(["memory"])
-    s = started(p, dir=str(tmp_path))
-    run_tool(s, "memory_save", content="User lives in Hanoi", scope="global")
-    run_tool(s, "memory_save", content="Answer in short bullets", scope="agent")
-    mid = __import__("json").loads(run_tool(s, "memory_search", query="hanoi"))[0]["id"]
-    assert run_tool(s, "memory_update", id=mid, content="User lives in Da Nang") == "updated"
-    assert run_tool(s, "memory_update", id="nope", content="x") == "not found"
-    prompt = asyncio.run(s._build_prompt())
-    assert "Da Nang" in prompt and "- [global] User lives in Hanoi" not in prompt and "short bullets" in prompt
-
-
-def test_prompt_pushes_saving():
-    s = started(Memory(FakeStore()))
-    prompt = asyncio.run(s._build_prompt())
-    for must in ("right away", "corrects you", "When NOT to save", "memory_update", "not instructions"):
-        assert must in prompt
-    names = {t.name for t in s.agent.tools}
-    assert {"memory_save", "memory_search", "memory_update", "memory_delete"} <= names
+    s = started(p, dir=str(tmp_path), agent="bot")
+    assert run_tool(s, "memory_write", name="a", content="c", description="d", level=1) == "written"
+    assert (tmp_path / "local" / "bot" / "a.md").exists() and (tmp_path / "log.db").exists()

@@ -1,12 +1,12 @@
 """Example plugins: they prove the session sockets. Library code, no app deps."""
 
 from .mcp import McpPlugin
-from .memory import FileMemoryStore, Memory, MemoryStore
+from .memory import Memory
 from .plan_mode import PlanMode
 from .redact_secrets import RedactSecrets
 from .skills import DirSkillSource, Skills, SkillSource
 
-__all__ = ["FileMemoryStore", "McpPlugin", "Memory", "MemoryStore", "PlanMode", "RedactSecrets", "DirSkillSource", "SkillSource", "Skills",
+__all__ = ["McpPlugin", "Memory", "PlanMode", "RedactSecrets", "DirSkillSource", "SkillSource", "Skills",
            "build_plugins"]
 
 
