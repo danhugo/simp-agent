@@ -13,7 +13,7 @@ const IDEAS = ["a grumpy pirate", "a sleepy wizard", "a cheerful chef", "a cowbo
 const EDIT_IDEAS = ["another color", "a bit bigger", "a bit smaller", "add a pattern"];
 
 /** one line of the outfit chat; Simp's lines keep the pieces from before so they can be undone */
-type Msg = { role: "user" | "simp"; text: string; img?: string; slots?: PSlot[]; after?: Partial<Record<PSlot, string>>; before?: Partial<Record<PSlot, string>>; undone?: boolean; failed?: boolean };
+type Msg = { role: "user" | "simp"; text: string; img?: string; slots?: PSlot[]; after?: Partial<Record<PSlot, string>>; before?: Partial<Record<PSlot, string>>; undone?: boolean; failed?: boolean; version?: number };
 
 type Step = { state: "waiting" | "designing" | "checking" | "fixing" | "done" | "failed"; note?: string; tries?: number };
 
@@ -120,12 +120,6 @@ function ItemView({ wear }: { wear: Wear }) {
 }
 
 /** The bare head with a face paint, turning a little side to side so the marks read on the curve. */
-/** a piece's code as a small picture (in the outfit chat) */
-function PieceThumb({ slot, code }: { slot: PSlot; code: string }) {
-  const c = useMemo(() => (slot === "face" ? tryPaint(code) : tryCompile(code, slot)), [slot, code]);
-  return <span className="persona-msg-thumb" title={NOUN[slot]}>{"wear" in c && c.wear ? <ItemView wear={c.wear} /> : "paint" in c && c.paint ? <FaceView paint={c.paint} /> : <SlotShape slot={slot} />}</span>;
-}
-
 function FaceView({ paint }: { paint: Paint }) {
   const cv = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -250,8 +244,14 @@ export function Persona({ onError, menuButton, profiles, models }: {
   const imgPicker = useRef<HTMLInputElement>(null);
   // the outfit chat: lives only while the page is open (pieces are kept with Save / the collection)
   const [msgs, setMsgs] = useState<Msg[]>([]);
+  // versions of the whole outfit in this chat: the one before the first message, then one per change; click to go back
+  type Look = { hat: string; bottom: string; face: string };
+  const [looks, setLooks] = useState<Look[]>([]);
+  const lookOf = (d: P): Look => ({ hat: d.hat ?? "", bottom: d.bottom ?? "", face: d.face ?? "" });
+  const nowLook = JSON.stringify(lookOf(draft));
+  const goLook = (l: Look) => { setDraft((d) => ({ ...d, ...l })); setSteps({}); };
   const [input, setInput] = useState("");
-  const [tab, setTab] = useState<"who" | "look">("look");
+  const [chatOpen, setChatOpen] = useState(false);  // the chat opens with the first message, over the form
   const thread = useRef<HTMLDivElement>(null);
   useEffect(() => { thread.current?.scrollTo({ top: thread.current.scrollHeight }); }, [msgs, routing]);
 
@@ -303,7 +303,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
   const send = async (typed?: string) => {
     const text = (typed ?? input).trim();
     if ((!text && !refImg) || !profile || busy) return;
-    setInput(""); setError("");
+    setInput(""); setError(""); setChatOpen(true);
     abort.current?.abort();
     const ctl = new AbortController();
     abort.current = ctl;
@@ -311,6 +311,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
     const history = msgs.filter((m) => m.role === "user").map((m) => m.text);
     const message = text || "Like the picture.";
     setMsgs((m) => [...m, { role: "user", text: message, img: refImg || undefined }]);
+    if (!looks.length && worn.length) setLooks([lookOf(draft)]);  // version 1: how Simp looked before the chat
     try {
       setRouting(true);
       const r = worn.length ? await api.routePersona({ message, history, have: worn, profile }, ctl.signal)
@@ -322,7 +323,9 @@ export function Persona({ onError, menuButton, profiles, models }: {
       const after = await run(r.pieces, description, r.fresh ? "" : message, ctl);
       if (r.fresh) setRefImg("");
       const what = r.pieces.map((x) => NOUN[x]).join(", ");
-      setMsgs((m) => [...m, { role: "simp", text: r.reply || (r.fresh ? `Drew the ${what}.` : `Changed the ${what}.`), slots: r.pieces, before, after }]);
+      const look = { ...lookOf(draft), ...after } as Look;
+      setLooks((ls) => [...(ls.length || !worn.length ? ls : [lookOf(draft)]), look]);
+      setMsgs((m) => [...m, { role: "simp", text: r.reply || (r.fresh ? `Drew the ${what}.` : `Changed the ${what}.`), slots: r.pieces, before, after, version: (looks.length || (worn.length ? 1 : 0)) + 1 }]);
     } catch (e) {
       setRouting(false);
       if (!stopped(ctl, e)) setMsgs((m) => [...m, { role: "simp", text: `Couldn't draw that: ${errorText(e)}`, failed: true }]);
@@ -339,13 +342,6 @@ export function Persona({ onError, menuButton, profiles, models }: {
     try { await run([slot], draft.description, "", ctl); } catch (e) { stopped(ctl, e); }
   };
 
-  const undo = (i: number) => {
-    const m = msgs[i];
-    if (!m.before) return;
-    setDraft((d) => ({ ...d, ...m.before }));
-    setSteps((x) => ({ ...x, ...Object.fromEntries(Object.keys(m.before!).map((k) => [k, undefined])) }));
-    setMsgs((ms) => ms.map((x, j) => (j === i ? { ...x, undone: true } : x)));
-  };
 
   // the button shows the state: "Saved" while nothing changed, "Save persona" after a change, "Saving…" in between
   const [saving, setSaving] = useState(false);
@@ -365,7 +361,6 @@ export function Persona({ onError, menuButton, profiles, models }: {
   const set = (k: keyof P) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft((d) => ({ ...d, [k]: e.target.value }));
 
   const worn = () => SLOTS.some((x) => draft[x.slot]);
-  const lastSimp = msgs.reduce((k, m, i) => (m.role === "simp" && m.before ? i : k), -1);  // only the latest change can be undone
   const canSave = !busy && !assembling && !hat.err && !bottom.err && !face.err;
   const clearSlot = (slot: PSlot) => { setDraft((d) => ({ ...d, [slot]: "" })); setSteps((x) => ({ ...x, [slot]: undefined })); };
 
@@ -385,6 +380,18 @@ export function Persona({ onError, menuButton, profiles, models }: {
             {/* fit backs the camera off SKIN_VIEW times when dressed: bare, draw at 1/SKIN_VIEW the size so the head stays the same */}
             <div className="persona-simp"><Mascot3D size={shown ? 240 : 240 / SKIN_VIEW} pixels={56} fit skin={shown} paint={saved === null ? getPaint() : face.paint} working={busy} onSkinError={(m) => setError(m)} /></div>
             <p className="persona-name">{draft.name || "Simp"}</p>
+            {looks.length > 1 && (
+              <div className="persona-versions">
+                <span className="muted small">Versions · click one to go back</span>
+                <ul>{looks.map((l, i) => {
+                  const on = JSON.stringify(l) === nowLook;
+                  return (
+                    <li key={i}><button className={`ghost ${on ? "on" : ""}`} aria-pressed={on} disabled={busy} onClick={() => goLook(l)} title={`Version ${i + 1}`}>
+                      {i + 1}</button></li>
+                  );
+                })}</ul>
+              </div>
+            )}
             <ul className="persona-items" aria-label="What Simp is wearing">
               {SLOTS.map(({ slot, label }) => {
                 const st = steps[slot], c = compiled[slot], code = draft[slot];
@@ -438,47 +445,29 @@ export function Persona({ onError, menuButton, profiles, models }: {
           </div>
 
           <div className="persona-form">
-            <div className="tabs persona-tabs" role="tablist" aria-label="Persona">
-              <button role="tab" id="persona-tab-look" aria-selected={tab === "look"} className="tab" onClick={() => setTab("look")}>Outfit</button>
-              <button role="tab" id="persona-tab-who" aria-selected={tab === "who"} className="tab" onClick={() => setTab("who")}>Personality</button>
-            </div>
-            {tab === "who" ? (
-              <section role="tabpanel" aria-labelledby="persona-tab-who" className="persona-who">
-                <label className="persona-label" htmlFor="persona-name">Name</label>
-                <input id="persona-name" maxLength={24} value={draft.name ?? ""} onChange={set("name")} placeholder="Simp" />
-                <label className="persona-label" htmlFor="persona-inst">How Simp talks</label>
-                <textarea id="persona-inst" rows={3} maxLength={800} value={draft.instruction ?? ""} onChange={set("instruction")} aria-describedby="persona-inst-note"
-                  placeholder="Like a sleepy old wizard: slow, cozy, a little forgetful." />
-                <p id="persona-inst-note" className="muted small persona-note-inline">Only changes the tone. What Simp can do stays the same.</p>
-              </section>
-            ) : (
-              <section role="tabpanel" aria-labelledby="persona-tab-look" className="persona-chat">
-                <div className="persona-thread" ref={thread} aria-live="polite">
-                  {msgs.length === 0 && <p className="muted small persona-chat-empty">{worn() ? "Tell Simp what to change, like \"make the hat red\", or describe a new look." : "Describe a look, or add a picture. Then keep chatting to change it."}</p>}
-                  {msgs.map((m, i) => m.role === "user" ? (
-                    <div key={i} className="persona-msg user">{m.img && <img src={m.img} alt="Reference picture" />}{m.text}</div>
-                  ) : (
-                    <div key={i} className={`persona-msg simp ${m.failed ? "failed" : ""}`}>
-                      <span>{m.text}</span>
-                      {!!m.slots?.length && (
-                        <div className={`persona-msg-pieces ${m.undone ? "undone" : ""}`}>
-                          {m.slots.map((x) => <PieceThumb key={x} slot={x} code={m.after?.[x] ?? ""} />)}
-                          {m.undone ? <span className="muted small">Undone</span>
-                            : i === lastSimp && <button className="ghost small bordered" disabled={busy} onClick={() => undo(i)}>Undo</button>}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                  {busy && <div className="persona-msg simp muted"><span className="persona-dot" aria-hidden="true" /><span className="persona-sr">{routing ? "Reading your message" : "Drawing"}</span></div>}
-                </div>
-                <div className="persona-ideas" aria-label="Ideas">
-                  {(worn() ? EDIT_IDEAS : IDEAS).map((t) => <button key={t} className="suggestion" disabled={busy} onClick={() => setInput(t)}>{t}</button>)}
-                </div>
+            <section aria-labelledby="persona-who" className="persona-part">
+              <h2 id="persona-who">Personality</h2>
+              <label className="persona-label" htmlFor="persona-name">Name</label>
+              <input id="persona-name" maxLength={24} value={draft.name ?? ""} onChange={set("name")} placeholder="Simp" />
+              <label className="persona-label" htmlFor="persona-inst">How Simp talks</label>
+              <textarea id="persona-inst" rows={3} maxLength={800} value={draft.instruction ?? ""} onChange={set("instruction")} aria-describedby="persona-inst-note"
+                placeholder="Like a sleepy old wizard: slow, cozy, a little forgetful." />
+              <p id="persona-inst-note" className="muted small persona-note-inline">Only changes the tone. What Simp can do stays the same.</p>
+            </section>
+
+            <section aria-labelledby="persona-look" className="persona-part">
+              <div className="persona-look-head">
+                <h2 id="persona-look">Outfit</h2>
+                {msgs.length > 0 && !chatOpen && <button className="ghost small bordered" onClick={() => setChatOpen(true)}>Open outfit chat</button>}
+              </div>
+              <div className="persona-ideas" aria-label="Ideas">
+                {(worn() ? EDIT_IDEAS : IDEAS).map((t) => <button key={t} className="suggestion" disabled={busy} onClick={() => setInput(t)}>{t}</button>)}
+              </div>
                 <div className="composer persona-composer">
                   <div className="composer-card expanded" onClick={(e) => { if (e.target === e.currentTarget) (e.currentTarget.querySelector("textarea") as HTMLTextAreaElement | null)?.focus(); }}>
                     {refImg && <ul className="attached" aria-label="Reference picture"><li className="pic"><img src={refImg} alt="Reference picture" />
                       <button type="button" className="ghost icon remove" aria-label="Remove the picture" title="Remove" disabled={busy} onClick={() => setRefImg("")}><IconX size={12} /></button></li></ul>}
-                    <textarea id="persona-desc" aria-label="Message about the outfit" rows={2} maxLength={1000} value={input} disabled={busy} onChange={(e) => setInput(e.target.value)}
+                    <textarea aria-label="Message about the outfit" rows={2} maxLength={1000} value={input} disabled={busy} onChange={(e) => setInput(e.target.value)}
                       onPaste={async (e) => {  // a pasted picture becomes the reference picture
                         const f = [...e.clipboardData.files].find((x) => /^image\/(png|jpeg|webp|gif)$/.test(x.type));
                         if (!f) return;
@@ -502,7 +491,58 @@ export function Persona({ onError, menuButton, profiles, models }: {
                     </div>
                   </div>
                 </div>
-                {error && !msgs.some((m) => m.failed) && <div className="persona-error" role="alert"><p>{error}</p></div>}
+              {error && <div className="persona-error" role="alert"><p>{error}</p></div>}
+            </section>
+
+            {chatOpen && (
+              <section className="persona-chatpanel" aria-label="Outfit chat">
+                <div className="persona-chat-head">
+                  <h2>Outfit chat</h2>
+                  <span className="spacer" />
+                  <button className="ghost icon" aria-label="Close outfit chat" title="Close" onClick={() => setChatOpen(false)}><IconX size={16} /></button>
+                </div>
+                <div className="persona-thread" ref={thread} aria-live="polite">
+                  {msgs.length === 0 && <p className="muted small persona-chat-empty">{worn() ? "Tell Simp what to change, like \"make the hat red\", or describe a new look." : "Describe a look, or add a picture. Then keep chatting to change it."}</p>}
+                  {msgs.map((m, i) => m.role === "user" ? (
+                    <div key={i} className="persona-msg user">{m.img && <img src={m.img} alt="Reference picture" />}{m.text}</div>
+                  ) : (
+                    <div key={i} className={`persona-msg simp ${m.failed ? "failed" : ""}`}>
+                      <span>{m.version && <b className="persona-msg-v">v{m.version} · </b>}{m.text}</span>
+                    </div>
+                  ))}
+                  {busy && <div className="persona-msg simp muted"><span className="persona-dot" aria-hidden="true" /><span className="persona-sr">{routing ? "Reading your message" : "Drawing"}</span></div>}
+                </div>
+                <div className="persona-ideas" aria-label="Ideas">
+                  {(worn() ? EDIT_IDEAS : IDEAS).map((t) => <button key={t} className="suggestion" disabled={busy} onClick={() => setInput(t)}>{t}</button>)}
+                </div>
+                <div className="composer persona-composer">
+                  <div className="composer-card expanded" onClick={(e) => { if (e.target === e.currentTarget) (e.currentTarget.querySelector("textarea") as HTMLTextAreaElement | null)?.focus(); }}>
+                    {refImg && <ul className="attached" aria-label="Reference picture"><li className="pic"><img src={refImg} alt="Reference picture" />
+                      <button type="button" className="ghost icon remove" aria-label="Remove the picture" title="Remove" disabled={busy} onClick={() => setRefImg("")}><IconX size={12} /></button></li></ul>}
+                    <textarea aria-label="Message about the outfit" rows={2} maxLength={1000} value={input} disabled={busy} onChange={(e) => setInput(e.target.value)}
+                      onPaste={async (e) => {  // a pasted picture becomes the reference picture
+                        const f = [...e.clipboardData.files].find((x) => /^image\/(png|jpeg|webp|gif)$/.test(x.type));
+                        if (!f) return;
+                        e.preventDefault();
+                        try { setRefImg(await shrink(f)); } catch { setError("that picture could not be read"); }
+                      }}
+                      placeholder={worn() ? "Tell Simp what to change…" : "Long pink hair with a purple wizard hat and a blue skirt"}
+                      onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+                    <div className="composer-bar">
+                      <button type="button" className="round attach" aria-label="Add a reference picture" title="Add a reference picture"
+                        disabled={busy} onClick={() => imgPicker.current?.click()}><IconPlus size={16} /></button>
+                      <input ref={imgPicker} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
+                        const f = e.target.files?.[0]; e.target.value = "";
+                        if (f) try { setRefImg(await shrink(f)); } catch { setError("that picture could not be read"); }
+                      }} />
+                      {profiles.length > 0 && <ModelPicker value={profile} options={profiles} labels={models} onChange={setProfile} />}
+                      <span className="spacer" />
+                      {busy ? <button className="persona-go stop" aria-label="Stop" title="Stop" onClick={stopNow}><IconStop size={16} /></button>
+                        : <button className="persona-go" disabled={!(input.trim() || refImg) || !profile} onClick={() => send()} aria-label="Send" title="Send (Enter)">
+                            <IconWand size={18} /></button>}
+                    </div>
+                  </div>
+                </div>
               </section>
             )}
           </div>

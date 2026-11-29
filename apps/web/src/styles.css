@@ -618,3 +618,17 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .persona-msg-thumb .persona-item { width: 100%; height: 100%; }
 .persona-chat .persona-composer { flex: none; }
 .persona-chat .persona-composer textarea { flex: none; }
+
+/* the outfit chat: opens over the form column after the first message; Simp stays in view on the right */
+.persona-form { position: relative; }
+.persona-look-head { display: flex; align-items: center; gap: var(--sp-2); }
+.persona-look-head h2 { flex: 1; }
+.persona-chatpanel { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-5); border-radius: 18px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); }
+.persona-chat-head { display: flex; align-items: center; }
+.persona-chat-head h2 { margin: 0; }
+.persona-chatpanel .persona-thread { max-height: none; }
+.persona-versions { align-self: stretch; display: flex; flex-direction: column; gap: var(--sp-1); }
+.persona-versions ul { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--sp-2); overflow-x: auto; }
+.persona-versions button { min-width: 36px; height: 36px; padding: 0 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); font-weight: 500; }
+.persona-versions button.on { box-shadow: inset 0 0 0 2px var(--text); border-color: transparent; color: inherit; }
+.persona-msg-v { color: var(--muted); font-size: .85em; }
