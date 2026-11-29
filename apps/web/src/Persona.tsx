@@ -373,6 +373,15 @@ export function Persona({ onError, menuButton, profiles, models }: {
   const set = (k: keyof P) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft((d) => ({ ...d, [k]: e.target.value }));
 
   const worn = () => SLOTS.some((x) => draft[x.slot]);
+  /** send the user to where they type: the open chat if there is one, else the Outfit prompt */
+  const toPrompt = () => {
+    if (msgs.length) setChatOpen(true);
+    setTimeout(() => {
+      const ta = [...document.querySelectorAll<HTMLTextAreaElement>('textarea[aria-label="Message about the outfit"]')].pop();
+      ta?.scrollIntoView({ block: "center", behavior: "smooth" });
+      ta?.focus({ preventScroll: true });
+    });
+  };
   const canSave = !busy && !assembling && !hat.err && !bottom.err && !face.err;
   const clearSlot = (slot: PSlot) => { setDraft((d) => ({ ...d, [slot]: "" })); setSteps((x) => ({ ...x, [slot]: undefined })); };
 
@@ -437,7 +446,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
                     <b className="small persona-piece-label">{label}</b>
                     {working ? <span className="persona-sr" role="status">{st?.tries ? `Fixing the ${NOUN[slot]} (${st.tries}/${FIX_TRIES})` : `Drawing the ${NOUN[slot]}`}</span>
                       : state === "failed" ? <span className="persona-note small" role="status" title={note}>Couldn't draw</span>
-                      : !code ? <span className="muted small">No {NOUN[slot]} yet</span> : null}
+                      : !code ? <button className="ghost icon persona-piece-design" aria-label={`Design a ${NOUN[slot]}`} title={`Design a ${NOUN[slot]}`} disabled={busy} onClick={toPrompt}><IconWand size={16} /></button> : null}
                     {!busy && (
                       <span className="persona-piece-acts">
                         {code && draft.description?.trim() && <button className="ghost icon" aria-label={`Redo ${label}`} title="Redo" onClick={() => redo(slot)}><IconRedo size={15} /></button>}

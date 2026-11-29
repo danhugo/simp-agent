@@ -657,3 +657,5 @@ button.persona-peek:hover:not(:disabled) { background: var(--bg); box-shadow: 0 
 .persona-peek .persona-msg { display: block; }
 .persona-peek-input { margin: var(--sp-3) var(--sp-4) var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: 18px; }
 @media (prefers-reduced-motion: reduce) { .persona-peek { transition: none; } }
+.persona-piece-acts ~ .persona-piece-design, .persona-piece-design { width: 32px; height: 32px; padding: 0; color: var(--muted); border-radius: 50%; }
+.persona-piece-design:hover:not(:disabled) { color: var(--text); }
