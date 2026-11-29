@@ -30,7 +30,7 @@ def test_write_read_roundtrip(store):
     assert store.write("diet-vegetarian", "v2", "d", 3) == "updated"
 
 
-@pytest.mark.parametrize("bad", ["../x", "a/b", "core", "memory", "Diet", "", "x" * 61])
+@pytest.mark.parametrize("bad", ["../x", "a/b", "core", "memory", "Diet", "ab\n", "", "x" * 61])
 def test_bad_name_refused(store, bad):
     with pytest.raises(ValueError):
         store.write(bad, "c", "d", 3)

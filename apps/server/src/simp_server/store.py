@@ -220,6 +220,9 @@ class SqliteStore:
     async def _add_agent(self, user_id: str) -> None:
         await self._do("INSERT INTO agents VALUES(?,?,?,?,?)", uuid.uuid4().hex[:12], user_id, "default", "", time.time())
 
+    async def agent_ids(self, user_id: str) -> list[str]:
+        return [r["id"] for r in await self._all("SELECT id FROM agents WHERE user_id=? ORDER BY created", user_id)]
+
     async def default_agent(self, user_id: str) -> str:
         return (await self._all("SELECT id FROM agents WHERE user_id=? ORDER BY created LIMIT 1", user_id))[0]["id"]
 

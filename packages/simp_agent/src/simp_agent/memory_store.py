@@ -15,7 +15,7 @@ from pathlib import Path
 MEM_ITEM_MAX = 500
 DESC_MAX = 200
 INDEX_LINES = 50
-NAME_RE = re.compile(r"^[a-z0-9-]{1,60}$")
+NAME_RE = re.compile(r"[a-z0-9-]{1,60}")
 RESERVED = {"memory", "core"}
 
 # ponytail: locks live in RAM of one server process; use a shared lock (SQLite row or Redis) when a second server process is added.
@@ -96,7 +96,7 @@ class MdMemoryStore:
             return None
 
     def write(self, name, content, description, level, by="agent", provenance=None) -> str:
-        if not NAME_RE.match(name or "") or name in RESERVED:
+        if not NAME_RE.fullmatch(name or "") or name in RESERVED:
             raise ValueError(f"bad name {name!r}: use a-z, 0-9 and '-', up to 60 chars; 'memory' and 'core' are reserved")
         if not isinstance(level, int) or isinstance(level, bool) or not 1 <= level <= 5:
             raise ValueError("level must be an integer 1..5")
@@ -121,7 +121,7 @@ class MdMemoryStore:
 
     def patch(self, name, content=None, description=None, level=None, by="user") -> bool:
         """Change given fields of one fact (load + write under one lock); False if it is missing."""
-        if not NAME_RE.match(name or "") or name in RESERVED:
+        if not NAME_RE.fullmatch(name or "") or name in RESERVED:
             return False
         with _lock(self.user_id):
             f = self._load(name)
@@ -148,13 +148,13 @@ class MdMemoryStore:
         self._atomic(self.dir / "MEMORY.md", "\n".join(_line(f) for f in self.list()) + "\n")
 
     def read(self, name) -> dict | None:
-        f = self._load(name) if NAME_RE.match(name or "") else None
+        f = self._load(name) if NAME_RE.fullmatch(name or "") else None
         if f:
             self._log("read", name, "agent")
         return f
 
     def delete(self, name, by="agent") -> bool:
-        if not NAME_RE.match(name or "") or name in RESERVED:
+        if not NAME_RE.fullmatch(name or "") or name in RESERVED:
             return False
         with _lock(self.user_id):
             path = self.dir / f"{name}.md"

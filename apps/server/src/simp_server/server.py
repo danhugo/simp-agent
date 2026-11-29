@@ -748,7 +748,7 @@ class SessionManager:
         self.tools_seen: dict[str, dict] = dict()  # user -> app -> tool -> needs approval (portal detail page)
         self.uskills: UserSkills | None = None  # set by create_app (needs the workspace store)
         self.limits = budget.limits(settings)
-        self.redact = RedactSecrets()  # same mask for memory_save content (RedactSecrets never sees tool args)
+        self.redact = RedactSecrets()  # same mask for memory_write content (RedactSecrets never sees tool args)
         self.redact.setup(None, {"secrets": list(self.keys.values())})
         self.mem_root = Path(settings["data_dir"]) / "memory"  # Markdown facts: <user>/<agent>/*.md
         self.mem_log = MemoryLog(self.mem_root / "log.db")
@@ -1016,7 +1016,7 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
 
     async def mem_store(u, agent: str | None) -> MdMemoryStore:
         """The user's memory for ?agent= (default agent if absent); an agent that is not theirs is a 404."""
-        mine = {r["id"] for r in await store._all("SELECT id FROM agents WHERE user_id=?", u["id"])}
+        mine = set(await store.agent_ids(u["id"]))
         if agent and agent not in mine:
             raise HTTPException(404, "no such agent")
         return MdMemoryStore(mgr.mem_root, u["id"], agent or await store.default_agent(u["id"]), mgr.mem_log, mgr.redact.mask)
@@ -1060,8 +1060,8 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
     @app.delete("/api/memories")
     async def delete_all_memories(u=Depends(user)):
         await asyncio.to_thread(delete_user_memory, mgr.mem_root, mgr.mem_log, u["id"])
-        for r in await store._all("SELECT id FROM agents WHERE user_id=?", u["id"]):
-            await asyncio.to_thread(mgr.mem_log.add, u["id"], r["id"], "dream", None, "dreamy",
+        for aid in await store.agent_ids(u["id"]):
+            await asyncio.to_thread(mgr.mem_log.add, u["id"], aid, "dream", None, "dreamy",
                                     query="memory deleted by user; learn only from new chats")
         return {"ok": True}
 

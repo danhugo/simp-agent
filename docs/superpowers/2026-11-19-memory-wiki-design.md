@@ -494,7 +494,7 @@ sharing memory between users.
 - A memory write of one user does not delay another user's chat (writes run off the event loop).
 - A secret in `memory_write` is masked; a bad name (`../x`, `core`) is refused.
 - A fact saved by agent X is not visible to agent Y of the same user; a new agent starts with no memory.
-- "Delete memory" leaves no file and no `memory_log` row for the user.
+- "Delete memory" leaves no file and no `memory_log` row for the user, except one `op=dream` marker row per agent.
 - `memory_search` finds a fact by regex and returns only the matching lines.
 - `session_search` finds user or assistant text and never tool output; `session_read` never returns more than
   about 4,000 chars.
