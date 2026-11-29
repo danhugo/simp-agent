@@ -640,8 +640,20 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .persona-versions button { min-width: 36px; height: 36px; padding: 0 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); font-weight: 500; }
 .persona-versions button.on { box-shadow: inset 0 0 0 2px var(--text); border-color: transparent; color: inherit; }
 .persona-msg-v { color: var(--muted); font-size: .85em; }
-.persona-chatpanel { animation: persona-chat-in .22s cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 100%; }
-@keyframes persona-chat-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+.persona-chatpanel { animation: persona-chat-in .2s cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 100%; }
+@keyframes persona-chat-in { from { transform: translateY(16px) scale(.97); } }  /* no fade: the form must not show through
 @media (prefers-reduced-motion: reduce) { .persona-chatpanel { animation: none; } }
 button.persona-peek, button.persona-peek:hover:not(:disabled) { background: none; }
 .persona-peek .persona-msg { display: block; }
+
+/* the outfit chat as a window: raised above the form, its own title bar; "wide" makes it a big window over the page */
+.persona-chatpanel { padding: 0; gap: 0; overflow: hidden; box-shadow: 0 0 0 1px var(--border), 0 12px 32px rgb(0 0 0 / .12); }
+.persona-chatpanel > * { margin-inline: var(--sp-4); }
+.persona-chat-head { margin: 0 !important; padding: var(--sp-3) var(--sp-2) var(--sp-3) var(--sp-4); gap: var(--sp-1); border-bottom: 1px solid var(--border); background: var(--panel); }
+.persona-chat-title { flex: 1; display: flex; flex-direction: column; line-height: 1.3; }
+.persona-chatpanel .persona-thread { padding-top: var(--sp-3); }
+.persona-chatpanel .persona-composer { margin-bottom: var(--sp-4); }
+.persona-chatpanel.wide { position: fixed; z-index: 40; inset: 6vh max(16px, calc(50% - 400px)); }
+.persona-chat-simp { width: 44px; height: 44px; flex: none; display: grid; place-items: center; overflow: hidden; }
+@media (max-width: 760px) { .persona-chatpanel.wide { inset: 8px; } }
+.persona .persona-chatpanel .persona-composer { margin: 0 var(--sp-4) var(--sp-4); width: auto; box-sizing: border-box; }

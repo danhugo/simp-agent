@@ -3,7 +3,7 @@
 import type { LucideIcon, LucideProps } from "lucide-react";
 import {
   ArrowDown, Bookmark, WandSparkles, ArrowUp, Bell, Brain, CalendarDays, ChartColumn, Check, ChevronRight, Copy, Download, Ellipsis, Eye, File, FileCode, FileImage, FileSpreadsheet, FileText, FileType, Globe, Presentation, Folder, LayoutGrid, LogOut, Menu, Moon,
-  PanelLeft, Pencil, Plus, Search, RefreshCw, Smile, Shrink, Square, SquarePen, Sun, Trash, Upload, X,
+  PanelLeft, Pencil, Plus, Search, RefreshCw, Smile, Shrink, Expand, Square, SquarePen, Sun, Trash, Upload, X,
 } from "lucide-react";
 
 type P = LucideProps & { size?: number };
@@ -12,6 +12,7 @@ const wrap = (I: LucideIcon, extra: LucideProps = {}) => ({ size = 16, ...rest }
 );
 
 export const IconPlus = wrap(Plus);
+export const IconExpand = wrap(Expand);
 export const IconPersona = wrap(Smile);
 export const IconCompose = wrap(SquarePen);
 export const IconMenu = wrap(Menu);

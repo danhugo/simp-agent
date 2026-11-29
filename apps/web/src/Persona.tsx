@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, AuthError, type Outfit, type Persona as P } from "./api";
 import { ModelPicker } from "./App";
 import { errorText } from "./Chat";
-import { IconBookmark, IconBookmarked, IconCheck, IconChevron, IconPlus, IconRedo, IconStop, IconTrash, IconWand, IconX } from "./icons";
+import { IconBookmark, IconBookmarked, IconCheck, IconCompact, IconExpand, IconChevron, IconPlus, IconRedo, IconStop, IconTrash, IconWand, IconX } from "./icons";
 import { Mascot3D, readPal, render, SKIN_VIEW } from "./Mascot3D";
 import { combine, compilePaint, compileSkin, getPaint, getSkin, item, setSkin, type Paint, type Slot, type Wear } from "./skin";
 
@@ -10,7 +10,6 @@ type PSlot = Slot | "face";  // face paint is a slot too, but paint, not a 3D pi
 const SLOTS: { slot: PSlot; label: string }[] = [{ slot: "hat", label: "Top" }, { slot: "bottom", label: "Bottom" }, { slot: "face", label: "Face" }];
 const FIX_TRIES = 3;  // the model gets the check's error (with what it measured) back this many times
 const IDEAS = ["a grumpy pirate", "a sleepy wizard", "a cheerful chef", "a cowboy"];
-const EDIT_IDEAS = ["another color", "a bit bigger", "a bit smaller", "add a pattern"];
 
 /** one line of the outfit chat; Simp's lines keep the pieces from before so they can be undone */
 type Msg = { role: "user" | "simp"; text: string; img?: string; slots?: PSlot[]; after?: Partial<Record<PSlot, string>>; before?: Partial<Record<PSlot, string>>; undone?: boolean; failed?: boolean; version?: number };
@@ -251,7 +250,14 @@ export function Persona({ onError, menuButton, profiles, models }: {
   const nowLook = JSON.stringify(lookOf(draft));
   const goLook = (l: Look) => { setDraft((d) => ({ ...d, ...l })); setSteps({}); };
   const [input, setInput] = useState("");
-  const [chatOpen, setChatOpen] = useState(false);  // the chat opens with the first message, over the form
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatWide, setChatWide] = useState(false);  // the chat as a big window over the page (Simp shown small in its header)
+  useEffect(() => {
+    if (!chatWide) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setChatWide(false); };
+    addEventListener("keydown", esc);
+    return () => removeEventListener("keydown", esc);
+  }, [chatWide]);  // the chat opens with the first message, over the form
   const thread = useRef<HTMLDivElement>(null);
   useEffect(() => { thread.current?.scrollTo({ top: thread.current.scrollHeight }); }, [msgs, routing]);
 
@@ -487,9 +493,9 @@ export function Persona({ onError, menuButton, profiles, models }: {
                 </button>
               )}
               {msgs.length === 0 && <>
-              <div className="persona-ideas" aria-label="Ideas">
-                {(worn() ? EDIT_IDEAS : IDEAS).map((t) => <button key={t} className="suggestion" disabled={busy} onClick={() => setInput(t)}>{t}</button>)}
-              </div>
+              {!worn() && <div className="persona-ideas" aria-label="Ideas">
+                {IDEAS.map((t) => <button key={t} className="suggestion" disabled={busy} onClick={() => setInput(t)}>{t}</button>)}
+              </div>}
                 <div className="composer persona-composer">
                   <div className="composer-card expanded" onClick={(e) => { if (e.target === e.currentTarget) (e.currentTarget.querySelector("textarea") as HTMLTextAreaElement | null)?.focus(); }}>
                     {refImg && <ul className="attached" aria-label="Reference picture"><li className="pic"><img src={refImg} alt="Reference picture" />
@@ -523,11 +529,15 @@ export function Persona({ onError, menuButton, profiles, models }: {
             </section>
 
             {chatOpen && (
-              <section className="persona-chatpanel" aria-label="Outfit chat">
+              <>
+              {chatWide && <div className="persona-scrim" aria-hidden="true" onClick={() => setChatWide(false)} />}
+              <section className={`persona-chatpanel ${chatWide ? "wide" : ""}`} role={chatWide ? "dialog" : undefined} aria-label="Outfit chat">
                 <div className="persona-chat-head">
-                  <h2>Outfit chat</h2>
-                  <span className="spacer" />
-                  <button className="ghost icon" aria-label="Close outfit chat" title="Close" onClick={() => setChatOpen(false)}><IconX size={16} /></button>
+                  {chatWide && <span className="persona-chat-simp" aria-hidden="true"><Mascot3D size={44} pixels={40} fit skin={shown} paint={face.paint} working={busy} /></span>}
+                  <span className="persona-chat-title"><b>Outfit chat</b><span className="muted small">Only what you ask for changes</span></span>
+                  <button className="ghost icon" aria-label={chatWide ? "Make the chat smaller" : "Make the chat bigger"} title={chatWide ? "Smaller" : "Bigger"}
+                    onClick={() => setChatWide((x) => !x)}>{chatWide ? <IconCompact size={16} /> : <IconExpand size={16} />}</button>
+                  <button className="ghost icon" aria-label="Close outfit chat" title="Close" onClick={() => { setChatOpen(false); setChatWide(false); }}><IconX size={16} /></button>
                 </div>
                 <div className="persona-thread" ref={thread} aria-live="polite">
                   {msgs.length === 0 && <p className="muted small persona-chat-empty">{worn() ? "Tell Simp what to change, like \"make the hat red\", or describe a new look." : "Describe a look, or add a picture. Then keep chatting to change it."}</p>}
@@ -539,9 +549,6 @@ export function Persona({ onError, menuButton, profiles, models }: {
                     </div>
                   ))}
                   {busy && <div className="persona-msg simp muted"><span className="persona-dot" aria-hidden="true" /><span className="persona-sr">{routing ? "Reading your message" : "Drawing"}</span></div>}
-                </div>
-                <div className="persona-ideas" aria-label="Ideas">
-                  {(worn() ? EDIT_IDEAS : IDEAS).map((t) => <button key={t} className="suggestion" disabled={busy} onClick={() => setInput(t)}>{t}</button>)}
                 </div>
                 <div className="composer persona-composer">
                   <div className="composer-card expanded" onClick={(e) => { if (e.target === e.currentTarget) (e.currentTarget.querySelector("textarea") as HTMLTextAreaElement | null)?.focus(); }}>
@@ -572,6 +579,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
                   </div>
                 </div>
               </section>
+              </>
             )}
           </div>
         </div>
