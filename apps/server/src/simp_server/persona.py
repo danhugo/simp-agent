@@ -14,10 +14,9 @@ from pathlib import Path
 SLOTS = {
     "hat": ("the TOP: whatever is on the head: a hat, hair, or both (hair under a hat), a hood, a crown, horns, ears, a headband",
             "Everything sits ON the head and touches it (and every part touches the next); it may rise up to y = 1.9. "
-            "The EYES and MOUTH stay open; the rest of the face may be covered when the character's headwear does "
-            "(a cowl or helmet with eye holes). Headwear that wraps the head (a hood, a cowl, a helmet) opens for the "
-            "face only from just above the eyes down (its opening's top edge at y about 0.28), never from mid-forehead; "
-            "otherwise leave the face open and stop bangs above the eyes.\n"
+            "Keep the EYES and MOUTH visible (a mask, cowl or visor with eye holes is fine). Otherwise hair and headwear "
+            "fall over the forehead and the sides of the face as the character has them; nothing is cut away from the face "
+            "beyond what keeps the eyes and mouth in view.\n"
             "HATS are worn, not perched: the crown wraps the top of the head; a brim only if that hat has one, at "
             "y = 0.5..0.6 and wider than the head (radius 1.3..1.6); tall parts rise from the crown about as wide as the "
             "head; helmets and hoods wrap the head and frame the face.\n"

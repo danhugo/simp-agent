@@ -1,8 +1,8 @@
 // TECHNIQUE, hair that flows from a parting: locks start at the part line and arc out and down in one piece, seams follow them
 const C = "#6a7a8c", D = "#4c5866", L = "#93a3b4";
 const r = (i) => { const s = Math.sin(i * 47.9 + 2.3) * 43758.5453; return s - Math.floor(s); };
-let d = H.shell(H.sphere(p, [0, 0.04, -0.04], 1.02), 0.04);  // a thin base so no scalp shows between locks
-d = Math.max(d, -Math.max(p[1] - 0.45, -p[2] - 0.3, Math.abs(p[0]) - 0.9), -0.15 - p[1]);
+// a thin base over the top and back only (under the locks, so no scalp shows); the locks make the edge over the face
+let d = Math.max(H.shell(H.sphere(p, [0, 0.04, -0.04], 1.02), 0.04), 0.55 * p[2] - 0.85 * p[1] + 0.2, -0.15 - p[1]);
 for (const side of [-1, 1]) for (let i = 0; i < 6; i++) {  // each side: locks along the part, every one different
   const z = 0.7 - i * 0.3 + (r(i + side) - 0.5) * 0.06, y0 = Math.sqrt(Math.max(0.05, 1.04 - z * z));
   const root = [side * 0.05, y0 + 0.02, z];

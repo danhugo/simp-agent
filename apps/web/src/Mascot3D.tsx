@@ -12,8 +12,8 @@ const deg = (r: number) => (r * 180) / Math.PI;
 const LIGHT = (() => { const v = [-0.55, 0.62, 0.56]; const n = Math.hypot(...v); return v.map((x) => x / n); })();
 const FOCUS_AFTER_MS = 2 * 60 * 1000;     // 2 min of continuous work: focused (squint, sweat, tremble)
 const DBG = () => !!(globalThis as { __skinDebug?: boolean }).__skinDebug;  // set window.__skinDebug = true to see where rays miss
-const HUG = 0.06;
-const HIT = 0.02;  // a ray hits the outfit closer than this  // about one baked grid cell: how far behind the head's surface an outfit part still shows
+const HUG = 0.06;  // about one baked grid cell: how far behind the head's surface an outfit part still shows
+const HIT = 0.02;  // a ray hits the outfit closer than this
 const OVERLOAD_AFTER_MS = 5 * 60 * 1000;  // 5 min: overloaded (> < eyes, red cheeks, steam)
 /** Short-lived or state-driven faces beyond idle/working (see public/mascot-states.html). */
 export type Mood = "idle" | "done" | "asking" | "error" | "stopped";
