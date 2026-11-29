@@ -52,9 +52,26 @@ async def test_user_edits_reach_the_agent_once():
 
 
 def test_edit_script_carries_the_page_nonce():
-    from simp_server.server import with_edit_script
+    from simp_server.server import cells_of, with_edit_script
     page = (b'<html><head><meta http-equiv="Content-Security-Policy" content="script-src \'nonce-abc123\' '
             b'\'strict-dynamic\'"></head><body><table></table></body></html>')
-    out = with_edit_script(page)
-    assert b'<script nonce="abc123">' in out and out.index(b"simpCell") < out.index(b"</body>")
-    assert b"<script>" in with_edit_script(b"<body></body>")  # no CSP: a plain script
+    out = with_edit_script(page, {"S!A1": {"t": "String", "v": "</script><b>"}})
+    assert b'<script nonce="abc123">' in out and b"/x/xlsx-editor.js?v=" in out
+    assert b'id="simp-cells"' in out and b"</script><b>" not in out  # data can't close its tag
+    assert out.index(b"simp-cells") < out.index(b"</body>")
+    q = {"data": {"results": [
+        {"path": "/S/D4", "format": {"type": "Number", "formula": "B4-C4", "cachedValue": "5", "numberformat": "#,##0"}},
+        {"path": "/S/A1", "text": "Hi", "format": {"type": "String", "value": "Hi"}},
+        {"path": "/S/B9", "format": {"type": "Number", "empty": True}}]}}
+    assert cells_of(q) == {"S!D4": {"t": "Number", "f": "B4-C4", "v": "5", "nf": "#,##0"},
+                           "S!A1": {"t": "String", "v": "Hi"}}
+
+
+def test_edit_op():
+    from simp_server.protocol import CellEdit
+    from simp_server.server import edit_op
+    assert edit_op(CellEdit(cell="/S/B3", text="=A1*2")) == {"command": "set", "path": "/S/B3", "props": {"formula": "A1*2"}}
+    assert edit_op(CellEdit(cell="/S/col[C]", width="96pt")) == {"command": "set", "path": "/S/col[C]", "props": {"width": "96pt"}}
+    assert edit_op(CellEdit(cell="/S/row[5]", height="30.5pt"))["props"] == {"height": "30.5pt"}
+    assert edit_op(CellEdit(cell="/S/col[C]", width="96; rm")) is None
+    assert edit_op(CellEdit(cell="/S/../x", text="1")) is None

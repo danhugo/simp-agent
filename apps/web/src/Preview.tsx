@@ -57,26 +57,38 @@ export function Preview({ sid, path, writes, onClose, onError, filesOpen, onTogg
     return () => { window.removeEventListener("message", ask); document.removeEventListener("fullscreenchange", tell); };
   }, [present]);
   const fail = useCallback((e: unknown) => { onError(e); if (!(e instanceof AuthError)) setError(errorText(e)); }, [onError]);
-  // a spreadsheet cell edited in the preview: saved into the .xlsx, then the preview reloads (formulas recalculated);
-  // a refused edit (the agent is working, a bad formula) is shown and the reload puts the old value back
+  // a spreadsheet edited in the preview: the edits stay in the page (formulas recalculate there) until Save sends
+  // them in one batch; officecli writes them into the .xlsx and the preview reloads from it. Discard reloads.
+  type Edit = { cell: string; text?: string; width?: string; height?: string };
+  const [edits, setEdits] = useState<Edit[]>([]);
   const [cellNote, setCellNote] = useState<string>();
-  const [cellSel, setCellSel] = useState<string>();  // the cell to select again once the preview reloads
-  // after a save the sheet reloads: give it the keyboard back once it shows, so typing goes on in the next cell
-  useEffect(() => { if (cellSel && shown) frame.current?.focus(); }, [shown, cellSel]);
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (!sid || !/\.xlsx$/i.test(path)) return;
-    const onCell = (e: MessageEvent) => {
-      const c = e.data?.simpCell;
-      if (e.source !== frame.current?.contentWindow || !c || typeof c.cell !== "string" || typeof c.text !== "string") return;
-      if (typeof c.next === "string") setCellSel(c.next);
-      api.editCell(sid, path, c.cell, c.text)
-        .then(() => setCellNote(undefined), (err) => { onError(err); setCellNote(errorText(err)); })
-        .finally(() => setN((x) => x + 1));
+    const onEdits = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow) return;
+      if (e.data?.simpSave) { saveRef.current(); return; }
+      const list = e.data?.simpEdits;
+      if (!Array.isArray(list)) return;
+      setEdits(list.filter((x: Edit) => typeof x?.cell === "string"
+        && (typeof x.text === "string" || typeof x.width === "string" || typeof x.height === "string")));
     };
-    window.addEventListener("message", onCell);
-    return () => window.removeEventListener("message", onCell);
-  }, [sid, path, onError]);
-  useEffect(() => { setRaw(false); setCellSel(undefined); }, [path]);
+    window.addEventListener("message", onEdits);
+    return () => window.removeEventListener("message", onEdits);
+  }, [sid, path]);
+  const saveCells = () => {
+    setSaving(true);
+    api.editCells(sid, path, edits)
+      // the page already shows the saved values (it recalculated them): tell it, no reload, so nothing flashes and
+      // the selection and scroll stay; the next open renders the file itself
+      .then(() => { setCellNote(undefined); setEdits([]); frame.current?.contentWindow?.postMessage({ simpSaved: true }, "*"); },
+        (err) => { onError(err); setCellNote(errorText(err)); })
+      .finally(() => setSaving(false));
+  };
+  const saveRef = useRef(saveCells);  // Cmd/Ctrl+S in the sheet: the latest save (it closes over the edits)
+  saveRef.current = () => { if (edits.length && !saving) saveCells(); };
+  const discardCells = () => { setEdits([]); setCellNote(undefined); setN((x) => x + 1); };
+  useEffect(() => { setRaw(false); setEdits([]); setCellNote(undefined); }, [path]);
 
   useEffect(() => {
     let live = true, img: string | undefined;
@@ -124,9 +136,19 @@ export function Preview({ sid, path, writes, onClose, onError, filesOpen, onTogg
     : got.text !== undefined ? <div className="pad"><Md text={got.text} /></div>
     : got.img ? <div className="image-view"><img src={got.img} alt={name} /></div>
     : got.src ? <>
-      {cellNote && <div className="notice error cell-note" role="alert">{cellNote}</div>}
+      {(edits.length > 0 || cellNote) && (
+        <div className="cell-bar" role="status">
+          {cellNote ? <span className="cell-note-err">{cellNote}</span>
+            : <span>{edits.length} {edits.length === 1 ? "change" : "changes"} not saved</span>}
+          <span className="spacer" />
+          {edits.length > 0 && <>
+            <button type="button" onClick={discardCells} disabled={saving}>Discard</button>
+            <button type="button" className="primary" onClick={saveCells} disabled={saving}>{saving ? "Saving…" : "Save"}</button>
+          </>}
+        </div>
+      )}
       {shown !== got.src && <Skeleton name={path} />}
-      <iframe ref={frame} className="frame fade-in" title={name} src={cellSel && /\.xlsx$/i.test(path) ? `${got.src}#${encodeURIComponent(cellSel)}` : got.src} onLoad={() => setShown(got.src)} hidden={shown !== got.src}
+      <iframe ref={frame} className="frame fade-in" title={name} src={got.src} onLoad={() => setShown(got.src)} hidden={shown !== got.src}
         sandbox={got.deck ? (got.deck.view.endsWith(".html") ? "allow-scripts" : undefined)  // a pdf can't show sandboxed
           : kind === "html" || kind === "office" ? "allow-scripts" : undefined}
         allow={got.deck ? "fullscreen" : undefined} />
