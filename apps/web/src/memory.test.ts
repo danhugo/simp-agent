@@ -10,3 +10,21 @@ test("ago: relative times, then a date", () => {
   expect(ago(now - 4 * 86400, now)).toBe("4 days ago");
   expect(ago(now - 60 * 86400, now)).not.toMatch(/ago/);
 });
+
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryList } from "./Memory";
+
+test("MemoryList: facts in the given order, with level, description, content; no old tabs", () => {
+  const items = [
+    { name: "zeta", description: "last name rule", level: 5 as const, updated: "2026-11-29", content: "Use Nguyen.", provenance: [] },
+    { name: "alpha", description: "tone", level: 2 as const, updated: "2026-11-28", content: "Be brief.", provenance: ["run1"] },
+  ];
+  const html = renderToStaticMarkup(createElement(MemoryList, { items }));
+  expect(html.indexOf("zeta")).toBeLessThan(html.indexOf("alpha"));
+  expect(html).toContain("Level 5");
+  expect(html).toContain("last name rule");
+  expect(html).toContain("Use Nguyen.");
+  expect(html).not.toContain("About you");
+  expect(html).not.toContain("Simp's notes");
+});
