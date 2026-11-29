@@ -126,9 +126,14 @@ degrees wide), ALWAYS on top of your paint, so you cannot hide them. The pink bl
 lat -15 (an oval ~18 wide, 9 tall). The face spans about lon -60..60, lat -45..50.
 Return "#rrggbb" to paint that spot, "skin" to show bare skin there (use it to remove the blush, e.g. for a pale
 mask), or null to leave the default (skin plus blush). The picture is ~48 pixels: a face pixel is ~3 degrees, so
-strokes must be at least 4 degrees wide and dots at least 6. Paint MARKS, not a mask: keep most of the face bare
-skin (cover at most about a third of it) and never fill the whole face. Use bright, saturated colors (red, blue,
-pink, orange, gold, green...); black or dark gray only for thin lines like brows, never for big areas.
+strokes must be at least 4 degrees wide and dots at least 6. Usually paint MARKS: keep most of the face bare skin
+(cover at most about a third of it). Use bright, saturated colors (red, blue, pink, orange, gold, green...); black or
+dark gray only for thin lines like brows.
+A MASK is the exception: when the character wears one, paint it as a solid area in its color, dark colors allowed:
+an eye mask is a band across the eyes (lat about -8..14, wider than the eyes, pointed or rounded at the sides); a
+cowl or helmet covers the whole upper face down to about lat -12, with its lower edge curving around the nose; a
+cloth mask covers the lower face from about lat -10 down. The eyes are always drawn on top, so a mask never needs
+eye holes; leave the rest of the face skin (a cowl leaves the mouth and chin bare).
 When the character IS a round THING (a ball, a fruit, a bug, a planet), the ball is that thing: paint the WHOLE
 face in its color and pattern so it matches the top and bottom around it (an orange skin, a basketball's orange with
 black seams, a watermelon's green stripes, a tennis ball's yellow-green with a white curve); the eyes stay on top and
