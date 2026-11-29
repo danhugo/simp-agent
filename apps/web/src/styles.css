@@ -621,16 +621,16 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 
 /* the outfit chat: opens over the form column after the first message; Simp stays in view on the right */
 .persona-form { position: relative; }
-/* "Continue the chat": the last thing you asked, as a chat bubble, so you know which chat you go back to */
-.persona-resume { display: flex; align-items: center; gap: var(--sp-3); width: 100%; padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4); border: 1px solid var(--border); border-radius: 14px; background: var(--bg); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background .12s, border-color .12s; }
-.persona-resume:hover { background: var(--hover); }
-.persona-resume:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.persona-resume-bubble { flex: 0 1 auto; max-width: 45%; padding: 6px 12px; border-radius: 14px 14px 4px 14px; background: var(--hover); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .9em; }
-.persona-resume:hover .persona-resume-bubble { background: var(--bg); }
-.persona-resume-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-.persona-resume-chev { flex: none; color: var(--muted); transition: transform .15s; }
-.persona-resume:hover .persona-resume-chev { transform: translateX(2px); }
-@media (prefers-reduced-motion: reduce) { .persona-resume-chev { transition: none; } }
+/* the closed outfit chat: a peek at its last lines over a stand-in for its input; fills the Outfit box */
+.persona-look-head { display: flex; align-items: center; gap: var(--sp-2); }
+.persona-look-head h2 { flex: 1; }
+.persona-peek { flex: 1; min-height: 180px; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--sp-3); padding: var(--sp-3); border: 0; border-radius: 18px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.persona-peek-thread { display: flex; flex-direction: column; gap: var(--sp-2); overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 60%); mask-image: linear-gradient(to bottom, transparent, #000 60%); }
+.persona-peek-input { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-2) var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: 18px; background: var(--bg); box-shadow: var(--shadow-md, 0 1px 3px rgb(0 0 0 / .06)); transition: border-color .12s; }
+.persona-peek-input > .muted:first-child { flex: 1; }
+.persona-peek:hover .persona-peek-input { border-color: var(--text); }
+.persona-peek:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.persona-peek .persona-go { width: 32px; height: 32px; }
 .persona-chatpanel { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-5); border-radius: 18px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); }
 .persona-chat-head { display: flex; align-items: center; }
 .persona-chat-head h2 { margin: 0; }
@@ -643,5 +643,5 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .persona-chatpanel { animation: persona-chat-in .22s cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 100%; }
 @keyframes persona-chat-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
 @media (prefers-reduced-motion: reduce) { .persona-chatpanel { animation: none; } }
-.persona-startover { align-self: flex-start; color: var(--muted); }
-.persona-startover:hover:not(:disabled) { color: var(--text); }
+button.persona-peek, button.persona-peek:hover:not(:disabled) { background: none; }
+.persona-peek .persona-msg { display: block; }

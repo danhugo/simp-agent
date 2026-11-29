@@ -467,20 +467,24 @@ export function Persona({ onError, menuButton, profiles, models }: {
             </section>
 
             <section aria-labelledby="persona-look" className="persona-part">
-              <h2 id="persona-look">Outfit</h2>
+              <div className="persona-look-head">
+                <h2 id="persona-look">Outfit</h2>
+                {msgs.length > 0 && !chatOpen && (
+                  <button className="ghost small" disabled={busy} onClick={() => { setMsgs([]); setLooks([]); setInput(""); }}>Start over</button>
+                )}
+              </div>
               {msgs.length > 0 && !chatOpen && (
-                <button className="persona-resume" onClick={() => setChatOpen(true)}>
-                  <span className="persona-resume-text">
-                    <b>Continue the chat</b>
-                    <span className="muted small">{looks.length > 1 ? `${looks.length} versions so far` : "Pick up where you left off"}</span>
+                // the closed chat, as a peek at its last lines and its input: click anywhere to go back in
+                <button className="persona-peek" onClick={() => setChatOpen(true)} aria-label="Continue the outfit chat">
+                  <span className="persona-peek-thread" aria-hidden="true">
+                    {msgs.slice(-3).map((m, i) => <span key={i} className={`persona-msg ${m.role} ${m.failed ? "failed" : ""}`}>{m.version && <b className="persona-msg-v">v{m.version} · </b>}{m.text}</span>)}
                   </span>
-                  <span className="persona-resume-bubble">{[...msgs].reverse().find((m) => m.role === "user")?.text}</span>
-                  <IconChevron size={16} className="persona-resume-chev" />
+                  <span className="persona-peek-input">
+                    <span className="muted">Continue the chat…</span>
+                    {looks.length > 1 && <span className="muted small">{looks.length} versions</span>}
+                    <span className="persona-go" aria-hidden="true"><IconChevron size={16} /></span>
+                  </span>
                 </button>
-              )}
-              {msgs.length > 0 && !chatOpen && (
-                <button className="ghost small persona-startover" disabled={busy} onClick={() => { setMsgs([]); setLooks([]); setInput(""); }}>
-                  Start over with a new look</button>
               )}
               {msgs.length === 0 && <>
               <div className="persona-ideas" aria-label="Ideas">
