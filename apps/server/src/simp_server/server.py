@@ -155,7 +155,8 @@ class PersonaIn(BaseModel):
 
 class PersonaRoute(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
-    history: list[str] = Field(default_factory=list, max_length=20)  # earlier user messages in this outfit chat
+    # earlier turns of this outfit chat, oldest first: [{"user": message, "reply": the JSON this router answered}]
+    turns: list[dict[str, str]] = Field(default_factory=list, max_length=12)
     have: list[str] = Field(default_factory=list, max_length=3)      # pieces worn now
     profile: str
 
@@ -1152,7 +1153,11 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
     @app.post("/api/persona/route")
     async def route_persona(body: PersonaRoute, u=Depends(user)):
         have = [x for x in body.have if x in ("hat", "bottom", "face")]
-        ctx = Context(persona_mod.ROUTE_SYSTEM, [UserMessage(persona_mod.route_message(body.message, body.history, have))], [])
+        msgs: list = []
+        for t in body.turns:  # unchanged turn after turn, so a prompt cache serves them
+            msgs += [UserMessage(t.get("user", "")), AssistantMessage(content=[TextContent(t.get("reply", ""))])]
+        msgs.append(UserMessage(persona_mod.route_message(body.message, have)))
+        ctx = Context(persona_mod.ROUTE_SYSTEM, msgs, [])
         msg = await persona_call(body.profile, u["id"], ctx, 2000)
         return persona_mod.parse_route(msg.text(), have)
 

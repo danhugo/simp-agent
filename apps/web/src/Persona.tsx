@@ -257,6 +257,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
 
   // each piece's chat with the model, oldest first, sent as real turns so a prompt cache serves the earlier ones;
   // the first turn's text is rebuilt by the server from the description (user: "")
+  const routeTurns = useRef<{ user: string; reply: string }[]>([]);  // the router's chat: what was asked, what it chose
   const hist = useRef<Partial<Record<PSlot, { user: string; code: string; other?: string; desc?: string }[]>>>({});
   const design = async (slot: PSlot, other: string, signal: AbortSignal, description: string, edit: string, base: string): Promise<string> => {
     let h = hist.current[slot] ?? [];
@@ -326,9 +327,10 @@ export function Persona({ onError, menuButton, profiles, models }: {
     if (!looks.length && worn.length) setLooks([lookOf(draft)]);  // version 1: how Simp looked before the chat
     try {
       setRouting(true);
-      const r = worn.length ? await api.routePersona({ message, history, have: worn, profile }, ctl.signal)
+      const r = worn.length ? await api.routePersona({ message, turns: routeTurns.current.slice(-10), have: worn, profile }, ctl.signal)
         : { pieces: SLOTS.map((x) => x.slot), fresh: true, reply: "" };
       setRouting(false);
+      if (worn.length) routeTurns.current.push({ user: message, reply: JSON.stringify(r) });  // the router's own chat
       const before = Object.fromEntries(r.pieces.map((x) => [x, draft[x] ?? ""]));
       // a new look replaces the description; redrawing some pieces in another style adds the request to it
       const whole = r.fresh && r.pieces.length === SLOTS.length;
@@ -483,7 +485,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
               <div className="persona-look-head">
                 <h2 id="persona-look">Outfit</h2>
                 {msgs.length > 0 && !chatOpen && (
-                  <button className="ghost small" disabled={busy} onClick={() => { setMsgs([]); setLooks([]); setInput(""); }}>Start over</button>
+                  <button className="ghost small" disabled={busy} onClick={() => { setMsgs([]); setLooks([]); setInput(""); routeTurns.current = []; hist.current = {}; }}>Start over</button>
                 )}
               </div>
               {msgs.length > 0 && !chatOpen && (

@@ -61,6 +61,8 @@ of the sphere, -0.45 < y < 0.5) must stay uncovered.
 inside) and the color of the nearest part, or null where there is nothing. The renderer shades your colors into
 the same 4-tone pixel palette as the head and outlines them: use flat, saturated colors and chunky shapes. The
 picture is ~48x48 pixels, details under 0.12 units vanish.
+Marks ON a piece (a logo, an emblem, a print, letters, stripes) are colors chosen by where p is on its surface, never
+extra parts that stick out of it.
 
 H gives signed-distance helpers (sizes in head units; c = center [x,y,z]):
 - H.sphere(p, c, r)
@@ -255,21 +257,20 @@ def parse(text: str) -> str:
 # outfit chat: before drawing, a short call reads the user's latest message and picks the pieces it is about
 ROUTE_SYSTEM = """You help a user dress Simp, a round mascot with 3 pieces: "hat" (the top: hat, hair, ears),
 "bottom" (body, clothes) and "face" (face paint, glasses, marks). The user chats; read their LATEST message
-(earlier ones are context) and answer with JSON only, no prose:
+(the earlier turns, with your answers, are context) and answer with JSON only, no prose:
 {"pieces": ["hat", ...], "fresh": true|false, "reply": "..."}
 - pieces: the pieces the message asks to draw or change. A whole new character or look: all three.
   "the hair", "the hat" -> hat; "the robe", "shorter", "the shirt" -> bottom; "glasses", "blush" -> face.
+  A follow-up that does not name a piece is about the piece your previous answer chose.
 - fresh: true when those pieces should be drawn again from scratch: a new character or look, or a different kind of
   piece or style than the one worn. false for a tweak to what is there. With no pieces worn yet, fresh is true.
 - reply: one short sentence saying what you will draw or change, written in the SAME language as the latest
   message (English if it is unclear); never switch to another language."""
 
 
-def route_message(message: str, history: list[str], have: list[str]) -> str:
-    past = "".join(f"- {h}\n" for h in history[-6:])
-    return (f"Pieces Simp wears now: {', '.join(have) or 'none'}.\n"
-            + (f"Earlier messages from the user:\n{past}" if past else "")
-            + f"Latest message:\n{message}")
+def route_message(message: str, have: list[str]) -> str:
+    """the newest turn of the router's chat; earlier turns are real user/assistant turns (prompt cache)"""
+    return f"Pieces Simp wears now: {', '.join(have) or 'none'}.\nMessage:\n{message}"
 
 
 def parse_route(text: str, have: list[str]) -> dict:
