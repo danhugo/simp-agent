@@ -251,8 +251,9 @@ export const combine = (ws: (Wear | null)[]): Wear | null => {
   if (!list.length) return null;
   const w: Wear = (p) => H.union(...list.map((x) => x(p)));
   if (!list.every((x) => x.boxes)) return w;
+  // each piece is baked already: re-baking the union skipped thin shells (the coarse pass) and opened holes
   w.boxes = list.flatMap((x) => x.boxes!);
-  return bake(w);
+  return w;
 };
 
 const CELL = 0.05;  // grid spacing in head units; a screen pixel is ~0.036 at the outfit view
