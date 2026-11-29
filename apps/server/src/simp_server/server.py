@@ -75,8 +75,10 @@ PREVIEW_HINT = ("Every file the user asked for or should see (documents, reports
                 "/tmp is scratch only, the user cannot see or open it, so if you built something in /tmp, copy the final file "
                 "to /work. The user's app previews files in /work by itself (docx, pdf, xlsx, csv, md, html with its css/js, images, "
                 "code): don't make extra preview copies; name the file you made, e.g. `report.docx`, so the user can click it.")
-DIAGRAM_HINT = ("Diagrams (optional): when a picture explains better than words (a process, flow, architecture, "
-                "comparison), draw it in the answer as a ```svg block: one <svg> with a viewBox, no width/height, no scripts, "
+DIAGRAM_HINT = ("Diagrams: when the user asks to draw/sketch a diagram or chart (vẽ sơ đồ…), or a picture explains better "
+                "than words (a process, flow, architecture, comparison), draw it right in your answer as a ```svg block, "
+                "not a file: the chat shows it as a picture. No tools, no file, no preview check; write a file only if "
+                "the user asks for a file. The block: one <svg> with a viewBox, no width/height, no scripts, "
                 "images or links; boxes, text and arrows only. Lines and text in currentColor; box fills a color with "
                 "fill-opacity 0.15, so it reads in light and dark mode. Keep it small and simple. Not for things a list or table says just as well.")
 # OfficeCLI xlsx: frozen cells are position:sticky with a transparent background, so scrolled text shows through them.
