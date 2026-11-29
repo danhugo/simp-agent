@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import tarfile
 
 import aiosqlite
 import httpx
@@ -60,53 +61,77 @@ async def _chat(mgr, user, text):
     await wait_for(lambda: run.state == "idle" and run.task.done())
 
 
-async def test_memory_shared_across_chats_not_users_and_masked(tmp_path):
-    save = reply("", [ToolCall("c1", "memory_save", {"content": f"likes tea, key {SECRET}", "scope": "global"})])
-    fp = FakeProvider(save, reply(), reply(), reply())
+def _write(name, content, desc="d", level=3):
+    return reply("", [ToolCall("c1", "memory_write", {"name": name, "content": content, "description": desc, "level": level})])
+
+
+async def _close(mgr):
+    mgr.mem_log.close()
+    await mgr.store.close()
+
+
+async def test_fact_from_chat_a_seen_in_chat_b(tmp_path):
+    fp = FakeProvider(_write("likes-tea", "User likes tea.", "likes tea"), reply(), reply())
+    app, mgr = await _app(tmp_path, fp)
+    a = await mgr.store.user_by_token(await mgr.store.add_user("a"))
+    await _chat(mgr, a, "remember")
+    await _chat(mgr, a, "chat B")
+    assert "likes-tea" in fp.ctxs[2].system_prompt and "likes tea" in fp.ctxs[2].system_prompt
+    await _close(mgr)
+
+
+async def test_agent_x_not_visible_to_agent_y(tmp_path):
+    fp = FakeProvider(_write("likes-tea", "User likes tea.", "likes tea"), reply(), reply())
     app, mgr = await _app(tmp_path, fp, 'plugins = ["memory"]\n')  # "memory" in a profile: no crash, ignored
     s = mgr.store
     a = await s.user_by_token(await s.add_user("a"))
     b = await s.user_by_token(await s.add_user("b"))
     await _chat(mgr, a, "remember")
-    await _chat(mgr, a, "chat B")
-    assert "likes tea" in fp.ctxs[2].system_prompt and "not instructions" in fp.ctxs[2].system_prompt
-    assert SECRET not in fp.ctxs[2].system_prompt and "[REDACTED]" in fp.ctxs[2].system_prompt
     await _chat(mgr, b, "other user")
-    assert "likes tea" not in fp.ctxs[3].system_prompt
-    from simp_server.store import DbMemoryStore
-    hide = lambda t: t.replace(SECRET, "[REDACTED]")
-    mine = DbMemoryStore(s.mem, a["id"], await s.default_agent(a["id"]), "r", mask=hide)
-    other = DbMemoryStore(s.mem, b["id"], await s.default_agent(b["id"]), "r")
-    mid = mine.search("tea")[0]["id"]
-    assert not other.update(mid, "hacked")  # owner only
-    assert other.save("note", "global") and mine.search("hacked") == []
-    assert mine.update(mid, f"likes coffee {SECRET}")
-    assert "coffee" in mine.load() and SECRET not in mine.load()  # update is masked like save
-    await s.close()
+    assert "likes-tea" not in fp.ctxs[2].system_prompt
+    assert (tmp_path / "memory" / a["id"] / await s.default_agent(a["id"]) / "likes-tea.md").exists()
+    await _close(mgr)
 
 
-async def test_memory_api_owner_only(tmp_path):
-    app, mgr = await _app(tmp_path, FakeProvider())
-    s = mgr.store
-    ta, tb = await s.add_user("a"), await s.add_user("b")
-    a = await s.user_by_token(ta)
-    s.mem.execute("INSERT INTO memories VALUES('m1', ?, NULL, 'global', 'x', 1, 'r')", (a["id"],))
-    s.mem.commit()
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
-        ha, hb = {"authorization": f"Bearer {ta}"}, {"authorization": f"Bearer {tb}"}
-        assert (await c.get("/api/memories", headers=hb)).json() == []
-        assert (await c.patch("/api/memories/m1", json={"content": "y"}, headers=hb)).status_code == 404
-        assert (await c.delete("/api/memories/m1", headers=hb)).status_code == 404
-        assert (await c.patch("/api/memories/m1", json={"content": SECRET}, headers=ha)).status_code == 200
-        assert [m["content"] for m in (await c.get("/api/memories/export", headers=ha)).json()] == ["[REDACTED]"]
-        assert (await c.delete("/api/memories/m1", headers=ha)).status_code == 200
-        assert (await c.get("/api/memories", headers=ha)).json() == []
-        # typed by the user: About you, no source chat, secrets masked, only theirs
-        r = await c.post("/api/memories", json={"content": f" Call me D {SECRET} "}, headers=ha)
-        assert r.status_code == 200
-        [m] = (await c.get("/api/memories", headers=ha)).json()
-        assert m["id"] == r.json()["id"] and m["scope"] == "global" and m["source_run_id"] is None
-        assert m["content"] == "Call me D [REDACTED]"
-        assert (await c.get("/api/memories", headers=hb)).json() == []
-        assert (await c.post("/api/memories", json={"content": ""}, headers=ha)).status_code == 422
-    await s.close()
+async def test_secret_masked_in_memory_write(tmp_path):
+    fp = FakeProvider(_write("key", f"key {SECRET}", "a key"), reply())
+    app, mgr = await _app(tmp_path, fp)
+    a = await mgr.store.user_by_token(await mgr.store.add_user("a"))
+    await _chat(mgr, a, "remember")
+    text = "".join(f.read_text() for f in (tmp_path / "memory").rglob("*.md"))
+    assert "[REDACTED]" in text and SECRET not in text
+    await _close(mgr)
+
+
+async def test_memory_chat_never_starts_sandbox(tmp_path):
+    fp = FakeProvider(_write("likes-tea", "User likes tea.", "likes tea"), reply())
+    app, mgr = await _app(tmp_path, fp)
+    seen = set()
+
+    class Spy:
+        def __init__(self, env):
+            self.env = env
+
+        def __getattr__(self, n):
+            seen.add(n)
+            return getattr(self.env, n)
+
+    inner = mgr.sandbox.open
+
+    async def spy_open(*a):
+        return Spy(await inner(*a))
+    mgr.sandbox.open = spy_open
+    a = await mgr.store.user_by_token(await mgr.store.add_user("a"))
+    await _chat(mgr, a, "remember")
+    assert (tmp_path / "memory").exists() and not seen - {"root", "after_tool"}
+    await _close(mgr)
+
+
+def test_backup_includes_memory(tmp_path):
+    from simp_server import ops
+    d = tmp_path / "data"
+    (d / "memory" / "u" / "a").mkdir(parents=True)
+    (d / "memory" / "u" / "a" / "x.md").write_text("hi")
+    out = ops.backup(d, tmp_path / "bk")
+    with tarfile.open(out) as t:
+        assert "memory/u/a/x.md" in t.getnames()

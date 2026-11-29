@@ -43,6 +43,7 @@ from simp_agent.coding import clean_locale, clean_location
 from simp_agent.ai import (AssistantMessage, Context, Model, ThinkingContent, ToolResultMessage, UserMessage, from_dict,
                            to_dict)
 from simp_agent.plugins import build_plugins
+from simp_agent.memory_store import MEM_ITEM_MAX, MdMemoryStore, MemoryLog
 from simp_agent.plugins.memory import Memory
 from simp_agent.plugins.office import Office
 from simp_server import policy
@@ -58,7 +59,6 @@ from .user_skills import UserSkills
 from .sandboxes.toolset import DECK_DIR, OFFICE_REFERENCE_DOCX
 from .connections import STATE_TTL, Connections, UserMcp, providers
 from .fake import sse
-from .store import MEM_ITEM_MAX, DbMemoryStore
 from . import web_tools
 from .web_tools import Web
 
@@ -233,7 +233,7 @@ log = logging.getLogger("simp_server")
 
 def core_plugins(profile: dict) -> list[str]:
     """Profile plugin names minus the always-on ones (web lives in the server, redact_secrets is added first,
-    memory is always on with a per-user DbMemoryStore; plain "memory" would share one file dir across users)."""
+    memory is always on with a per-agent MdMemoryStore; plain "memory" would share one file dir across users)."""
     return [n for n in profile.get("plugins", []) if n not in ("redact_secrets", "web", "memory")]
 
 
@@ -266,8 +266,8 @@ class Run:
             context_file=False,  # a general agent: no AGENTS.md/CLAUDE.md (reading them woke the sandbox on every first message)
             get_api_key=mgr.api_key_for(self.model), approve=self.approve,
             messages=[from_dict(e["data"]) for e in entries if e["type"] == "msg"],
-            plugins=[policy.Policy(self.verdict), *build_plugins(["redact_secrets", *core_plugins(self.profile)]), Web(mgr.keys.get("TAVILY_API_KEY"), extract=self.extract), Memory(store=DbMemoryStore(
-                mgr.store.mem, row["user_id"], row["agent_id"], row["id"], mgr.redact.mask)), self.mcp, SandboxSync(env), self.user_edits,
+            plugins=[policy.Policy(self.verdict), *build_plugins(["redact_secrets", *core_plugins(self.profile)]), Web(mgr.keys.get("TAVILY_API_KEY"), extract=self.extract), Memory(store=MdMemoryStore(
+                mgr.mem_root, row["user_id"], row["agent_id"], mgr.mem_log, mgr.redact.mask, session_id=row["id"])), self.mcp, SandboxSync(env), self.user_edits,
                      *([skills_mod.plugin(mgr.uskills.source(self.user_id), lambda: self.enabled_skills()), Office(OFFICE_REFERENCE_DOCX, DECK_DIR)] if self.has_skills else [])],
             plugin_config={"redact_secrets": {"secrets": list(mgr.keys.values())}},
             locale=row.get("locale"), timezone=row.get("timezone"), location=row.get("location"))
@@ -741,6 +741,8 @@ class SessionManager:
         self.limits = budget.limits(settings)
         self.redact = RedactSecrets()  # same mask for memory_save content (RedactSecrets never sees tool args)
         self.redact.setup(None, {"secrets": list(self.keys.values())})
+        self.mem_root = Path(settings["data_dir"]) / "memory"  # Markdown facts: <user>/<agent>/*.md
+        self.mem_log = MemoryLog(self.mem_root / "log.db")
         self.runs: dict[str, Run] = dict()
         self.last_used: dict[str, float] = dict()
         self.idle_s = settings.get("idle_minutes", 15) * 60
@@ -886,6 +888,7 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
             await mgr.close_run(run)
         if hasattr(sandbox, "close_all"):
             await sandbox.close_all()
+        mgr.mem_log.close()
         await store.close()
 
     app = FastAPI(lifespan=lifespan)
@@ -1002,30 +1005,10 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
                 "paused": mgr.paused(),
                 "billing_enabled": billing[0], "points_balance": c.get("balance"), "points_granted": c.get("granted")}
 
-    @app.get("/api/memories")
-    async def list_memories(u=Depends(user)):
-        return await store.memories(u["id"])
-
-    @app.get("/api/memories/export")
-    async def export_memories(u=Depends(user)):
-        return JSONResponse(await store.memories(u["id"]),
-                            headers={"content-disposition": 'attachment; filename="memories.json"'})
-
-    @app.post("/api/memories")
-    async def add_memory(m: MemoryEdit, u=Depends(user)):
-        return {"id": await store.add_memory(u["id"], mgr.redact.mask(m.content.strip()))}
-
-    @app.patch("/api/memories/{mid}")
-    async def edit_memory(mid: str, m: MemoryEdit, u=Depends(user)):
-        if not await store.update_memory(u["id"], mid, mgr.redact.mask(m.content)):
-            raise HTTPException(404, "no such memory")
-        return {"ok": True}
-
-    @app.delete("/api/memories/{mid}")
-    async def delete_memory(mid: str, u=Depends(user)):
-        if not await store.delete_memory(u["id"], mid):
-            raise HTTPException(404, "no such memory")
-        return {"ok": True}
+    # Task 4 rewrites these over the Markdown store
+    for _m, _p in (("get", "/api/memories"), ("get", "/api/memories/export"), ("post", "/api/memories"),
+                   ("patch", "/api/memories/{mid}"), ("delete", "/api/memories/{mid}")):
+        app.add_api_route(_p, lambda: JSONResponse({"detail": "memory API is being rebuilt"}, 501), methods=[_m.upper()])
 
     @app.get("/api/persona")
     async def get_persona(u=Depends(user)):
