@@ -11,6 +11,9 @@ const rad = (d: number) => (d * Math.PI) / 180;
 const deg = (r: number) => (r * 180) / Math.PI;
 const LIGHT = (() => { const v = [-0.55, 0.62, 0.56]; const n = Math.hypot(...v); return v.map((x) => x / n); })();
 const FOCUS_AFTER_MS = 2 * 60 * 1000;     // 2 min of continuous work: focused (squint, sweat, tremble)
+const DBG = () => !!(globalThis as { __skinDebug?: boolean }).__skinDebug;  // set window.__skinDebug = true to see where rays miss
+const HUG = 0.06;  // about one baked grid cell: how far behind the head's surface an outfit part still shows
+const HIT = 0.02;  // a ray hits the outfit closer than this
 const OVERLOAD_AFTER_MS = 5 * 60 * 1000;  // 5 min: overloaded (> < eyes, red cheeks, steam)
 /** Short-lived or state-driven faces beyond idle/working (see public/mascot-states.html). */
 export type Mood = "idle" | "done" | "asking" | "error" | "stopped";
@@ -108,7 +111,7 @@ export function render(ctx: CanvasRenderingContext2D, N: number, pal: Pal, yaw: 
         // ray p(z) = A + z*B in head space; march each box's stretch, nearest first, until a hit
         const A = toHead(u, v, 0), spans: [number, number][] = [];
         for (const bx of boxes) {
-          let zIn = SKIN_VIEW + 0.3, zOut = zHead;
+          let zIn = SKIN_VIEW + 0.3, zOut = zHead - HUG;
           for (let k = 0; k < 3 && zIn > zOut; k++) {
             if (Math.abs(B[k]) < 1e-9) { if (A[k] < bx.lo[k] || A[k] > bx.hi[k]) zIn = -Infinity; continue; }
             const t1 = (bx.lo[k] - A[k]) / B[k], t2 = (bx.hi[k] - A[k]) / B[k];
@@ -117,21 +120,29 @@ export function render(ctx: CanvasRenderingContext2D, N: number, pal: Pal, yaw: 
           if (zIn > zOut) spans.push([zIn, zOut]);
         }
         spans.sort((x, y) => y[0] - x[0]);
-        let z = -Infinity, part = null as ReturnType<Wear>;
+        let z = -Infinity, part = null as ReturnType<Wear>, ranOut = false;
         for (const [zIn, zOut] of spans) {
           if (zIn <= z) continue;
           z = zIn;
-          for (let i = 0; i < 32 && z > zOut; i++) {
+          let i = 0;
+          for (; i < 48 && z > zOut; i++) {
             part = skin(toHead(u, v, z));
-            const d = part?.[0] ?? 1;
-            if (d < 0.02) break;
+            // null = just outside the baked grid (a ray enters a box at its very edge): step one cell, never a long
+            // jump, which would leap over a thin shell and the head's front and leave a hole
+            const d = part ? part[0] : 0.05;
+            if (d < HIT) break;
             part = null;
             z -= Math.max(d, 0.02);  // baked distances are smooth: full steps are safe
           }
+          if (i === 48 && !part) ranOut = true;
           if (part) break;
         }
+        if (DBG()) {  // debug colors: purple = the ray ran out of steps, red = a hit behind the head
+          if (!part && ranOut) { hits[o] = 9; hits[o + 1] = 170; hits[o + 2] = 0; hits[o + 3] = 255; continue; }
+          if (part && z <= zHead - HUG) { hits[o] = 9; hits[o + 1] = 255; hits[o + 2] = 0; hits[o + 3] = 0; continue; }
+        }
         {
-          if (part && z > zHead) {
+          if (part && z > zHead - HUG) {
             // normal from 4 samples (tetrahedron), lit like the head
             const e = 0.025, k1 = dist(u + e, v - e, z - e), k2 = dist(u - e, v - e, z + e), k3 = dist(u - e, v + e, z - e), k4 = dist(u + e, v + e, z + e);
             const nx = k1 - k2 - k3 + k4, ny = -k1 - k2 + k3 + k4, nz = -k1 + k2 - k3 + k4;
@@ -141,7 +152,9 @@ export function render(ctx: CanvasRenderingContext2D, N: number, pal: Pal, yaw: 
           }
         }
       }
-      if (hits[o] !== -1 && hits[o] > zHead) {
+      // a piece hugging the head (a cowl, a hood, a shell) sits at the head's own surface; the baked grid can put it a
+      // hair behind it, which would cut a hole where it hugs closest: within the grid's error, the outfit is on top
+      if (hits[o] !== -1 && hits[o] > zHead - HUG) {
         const i = (py * N + px) * 4;
         img.data[i] = hits[o + 1]; img.data[i + 1] = hits[o + 2]; img.data[i + 2] = hits[o + 3]; img.data[i + 3] = 255;
         mask![py * N + px] = 2;

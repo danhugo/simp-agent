@@ -40,7 +40,7 @@ from simp_agent import ai
 from simp_agent.agent import api_key_opts
 from simp_agent.agent.env import ExecutionEnv, LocalEnv
 from simp_agent.coding import clean_locale, clean_location
-from simp_agent.ai import (AssistantMessage, Context, Model, ThinkingContent, ToolResultMessage, UserMessage, from_dict,
+from simp_agent.ai import (AssistantMessage, Context, Model, TextContent, ThinkingContent, Tool, ToolCall, ToolResultMessage, UserMessage, from_dict,
                            to_dict)
 from simp_agent.plugins import build_plugins
 from simp_agent.memory_store import DESC_MAX, MEM_ITEM_MAX, MdMemoryStore, MemoryLog, delete_user_memory
@@ -153,6 +153,22 @@ class PersonaIn(BaseModel):
     profile: str = ""
 
 
+class PersonaRoute(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    # earlier turns of this outfit chat, oldest first: [{"user": message, "reply": the JSON this router answered}]
+    turns: list[dict[str, str]] = Field(default_factory=list, max_length=12)
+    have: list[str] = Field(default_factory=list, max_length=3)      # pieces worn now
+    profile: str
+
+
+class PersonaAgent(BaseModel):
+    # the outfit chat so far, oldest first, in the app's own shape:
+    # {"role": "user", "content", "image"?} | {"role": "assistant", "content", "calls": [{"id", "slot", "code"}]}
+    # | {"role": "tool", "id", "content", "error"?}
+    messages: list[dict] = Field(min_length=1, max_length=80)
+    profile: str
+
+
 class OutfitIn(BaseModel):
     kind: str = Field("outfit", pattern="^(outfit|hat|bottom|face)$")  # a whole outfit, or one piece
     name: str = Field("", max_length=40)
@@ -170,6 +186,9 @@ class PersonaGen(BaseModel):
     code: str = Field("", max_length=8000)   # with error: the code that failed a check, to be fixed
     error: str = Field("", max_length=2000)
     edit: str = Field("", max_length=1000)   # with code: a change the user asked for to that existing piece
+    # the piece's earlier turns in this outfit chat, oldest first: [{"user": text, "code": answer}]; the first user
+    # text is rebuilt here from description/other, so it stays byte-identical turn after turn (prompt cache)
+    history: list[dict[str, str]] = Field(default_factory=list, max_length=8)
     # a reference picture from the user, shrunk by the app: data:image/(png|jpeg|webp);base64,...
     image: str = Field("", max_length=1_500_000, pattern=r"^(data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)?$")
 
@@ -1006,7 +1025,8 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
 
     @app.get("/api/profiles")
     async def profiles(u=Depends(user)) -> list[str]:
-        return list(settings["profiles"])
+        names = list(settings["profiles"])  # the default first: pages start on it
+        return sorted(names, key=lambda n: n != settings.get("default_profile"))
 
     @app.get("/api/models")
     async def models(u=Depends(user)) -> dict[str, str]:  # profile name -> model id, for display
@@ -1112,32 +1132,80 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
             raise HTTPException(404, "no such outfit")
         return {"ok": True}
 
-    @app.post("/api/persona/generate")
-    async def generate_persona(body: PersonaGen, u=Depends(user)):
-        pr = settings["profiles"].get(body.profile)
+    async def persona_call(profile: str, uid: str, ctx: Context, max_tokens: int):
+        """one model call for the outfit tools, metered like chat; returns the final message"""
+        pr = settings["profiles"].get(profile)
         if pr is None:
-            raise HTTPException(400, f"unknown profile {body.profile!r}")
+            raise HTTPException(400, f"unknown profile {profile!r}")
         model = build_model(pr)
-        model = dataclasses.replace(model, max_tokens=max(model.max_tokens or 0, 12000),
+        model = dataclasses.replace(model, max_tokens=max(model.max_tokens or 0, max_tokens),
                                     compat={**model.compat, "reasoning_effort": "low"})
 
         async def check():
             if mgr.paused():
                 return "budget: server paused by the admin"
-            return await budget.out_of_points(settings, store, u["id"])
+            return await budget.out_of_points(settings, store, uid)
 
-        ctx = Context(persona_mod.system(body.slot), [UserMessage(persona_mod.user_message(
-            body.description, body.other, body.code, body.error, bool(body.image), body.edit), images=[body.image] if body.image else [])], [])
+        msg = None
+        async for ev in budget.guard(mgr.stream_fn, check)(model, ctx, **await api_key_opts(mgr.api_key_for(model), model)):
+            if ev["type"] in ("done", "error"):
+                msg = ev["message"]
+        if msg is None or msg.stop_reason == "error":
+            raise HTTPException(502, (msg.error if msg else None) or "no response from the model")
+        usage = {"input": msg.usage.get("input", 0), "output": msg.usage.get("output", 0)}
+        await store.add_usage(uid, "persona", model.id, **usage, cost=budget.cost(pr, usage))
+        log.info("persona call: %s input=%d cached=%d output=%d", ctx.system_prompt[:40].replace("\n", " "),
+                 usage["input"], msg.usage.get("cached", 0), usage["output"])
+        return msg
+
+    @app.post("/api/persona/agent")
+    async def persona_agent(body: PersonaAgent, u=Depends(user)):
+        """one step of the outfit agent: the app runs the draw calls it returns (checks them) and calls again"""
+        msgs: list = []
+        for m in body.messages:
+            if m.get("role") == "user":
+                img = m.get("image") or ""
+                ok = img.startswith("data:image/") and len(img) < 1_500_000
+                msgs.append(UserMessage(str(m.get("content", ""))[:4000], images=[img] if ok else []))
+            elif m.get("role") == "assistant":
+                parts: list = [TextContent(str(m["content"]))] if m.get("content") else []
+                parts += [ToolCall(str(c.get("id")), "draw", {"slot": c.get("slot"), "code": c.get("code", "")}) for c in m.get("calls") or []]
+                msgs.append(AssistantMessage(content=parts, stop_reason="tool_use" if m.get("calls") else "stop"))
+            elif m.get("role") == "tool":
+                msgs.append(ToolResultMessage(str(m.get("id")), "draw", str(m.get("content", ""))[:3000], bool(m.get("error"))))
+        tool = Tool(persona_mod.DRAW_TOOL["name"], persona_mod.DRAW_TOOL["description"], persona_mod.DRAW_TOOL["parameters"])
+        msg = await persona_call(body.profile, u["id"], Context(persona_mod.agent_system(), msgs, [tool]), 16000)
+        calls = [{"id": c.id, "slot": c.arguments.get("slot"), "code": str(c.arguments.get("code", ""))}
+                 for c in msg.tool_calls() if c.arguments.get("slot") in ("hat", "bottom", "face")]
+        return {"text": msg.text(), "calls": calls}
+
+    @app.post("/api/persona/route")
+    async def route_persona(body: PersonaRoute, u=Depends(user)):
+        have = [x for x in body.have if x in ("hat", "bottom", "face")]
+        msgs: list = []
+        for t in body.turns:  # unchanged turn after turn, so a prompt cache serves them
+            msgs += [UserMessage(t.get("user", "")), AssistantMessage(content=[TextContent(t.get("reply", ""))])]
+        msgs.append(UserMessage(persona_mod.route_message(body.message, have)))
+        ctx = Context(persona_mod.ROUTE_SYSTEM, msgs, [])
+        msg = await persona_call(body.profile, u["id"], ctx, 2000)
+        return persona_mod.parse_route(msg.text(), have)
+
+    @app.post("/api/persona/generate")
+    async def generate_persona(body: PersonaGen, u=Depends(user)):
+        if body.history and body.edit:  # a change in the outfit chat: earlier turns as a real conversation
+            h0 = body.history[0]  # the first turn exactly as the piece was first drawn (prompt cache, and its description)
+            first = persona_mod.user_message(h0.get("desc") or body.description, h0.get("other", body.other))
+            msgs = [UserMessage(t) if role == "user" else AssistantMessage(content=[TextContent(t)])
+                    for role, t in persona_mod.turns(body.history, first, body.edit, body.code, body.error, body.other)]
+            if body.image:  # a picture sent with this change goes with the newest turn
+                msgs[-1] = UserMessage(msgs[-1].content, images=[body.image])
+            ctx = Context(persona_mod.system(body.slot), msgs, [])
+        else:
+            ctx = Context(persona_mod.system(body.slot), [UserMessage(persona_mod.user_message(
+                body.description, body.other, body.code, body.error, bool(body.image), body.edit), images=[body.image] if body.image else [])], [])
         problem = ""
         for _ in range(2):  # one retry when the answer has no code (cut off, or prose instead of code)
-            msg = None
-            async for ev in budget.guard(mgr.stream_fn, check)(model, ctx, **await api_key_opts(mgr.api_key_for(model), model)):
-                if ev["type"] in ("done", "error"):
-                    msg = ev["message"]
-            if msg is None or msg.stop_reason == "error":
-                raise HTTPException(502, (msg.error if msg else None) or "no response from the model")
-            usage = {"input": msg.usage.get("input", 0), "output": msg.usage.get("output", 0)}
-            await store.add_usage(u["id"], "persona", model.id, **usage, cost=budget.cost(pr, usage))
+            msg = await persona_call(body.profile, u["id"], ctx, 12000)
             try:
                 return {"code": persona_mod.parse(msg.text())}
             except ValueError as e:

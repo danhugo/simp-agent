@@ -10,11 +10,11 @@ export type Box = { lo: number[]; hi: number[] };
 export type Wear = ((p: number[]) => Part) & { boxes?: Box[]; grid?: number[]; solid?: { lo: number[]; n: number[]; dist: Float32Array } };
 type V = number[];
 
-const len = (x: number, y: number, z: number) => Math.hypot(x, y, z);
+const len = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z);  // Math.hypot is several times slower
 const sub = (p: V, c: V) => [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
 
 export const H = {
-  sphere: (p: V, c: V, r: number) => len(...(sub(p, c) as [number, number, number])) - r,
+  sphere: (p: V, c: V, r: number) => len(p[0] - c[0], p[1] - c[1], p[2] - c[2]) - r,
   box: (p: V, c: V, h: V) => {
     const q = sub(p, c).map((v, i) => Math.abs(v) - h[i]);
     return len(Math.max(q[0], 0), Math.max(q[1], 0), Math.max(q[2], 0)) + Math.min(Math.max(q[0], q[1], q[2]), 0);
@@ -36,13 +36,20 @@ export const H = {
   },
   /** a tapered lock of hair (or spike, horn): from root a (thickness r) to the pointed tip b, bent toward m if given */
   lock: (p: V, a: V, b: V, r: number, m?: V) => {
-    const mid = m ?? a.map((v, k) => (v + b[k]) / 2), at = (t: number) => a.map((v, k) => (1 - t) ** 2 * v + 2 * (1 - t) * t * mid[k] + t * t * b[k]);
-    let best = 9, prev = at(0);
+    // hot path (called several times per sample, ~100k samples per bake): plain numbers, no arrays
+    const mx = m ? m[0] : (a[0] + b[0]) / 2, my = m ? m[1] : (a[1] + b[1]) / 2, mz = m ? m[2] : (a[2] + b[2]) / 2;
+    let best = 9, px = a[0], py = a[1], pz = a[2];
     for (let i = 1; i <= 8; i++) {
-      const cur = at(i / 8), d = sub(cur, prev), q = sub(p, prev), L = d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1;
-      const h = Math.max(0, Math.min(1, (q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / L));
-      best = Math.min(best, len(q[0] - d[0] * h, q[1] - d[1] * h, q[2] - d[2] * h) - r * (1 - (i - 1 + h) / 8));
-      prev = cur;
+      const t = i / 8, u = 1 - t, A = u * u, B = 2 * u * t, C = t * t;
+      const cx = A * a[0] + B * mx + C * b[0], cy = A * a[1] + B * my + C * b[1], cz = A * a[2] + B * mz + C * b[2];
+      const dx = cx - px, dy = cy - py, dz = cz - pz, qx = p[0] - px, qy = p[1] - py, qz = p[2] - pz;
+      const L = dx * dx + dy * dy + dz * dz || 1;
+      let h = (qx * dx + qy * dy + qz * dz) / L;
+      h = h < 0 ? 0 : h > 1 ? 1 : h;
+      const ex = qx - dx * h, ey = qy - dy * h, ez = qz - dz * h;
+      const d = Math.sqrt(ex * ex + ey * ey + ez * ez) - r * (1 - (i - 1 + h) / 8);
+      if (d < best) best = d;
+      px = cx; py = cy; pz = cz;
     }
     return best;
   },
@@ -109,7 +116,7 @@ export function compileSkin(code: string, slot?: Slot): Wear {
     inside++; colors.add(out[1].toLowerCase());
     p.forEach((v, k) => { lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v); });
     if (Math.hypot(p[0], p[1], p[2]) < 1.2) touches = true;
-    if ((slot === "hat" && (p[1] < -1.5 || (p[1] < 0.3 && p[2] > 0.3 && Math.abs(p[0]) < 0.75))) || (slot === "bottom" && p[1] > -0.15)) misplaced++;
+    if ((slot === "hat" && p[1] < -1.5) || (slot === "bottom" && p[1] > -0.15)) misplaced++;
   }
   const ms = performance.now() - t0;
   if (ms > 160) throw new Error(`too slow: ${N} calls took ${ms.toFixed(0)} ms (budget 160 ms); simplify the code`);
@@ -118,20 +125,17 @@ export function compileSkin(code: string, slot?: Slot): Wear {
   const f = (v: number) => +v.toFixed(2);
   const report: Report = { bbox: [lo.map(f), hi.map(f)], colors: [...colors].slice(0, 8), touchesHead: touches, volume: f((inside / N) * 3.6 * 3.8 * 3.6) };
   const seen = `Measured: it fills x ${report.bbox[0][0]}..${report.bbox[1][0]}, y ${report.bbox[0][1]}..${report.bbox[1][1]}, z ${report.bbox[0][2]}..${report.bbox[1][2]}; colors ${report.colors.join(" ")}; volume ${report.volume}; ${touches ? "touches" : "does NOT touch"} the head.`;
-  // the face must stay visible: nothing may cover the eyes (just in front of the sphere)
-  for (const x of [-0.31, 0.31]) {
-    const out = wear([x, 0.02, 1.0]);
-    if (out && out[0] < 0) throw new Error(`it covers the eyes: point [${x}, 0.02, 1.0] is inside the ${out[1]} part; keep the face (front, y between -0.45 and 0.5) clear. ${seen}`);
-  }
-  // the whole face (eyes, brows, cheeks), just in front of the sphere: a stray lock or a high collar hides it
-  for (let lat = -20; lat <= 12; lat += 4) for (let lon = -32; lon <= 32; lon += 4) {
-    const a = (lon * Math.PI) / 180, b = (lat * Math.PI) / 180, q = [1.04 * Math.cos(b) * Math.sin(a), 1.04 * Math.sin(b), 1.04 * Math.cos(b) * Math.cos(a)];
+  // the eyes must show: nothing may sit just in front of them (a small disc around each eye); the rest of the face is
+  // free, so hair and headwear can fall over the forehead and the sides of the face
+  for (let lat = -6; lat <= 10; lat += 4) for (let lon = 8; lon <= 28; lon += 4) for (const s of [-1, 1]) {
+    if (Math.hypot(lon - 18, lat - 2) > 9) continue;
+    const a = (s * lon * Math.PI) / 180, b = (lat * Math.PI) / 180, q = [1.04 * Math.cos(b) * Math.sin(a), 1.04 * Math.sin(b), 1.04 * Math.cos(b) * Math.cos(a)];
     const out = wear(q);
-    if (out && out[0] < 0) throw new Error(`it covers the face: point [${q.map((v) => v.toFixed(2)).join(", ")}] in front of the face is inside the ${out[1]} part. The face (front, |x| < 0.7, y from -0.4 to 0.3) must stay fully clear: bangs end above y = 0.35, side hair hangs at |x| > 0.8, a bottom starts below y = -0.5. ${seen}`);
+    if (out && out[0] < 0) throw new Error(`it covers the eyes: point [${q.map((v) => v.toFixed(2)).join(", ")}] just in front of an eye is inside the ${out[1]} part. The eyes (around (+-0.3, 0.03, 0.95)) must stay visible; give a mask or visor eye holes, or end the hair above them. ${seen}`);
   }
   if (slot && !touches) throw new Error(`it floats: no part touches the head (sphere of radius 1). ${seen}`);
   if (slot && misplaced / inside > 0.08) throw new Error(slot === "hat"
-    ? `${Math.round((misplaced / inside) * 100)}% of the hat/hair is over the face (front, |x| < 0.75, below y = 0.3) or below y = -1.5; bangs end above y = 0.35, long hair falls down the sides (|x| > 0.8) and the back. ${seen}`
+    ? `${Math.round((misplaced / inside) * 100)}% of the hat/hair is below y = -1.5; keep it above that. ${seen}`
     : `${Math.round((misplaced / inside) * 100)}% of the bottom is above y = -0.15, over the face; it stays below y = -0.3 (use H.below). ${seen}`);
   // sampled extent, padded by a few sample spacings so thin edges between samples stay inside
   const blo = lo.map((v) => v - 0.2), bhi = hi.map((v) => v + 0.2);
@@ -159,7 +163,44 @@ export function compileSkin(code: string, slot?: Slot): Wear {
 }
 
 /** One slot's code as a standalone object: checked, then baked into its own grid. Throws like compileSkin. */
-export const item = (code: string, slot: Slot): Wear => attached(bake(compileSkin(code, slot)));
+// baking is the slow part (it calls the model's code ~100k times): the same code gives the same piece, so keep the
+// last few, and going back to a version or a saved piece is instant
+const items = new Map<string, Wear>();
+/**
+ * How the face paint meets the top: the skin seen through the top's openings, from the front and from the head turned
+ * both ways (a top floats a little off the head, so a turned head shows skin further to the side). A mask painted only
+ * over part of that leaves bare patches; returns a note for the model, or "" when it is all painted or none of it.
+ */
+export function faceThroughTop(top: Wear, paint: Paint | null): string {
+  const rad = Math.PI / 180, seen = new Set<string>();
+  for (const yaw of [-35, 0, 35]) {
+    const cy = Math.cos(yaw * rad), sy = Math.sin(yaw * rad);
+    for (let lat = -30; lat <= 44; lat += 2) for (let lon = -80; lon <= 80; lon += 2) {
+      const n = [Math.cos(lat * rad) * Math.sin(lon * rad), Math.sin(lat * rad), Math.cos(lat * rad) * Math.cos(lon * rad)];
+      const view = [sy, 0, cy];  // toward the viewer, in head space, for this turn
+      if (n[0] * view[0] + n[2] * view[2] < 0.25) continue;  // this skin faces away at this turn
+      let blocked = false;
+      for (let t = 0.02; t < 0.6 && !blocked; t += 0.03) blocked = (top([n[0] + view[0] * t, n[1], n[2] + view[2] * t])?.[0] ?? 1) < 0;
+      if (!blocked) seen.add(`${lon},${lat}`);
+    }
+  }
+  let painted = 0;
+  for (const k of seen) { const [lon, lat] = k.split(",").map(Number); const c = paint ? paint(lon, lat) : null; if (c && c !== "skin") painted++; }
+  const share = seen.size ? painted / seen.size : 0;
+  if (!paint || seen.size < 30 || share < 0.12 || share > 0.92) return "";
+  return `the face paint covers only ${Math.round(share * 100)}% of the skin that shows through the top's openings (the head turns, and the top floats a little off the head, so the skin around and beside each opening shows too); paint the mask well past the openings' edges, or drop the mask so all of it is plain skin`;
+}
+
+export const item = (code: string, slot: Slot): Wear => {
+  const key = `${slot}\n${code}`;
+  let w = items.get(key);
+  if (!w) {
+    w = attached(bake(compileSkin(code, slot)));
+    items.set(key, w);
+    if (items.size > 24) items.delete(items.keys().next().value!);
+  }
+  return w;
+};
 
 /** every part must hang together with the rest and the head: a piece floating on its own (a pom-pom, a ring) is an error */
 function attached(w: Wear): Wear {
@@ -186,6 +227,9 @@ function attached(w: Wear): Wear {
     loose++;
     if (!at) at = [lo[0] + Math.floor(a / (ny * nz)) * CELL, lo[1] + (Math.floor(a / nz) % ny) * CELL, lo[2] + (a % nz) * CELL];
   }
+  // a few loose cells are crumbs (a knife-thin sliver left between two cut holes), not a part: erase them so they are not
+  // drawn as specks over the face
+  if (loose && loose <= Math.max(8, inside * 0.01)) for (let a = 0; a < N; a++) if (dist[a] < 0 && !seen[a]) dist[a] = CELL;
   if (loose > Math.max(8, inside * 0.01)) throw new Error(`a part floats on its own near [${at!.map((v) => v.toFixed(2)).join(", ")}]: every part must touch the rest of the piece (or the head), like a pom-pom sewn onto the hat; move it in or make it bigger so it overlaps`);
   return w;
 }
@@ -196,8 +240,9 @@ export const combine = (ws: (Wear | null)[]): Wear | null => {
   if (!list.length) return null;
   const w: Wear = (p) => H.union(...list.map((x) => x(p)));
   if (!list.every((x) => x.boxes)) return w;
+  // each piece is baked already: re-baking the union skipped thin shells (the coarse pass) and opened holes
   w.boxes = list.flatMap((x) => x.boxes!);
-  return bake(w);
+  return w;
 };
 
 const CELL = 0.05;  // grid spacing in head units; a screen pixel is ~0.036 at the outfit view
@@ -214,13 +259,41 @@ export function bake(w: Wear): Wear {
   const n = lo.map((v, k) => Math.max(2, Math.ceil((hi[k] - v) / CELL) + 1));
   const [nx, ny, nz] = n, dist = new Float32Array(nx * ny * nz), col = new Uint8Array(nx * ny * nz), colors: string[] = [];
   const colorIdx = new Map<string, number>();
-  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
+  const sample = (i: number, j: number, k: number) => {
     const out = w([lo[0] + i * CELL, lo[1] + j * CELL, lo[2] + k * CELL]), at = (i * ny + j) * nz + k;
     dist[at] = out ? out[0] : 1;
     if (out) {
       let c = colorIdx.get(out[1]);
       if (c === undefined) { c = colors.length; colors.push(out[1]); colorIdx.set(out[1], c); }
       col[at] = Math.min(c, 255);
+    }
+  };
+  // coarse to fine: the model's code is slow (~30 us a call), so first sample every other grid point, then call it
+  // again only near a surface; far from one (all 8 coarse corners agree and are far) the coarse values are blended
+  const coarse = (m: number) => { const xs: number[] = []; for (let v = 0; v < m; v += 2) xs.push(v); if (xs[xs.length - 1] !== m - 1) xs.push(m - 1); return xs; };
+  const cx = coarse(nx), cy = coarse(ny), cz = coarse(nz);
+  for (const i of cx) for (const j of cy) for (const k of cz) sample(i, j, k);
+  const below = (cs: number[], v: number) => { let a = 0; while (a < cs.length - 2 && cs[a + 1] <= v) a++; return a; };
+  const FAR = 2.2 * CELL;  // a point is at most ~1.7 CELL from a coarse corner: past this, the corner cannot be on the other side
+  for (let i = 0; i < nx; i++) {
+    const ai = below(cx, i), i0 = cx[ai], i1 = cx[ai + 1] ?? i0, ti = i1 > i0 ? (i - i0) / (i1 - i0) : 0;
+    for (let j = 0; j < ny; j++) {
+      const aj = below(cy, j), j0 = cy[aj], j1 = cy[aj + 1] ?? j0, tj = j1 > j0 ? (j - j0) / (j1 - j0) : 0;
+      for (let k = 0; k < nz; k++) {
+        const ak = below(cz, k), k0 = cz[ak], k1 = cz[ak + 1] ?? k0;
+        if ((i === i0 || i === i1) && (j === j0 || j === j1) && (k === k0 || k === k1)) continue;  // sampled already
+        const tk = k1 > k0 ? (k - k0) / (k1 - k0) : 0;
+        let far = true, pos = 0, v = 0, near = 0, best = 9;
+        for (const [I, wi] of [[i0, 1 - ti], [i1, ti]]) for (const [J, wj] of [[j0, 1 - tj], [j1, tj]]) for (const [K, wk] of [[k0, 1 - tk], [k1, tk]]) {
+          const at = (I * ny + J) * nz + K, d = dist[at];
+          if (Math.abs(d) < FAR) far = false;
+          if (d > 0) pos++;
+          v += d * wi * wj * wk;
+          const wt = wi * wj * wk; if (1 - wt < best) { best = 1 - wt; near = at; }
+        }
+        if (far && (pos === 0 || pos === 8)) { const at = (i * ny + j) * nz + k; dist[at] = v; col[at] = col[near]; }
+        else sample(i, j, k);
+      }
     }
   }
   const baked: Wear = (p) => {

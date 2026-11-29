@@ -7,21 +7,31 @@ outline, helpers) is fixed; the page checks each slot (shape, speed, placement) 
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
 SLOTS = {
     "hat": ("the TOP: whatever is on the head: a hat, hair, or both (hair under a hat), a hood, a crown, horns, ears, a headband",
             "Everything sits ON the head and touches it (and every part touches the next); it may rise up to y = 1.9. "
-            "The FACE stays open: nothing in front of it below y = 0.3 (|x| < 0.75); bangs stop above y = 0.35.\n"
+            "Keep the EYES and MOUTH visible (a mask, cowl or visor with eye holes is fine). Otherwise hair and headwear "
+            "fall over the forehead and the sides of the face as the character has them; nothing is cut away from the face "
+            "beyond what keeps the eyes and mouth in view.\n"
             "HATS are worn, not perched: the crown wraps the top of the head; a brim only if that hat has one, at "
             "y = 0.5..0.6 and wider than the head (radius 1.3..1.6); tall parts rise from the crown about as wide as the "
             "head; helmets and hoods wrap the head and frame the face.\n"
-            "HAIR, in 5 rules: 1) it covers the whole scalp (no bald back); 2) LENGTH as the character has it: short hair "
-            "stops at the ears (y >= 0), long hair falls down the sides and back (to y = -1.5 at most); 3) DIRECTION: hair "
-            "falls down under its weight with jagged tips, and stands up in spikes only when the character's hair does; "
-            "4) every lock is DIFFERENT (length, lean, thickness), never evenly spaced or parallel (a fixed pseudo-random "
-            "r(i)); 5) tails, braids (a chain of touching balls), buns and ponytails grow from the hair and touch it.\n"
+            "HAIR reads as hair at this size only when: 1) FLOW: every lock starts at the parting or the crown and runs "
+            "in one piece to its tip; the flow makes the style (out from the parting and down, up and out for spiky hair, "
+            "back for slicked hair) and EVERYTHING on the head follows it, nothing goes against it; 2) the scalp is covered "
+            "by LOCKS, not a smooth dome (a plain shell reads as bald and shiny; a thin base under the locks is fine); "
+            "3) locks are CHUNKY and FEW, each different in length, width and bend, blended only at the roots so each "
+            "keeps its shape, with a groove and a darker seam between neighbours that follows the locks' direction, never "
+            "even stripes over the whole head; 4) LONG hair falls as wide locks of even thickness to a jagged hem, not thin "
+            "sticks hanging under a cap; 5) tails, buns, braids, tufts and curls GROW OUT of the hair with a wide blended "
+            "base and follow its flow, where the front or the sides show them; 6) the edge over the face is uneven, lock by "
+            "lock, never a straight cut; 7) 2-3 tones: a base, darker seams and tips, maybe a broken highlight; 8) the "
+            "style's own SILHOUETTE shows from the front. The examples show techniques; build each character's own "
+            "shape from them, never copy an example's shape.\n"
             "Take the shape and the colors from the description or the picture (two-tone hair: the color by height). "
             "Light parts get a darker edge or inner color so they show against the pale head. "
             "A small round THING (a ball, a fruit, a bug, a planet): the top CONTINUES the thing over the upper ball, a thin "
@@ -30,8 +40,8 @@ SLOTS = {
             "A thing whose round part is the ball (a racket, a magnifier): the top is its FRAME, a ring around the edge of "
             "the face (H.torus tilted 90 deg about x, R ~1.05), plus its handle rising from the top."),
     "bottom": ("the BOTTOM: what is under the face: a body, shorts, a skirt, a robe or a coat (no legs, so no pants)",
-               "It goes on the LOWER half of the ball, below y = -0.5, trimmed with H.below. Use exactly ONE of 3 forms, "
-               "at the size of its example (no other silhouette, no short or long versions):\n"
+               "It goes on the LOWER half of the ball, below y = -0.5, trimmed with H.below. Its main shape is ONE of 3 "
+               "forms, at the size of its example:\n"
                "1. SNUG: a thin shell hugging the ball, so Simp stays one round ball: for THINGS that are small and round "
                "(fruit, balls, eggs, bugs, buns, coins, planets), or a character wearing nothing but shorts or a swimsuit.\n"
                "2. ROUND BODY: a round belly under the ball, about as wide as it: the default for a PERSON or creature in "
@@ -41,12 +51,16 @@ SLOTS = {
                "A thing with a round part (a racket, a pan): SNUG in its color, the top carries the rest. "
                "Clothes have LAYERS (an outer coat cut open with H.cut so the inner layer shows) and PATTERNS (stripes, "
                "dots, checks: the color chosen by where p is). Take the layers, pattern and colors from the description "
-               "or the picture."),
+               "or the picture. "
+               "On top of the main shape, add the outfit's own extra parts when the character has them or the user asks "
+               "(something worn over or hanging from the body), touching the body. Anything that hangs from the body "
+               "falls like a skirt: wider than the body and reaching down to the hem or below, so it shows around the body "
+               "(the picture is seen from the front; a part hidden behind the body is never seen)."),
 }
 
 SYSTEM = """You design ONE piece of an outfit for Simp, a round AI assistant mascot drawn as a tiny pixel-art 3D
-ball (no arms, no legs: just the ball with a face). The user describes a character; you draw {what}.
-If the character would not wear one, still make the closest fitting piece.
+ball (no arms, no legs: just the ball with a face). The user describes a character; you draw the piece named under
+"Your piece" at the end. If the character would not wear one, still make the closest fitting piece.
 
 Answer with the code only, inside <code></code>: the BODY of a JavaScript function `wear(p, H)`. No prose.
 
@@ -54,13 +68,14 @@ Answer with the code only, inside <code></code>: the BODY of a JavaScript functi
 The head is a sphere of radius 1 at the origin. +y is up, +x is to the right of the picture, +z points out of the
 face toward the viewer. The eyes sit at about (+-0.3, 0, 0.95), the cheeks at (+-0.5, -0.25, 0.8): the face (front
 of the sphere, -0.45 < y < 0.5) must stay uncovered.
-Placement: {where}
 
 ## The function
 `p` is a point [x, y, z]. Return [distance, "#rrggbb"]: the signed distance from p to your piece (negative
 inside) and the color of the nearest part, or null where there is nothing. The renderer shades your colors into
 the same 4-tone pixel palette as the head and outlines them: use flat, saturated colors and chunky shapes. The
 picture is ~48x48 pixels, details under 0.12 units vanish.
+Marks ON a piece (a logo, an emblem, a print, letters, stripes) are colors chosen by where p is on its surface, never
+extra parts that stick out of it.
 
 H gives signed-distance helpers (sizes in head units; c = center [x,y,z]):
 - H.sphere(p, c, r)
@@ -80,6 +95,10 @@ H gives signed-distance helpers (sizes in head units; c = center [x,y,z]):
 - H.head(p)                              distance to the head itself, to hug the piece to it
 To trim by height ALWAYS use H.above / H.below. Plain Math is available; no other globals. Pure, deterministic,
 fast: it runs for every pixel of every frame.
+
+## Your piece
+You draw {what}.
+Placement: {where}
 
 {examples}"""
 
@@ -122,9 +141,14 @@ degrees wide), ALWAYS on top of your paint, so you cannot hide them. The pink bl
 lat -15 (an oval ~18 wide, 9 tall). The face spans about lon -60..60, lat -45..50.
 Return "#rrggbb" to paint that spot, "skin" to show bare skin there (use it to remove the blush, e.g. for a pale
 mask), or null to leave the default (skin plus blush). The picture is ~48 pixels: a face pixel is ~3 degrees, so
-strokes must be at least 4 degrees wide and dots at least 6. Paint MARKS, not a mask: keep most of the face bare
-skin (cover at most about a third of it) and never fill the whole face. Use bright, saturated colors (red, blue,
-pink, orange, gold, green...); black or dark gray only for thin lines like brows, never for big areas.
+strokes must be at least 4 degrees wide and dots at least 6. Usually paint MARKS: keep most of the face bare skin
+(cover at most about a third of it). Use bright, saturated colors (red, blue, pink, orange, gold, green...); black or
+dark gray only for thin lines like brows.
+A MASK is the exception: when the character wears one, paint it as a solid area in its color, dark colors allowed:
+an eye mask is a band across the eyes (lat about -8..14, wider than the eyes, pointed or rounded at the sides); a
+cowl or helmet covers the whole upper face down to about lat -12, with its lower edge curving around the nose; a
+cloth mask covers the lower face from about lat -10 down. The eyes are always drawn on top, so a mask never needs
+eye holes; leave the rest of the face skin (a cowl leaves the mouth and chin bare).
 When the character IS a round THING (a ball, a fruit, a bug, a planet), the ball is that thing: paint the WHOLE
 face in its color and pattern so it matches the top and bottom around it (an orange skin, a basketball's orange with
 black seams, a watermelon's green stripes, a tennis ball's yellow-green with a white curve); the eyes stay on top and
@@ -182,6 +206,10 @@ def _examples(prefix: str) -> str:
 EXAMPLES = {"hat": _examples("top"), "bottom": _examples("bottom")}
 
 
+# the frame (everything before "## Your piece") is the same for the top and the bottom, so a prompt cache serves it to both;
+# keep slot-specific text after it
+
+
 def system(slot: str) -> str:
     if slot == "face":
         return FACE_SYSTEM
@@ -204,11 +232,101 @@ def user_message(description: str, other: str = "", code: str = "", error: str =
     return msg
 
 
+FIX_TURN = """That code had a problem when checked:
+{error}
+
+Fix it and answer with the full corrected code only, inside <code></code>."""
+
+TURN = """The user asks for a change to this piece:
+{edit}
+
+Do what the user asks, as much as it needs: a small tweak changes only that detail and keeps the rest exactly as
+it is; a request for a different look may redraw the piece. Keep whatever the request does not touch. Answer with
+the full new code only, inside <code></code>."""
+
+
+def turns(history: list[dict], first: str, edit: str, code: str = "", error: str = "", other_now: str = "") -> list[tuple[str, str]]:
+    """A piece's chat as (role, text) turns, oldest first, so a prompt cache serves every earlier turn.
+    history: earlier turns of this piece [{user, code}], the first one's user being the full first message."""
+    out: list[tuple[str, str]] = []
+    for i, h in enumerate(history):
+        out += [("user", h["user"] if i else first), ("assistant", f"<code>\n{h['code']}\n</code>")]
+    now = TURN.format(edit=edit)
+    if other_now and other_now != (history[0].get("other", "") if history else ""):  # the other pieces changed since
+        now = "The other pieces now look like this:\n" + CONTEXT.format(code=other_now) + "\n" + now
+    out.append(("user", now))
+    if error:  # a retry: the failed answer and the check's error follow
+        out += [("assistant", f"<code>\n{code}\n</code>"), ("user", FIX_TURN.format(error=error))]
+    return out
+
+
 def parse(text: str) -> str:
     m = CODE.search(text) or FENCE.search(text)  # some models fence the code instead of tagging it
     if not m:
         raise ValueError(f"the model's answer had no <code> section: {text[:300]!r}")
     return re.sub(r"^```\w*\n|\n```$", "", m.group(1)).strip()
+
+
+# outfit chat: before drawing, a short call reads the user's latest message and picks the pieces it is about
+ROUTE_SYSTEM = """You help a user dress Simp, a round mascot with 3 pieces: "hat" (the top: hat, hair, ears),
+"bottom" (body, clothes) and "face" (face paint, glasses, marks). The user chats; read their LATEST message
+(the earlier turns, with your answers, are context) and answer with JSON only, no prose:
+{"pieces": ["hat", ...], "fresh": true|false, "reply": "..."}
+- pieces: the pieces the message asks to draw or change. A whole new character or look: all three.
+  "the hair", "the hat" -> hat; "the robe", "shorter", "the shirt" -> bottom; "glasses", "blush" -> face.
+  A follow-up that does not name a piece is about the piece your previous answer chose.
+- fresh: true when those pieces should be drawn again from scratch: a new character or look, or a different kind of
+  piece or style than the one worn. false for a tweak to what is there. With no pieces worn yet, fresh is true.
+- reply: one short sentence saying what you will draw or change, written in the SAME language as the latest
+  message (English if it is unclear); never switch to another language."""
+
+
+def route_message(message: str, have: list[str]) -> str:
+    """the newest turn of the router's chat; earlier turns are real user/assistant turns (prompt cache)"""
+    return f"Pieces Simp wears now: {', '.join(have) or 'none'}.\nMessage:\n{message}"
+
+
+def parse_route(text: str, have: list[str]) -> dict:
+    m = re.search(r"\{.*\}", text, re.S)
+    try:
+        d = json.loads(m.group(0)) if m else {}
+    except ValueError:
+        d = {}
+    pieces = [x for x in ("hat", "bottom", "face") if x in (d.get("pieces") or [])]
+    fresh = bool(d.get("fresh")) or not have or not set(pieces) <= set(have)  # a piece not worn yet is drawn new
+    return {"pieces": pieces or ["hat", "bottom", "face"], "fresh": fresh, "reply": str(d.get("reply") or "")[:300]}
+
+
+# outfit chat with ONE agent: it reads the whole chat, sees every piece's code, and draws pieces with a tool; the
+# app checks each drawing and sends the result back, so the agent fixes its own mistakes
+AGENT_HEAD = """You dress Simp, a round AI assistant mascot, by chatting with the user. Simp wears up to three pieces:
+the top (slot "hat"), the bottom (slot "bottom") and face paint (slot "face"). The guide for each piece follows.
+
+How you work:
+- To draw or change a piece, call the draw tool with its slot and the FULL code of that piece (the function body its
+  guide describes; where a guide says to answer inside <code></code>, pass that code to the tool instead).
+- The app checks every drawing and answers "ok" or what is wrong; fix it and call draw again.
+- Change only the pieces the user's message is about and keep the others as they are; a whole new character or look
+  draws all three. Pieces of one outfit match in colors and style.
+- For a change, start from the piece's current code: a small tweak keeps the rest exactly as it is, a different look
+  may redraw it.
+- Simp's head turns left and right, so its sides show too: anything seen through an opening at the sides is finished
+  (a mask is painted out to the opening's edge, or the opening is made smaller).
+- The eyes always stay visible: nothing covers them (a mask or visor has eye holes).
+- When you are done, reply with one short sentence in the language of the user's message, saying what you did."""
+
+DRAW_TOOL = {
+    "name": "draw",
+    "description": "Draw or replace one piece of Simp's outfit. The app checks it and answers ok or what to fix.",
+    "parameters": {"type": "object", "required": ["slot", "code"], "properties": {
+        "slot": {"type": "string", "enum": ["hat", "bottom", "face"], "description": "hat = the top, bottom, face = face paint"},
+        "code": {"type": "string", "description": "the full function body for that piece, as its guide describes"}}},
+}
+
+
+def agent_system() -> str:
+    return (AGENT_HEAD + "\n\n# GUIDE: THE TOP (slot hat)\n" + system("hat") + "\n\n# GUIDE: THE BOTTOM (slot bottom)\n"
+            + system("bottom") + "\n\n# GUIDE: FACE PAINT (slot face)\n" + FACE_SYSTEM)
 
 
 # the personality (written by the user) goes into every chat's system prompt, fenced like memory notes
