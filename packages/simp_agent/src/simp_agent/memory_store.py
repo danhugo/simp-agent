@@ -100,13 +100,8 @@ class MdMemoryStore:
             raise ValueError(f"bad name {name!r}: use a-z, 0-9 and '-', up to 60 chars; 'memory' and 'core' are reserved")
         if not isinstance(level, int) or isinstance(level, bool) or not 1 <= level <= 5:
             raise ValueError("level must be an integer 1..5")
-        prov = list(provenance or [])
-        if by == "agent" and self.session_id:
-            prov.append(self.session_id)
         content = self.mask(content)[:MEM_ITEM_MAX]
         desc = " ".join(self.mask(description).split())[:DESC_MAX]
-        text = (f"---\nname: {name}\ndescription: {desc}\nlevel: {level}\nprovenance: [{', '.join(prov)}]\n"
-                f"updated: {date.today().isoformat()}\n---\n{content}")
         with _lock(self.user_id):
             self.dir.mkdir(parents=True, exist_ok=True)
             path = self.dir / f"{name}.md"
@@ -114,6 +109,15 @@ class MdMemoryStore:
                 old = path.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 old = None
+            if provenance is not None:
+                prov = list(provenance)
+            else:
+                prev = _parse(old, name) if old is not None else None
+                prov = list(prev["provenance"]) if prev else []
+            if by == "agent" and self.session_id and self.session_id not in prov:
+                prov.append(self.session_id)
+            text = (f"---\nname: {name}\ndescription: {desc}\nlevel: {level}\nprovenance: [{', '.join(prov)}]\n"
+                    f"updated: {date.today().isoformat()}\n---\n{content}")
             self._atomic(path, text)
             self._reindex()
             self._log("write" if old is None else "update", name, by, old=old)

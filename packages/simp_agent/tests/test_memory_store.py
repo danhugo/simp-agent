@@ -182,3 +182,14 @@ def test_patch_keeps_provenance_and_other_fields(tmp_path, log):
 
 def test_patch_on_missing_is_false(store):
     assert store.patch("nope", content="x") is False
+
+
+def test_agent_update_keeps_old_provenance(tmp_path, log):
+    MdMemoryStore(tmp_path, "u", "a", log, session_id="s1").write("k", "c", "d", 3)
+    s2 = MdMemoryStore(tmp_path, "u", "a", log, session_id="s2")
+    s2.write("k", "c2", "d", 3)
+    assert s2.read("k")["provenance"] == ["s1", "s2"]
+    s2.write("k", "c3", "d", 3)
+    assert s2.read("k")["provenance"] == ["s1", "s2"]
+    s2.write("k", "c4", "d", 3, provenance=["z"])
+    assert s2.read("k")["provenance"] == ["z", "s2"]
