@@ -503,13 +503,14 @@ details[open] > summary .chev { transform: rotate(90deg); }
 @media (max-width: 520px) { .image-strip.list img, .image-strip.list .image-card-ph { width: 96px; } }
 .image-card figcaption a { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
 .image-card img { cursor: zoom-in; }
-.image-view { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .72); display: grid; place-items: center; padding: 24px; }
-.image-view-box { width: min(900px, 100%); display: flex; flex-direction: column; gap: 10px; }
-.image-view-box img { width: 100%; max-height: 78vh; object-fit: contain; border-radius: 12px; display: block; margin: 0 auto; }
-.image-view-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; color: #fff; font-size: var(--fs-sm); }
-.image-view-cap { font-weight: 600; }
-.image-view-foot a { color: #fff; opacity: .85; white-space: nowrap; }
-.image-view-foot a:hover { opacity: 1; }
+/* a picture of an answer, large (Chat ImageView); not .image-view, the Preview panel's picture */
+.pic-view { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .72); display: grid; place-items: center; padding: 24px; }
+.pic-view-box { width: min(900px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.pic-view-box img { width: 100%; max-height: 78vh; object-fit: contain; border-radius: 12px; display: block; margin: 0 auto; }
+.pic-view-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; color: #fff; font-size: var(--fs-sm); }
+.pic-view-cap { font-weight: 600; }
+.pic-view-foot a { color: #fff; opacity: .85; white-space: nowrap; }
+.pic-view-foot a:hover { opacity: 1; }
 /* spreadsheet edits not saved yet (Preview) */
 /* floats at the top right, over the sheet's title band (not the sheet tabs at the bottom): showing or hiding it
    never moves the sheet */
