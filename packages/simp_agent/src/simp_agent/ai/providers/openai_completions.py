@@ -120,7 +120,10 @@ async def stream(model: Model, context: Context, api_key: str | None = None) -> 
         }
         if compat.get("include_usage", True):
             kw["stream_options"] = {"include_usage": True}
-        if compat.get("reasoning_effort"):
+        extra = compat.get("extra_body") or {}  # provider-specific fields, e.g. OpenRouter's reasoning = {enabled = false}
+        if extra:
+            kw["extra_body"] = dict(extra)
+        if compat.get("reasoning_effort") and "reasoning" not in extra:  # thinking turned off in the profile stays off
             kw["reasoning_effort"] = compat["reasoning_effort"]
         if context.tools:
             kw["tools"] = [
