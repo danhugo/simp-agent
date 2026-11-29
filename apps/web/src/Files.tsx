@@ -131,16 +131,15 @@ export function FilesPage({ onError, onPreview, focus, menuButton }: { onError: 
     <main className="memory files-page">
       <header className="home-head">{menuButton}</header>
       <div className="memory-body">
+        <h1 className="page-title">Files</h1>
         <div className="page-head">
-          <h1 className="page-title">Files</h1>
-          <span className="spacer" />
+          <p className="muted small mem-about">Files you upload and files Simp makes. Every chat sees the same files, in /work.</p>
           <button className="ghost icon" onClick={() => { f.load(); f.loadUsage(); }} aria-label="Refresh" title="Refresh"><IconRefresh /></button>
           <button className="primary new-mem" onClick={() => f.picker.current?.click()} disabled={f.uploading}>
             <IconUpload size={16} />{f.uploading ? "Uploading…" : "Upload"}
           </button>
           <input ref={f.picker} type="file" multiple hidden onChange={(e) => f.upload(e.target.files)} />
         </div>
-        <p className="muted small mem-about">Files you upload and files Simp makes. Every chat sees the same files, in /work.</p>
         <div className="files files-standalone">
           <FileList f={f} onPreview={onPreview} emptyText={f.path === "." ? "Nothing here yet. Upload a file, or ask Simp in a chat to make one." : "Empty"} />
           {f.usage && f.usage.state !== "off" && <Storage u={f.usage} />}

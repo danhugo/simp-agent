@@ -191,7 +191,8 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .mem-meta .del, .mem-meta .edit { width: 26px; height: 26px; min-height: 0; padding: 0; color: var(--muted); flex: none; }
 .mem-toolbar { display: flex; align-items: center; gap: var(--sp-1); margin: var(--sp-2) 0 var(--sp-2); }
 .mem-toolbar .tabs { margin: 0; }
-.page-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); }
+.page-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); margin-bottom: var(--sp-3); }
+.memory-body .page-head .mem-about { flex: 1; min-width: 240px; margin: 0; }  /* like Persona: the line under the title, tools on its right */
 .page-head .new-mem { display: inline-flex; align-items: center; gap: 4px; margin-left: var(--sp-1); }
 .mem-search { display: flex; align-items: center; gap: var(--sp-2); width: 240px; min-width: 0; padding: 0 var(--sp-3); border-radius: 10px; background: var(--panel); color: var(--muted); }
 .mem-search input { flex: 1; min-width: 0; border: 0; background: none; padding: 7px 0; box-shadow: none; outline: none; }

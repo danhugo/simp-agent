@@ -141,9 +141,9 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
     <main className="memory">
       <header className="home-head">{menuButton}</header>
       <div className="memory-body">
+        <h1 className="page-title">Memory</h1>
         <div className="page-head">
-          <h1 className="page-title">Memory</h1>
-          <span className="spacer" />
+          <p className="muted small mem-about">What Simp remembers about you across chats. It saves notes as you talk; edit or delete anything here.{items?.length ? ` ${found.length} note${found.length === 1 ? "" : "s"}.` : ""}</p>
           {searching || q ? (
             <label className="mem-search"><IconSearch size={16} />
               <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => !q && setSearching(false)}
@@ -156,7 +156,6 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
           <button className="ghost icon" onClick={() => setConfirmAll(true)} disabled={!items?.length} aria-label="Delete all memory" title="Delete all memory"><IconTrash /></button>
           <button className="primary new-mem" aria-label="New memory" onClick={() => setAddOpen(true)}><IconPlus size={16} />New<span className="only-desktop">&nbsp;memory</span></button>
         </div>
-        <p className="muted small mem-about">What Simp remembers about you across chats. It saves notes as you talk; edit or delete anything here.{items?.length ? ` ${found.length} note${found.length === 1 ? "" : "s"}.` : ""}</p>
         {!!items?.length && <div className="tabs" role="tablist" aria-label="Importance">
           {KINDS.filter(([k]) => !k || k === kind || count(k) > 0).map(([k, t]) => (
             <button key={k} role="tab" aria-selected={kind === k} className="tab" title={k === 5 ? DIAMOND_TIP : undefined} onClick={() => setKind(k)}>{!!k && <span className={`rank-dot rank-${k}`} aria-hidden />}{t} <span className="tab-count">{count(k)}</span></button>))}
