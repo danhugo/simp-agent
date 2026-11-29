@@ -349,8 +349,35 @@ function SvgBlock({ text, children }: { text: string; children: ReactNode }) {
     const clean = DOMPurify.sanitize(upTo, { USE_PROFILES: { svg: true, svgFilters: true }, FORBID_TAGS: ["image", "use", "foreignObject"] });
     return /^\s*<svg/.test(clean) ? clean : null;
   }, [text]);
-  if (svg) return <div className="svg-block" dangerouslySetInnerHTML={{ __html: svg }} />;
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!svg || !box.current) return;
+    const next = new DOMParser().parseFromString(`<div>${svg}</div>`, "text/html").body.firstElementChild!;
+    syncDom(box.current, next, box.current.childNodes.length > 0);
+  }, [svg]);
+  if (svg) return <div className="svg-block" ref={box} />;
   return /^\s*<?s?v?g?$|^\s*<svg/.test(text) ? <div className="svg-block" /> : <CodeBlock>{children}</CodeBlock>;
+}
+
+/** Makes cur's children match next's, keeping the nodes already there (so what's drawn stays put) and adding only
+ * the new ones, which fade in (fade: not on the first draw, e.g. a reopened chat). */
+function syncDom(cur: Element, next: Element, fade: boolean) {
+  const a = cur.childNodes, b = next.childNodes;
+  for (let i = 0; i < b.length; i++) {
+    const n = b[i], c = a[i];
+    if (c && c.nodeName === n.nodeName) {
+      if (n instanceof Element && c instanceof Element) {
+        for (const at of [...n.attributes]) if (c.getAttribute(at.name) !== at.value) c.setAttribute(at.name, at.value);
+        syncDom(c, n, fade);
+      } else if (c.nodeValue !== n.nodeValue) c.nodeValue = n.nodeValue;
+      continue;
+    }
+    while (a.length > i) cur.removeChild(a[i]);
+    const add = n.cloneNode(true);
+    if (fade && add instanceof Element && cur.nodeName !== "DIV") add.classList.add("svg-in");
+    cur.appendChild(add);
+  }
+  while (a.length > b.length) cur.removeChild(a[b.length]);
 }
 
 /** How far each answer has been shown while being written (msg_id -> chars), so when the finished answer replaces
@@ -358,11 +385,6 @@ function SvgBlock({ text, children }: { text: string; children: ReactNode }) {
 const smoothShown = new Map<string, number>();
 const MAX_PACE = 180;  // chars/s an answer is let out at most (about 3 a frame): faster reads as a flood
 
-/** An answer at an even pace: text arrives in uneven chunks (bursts, then pauses), so it is let out a little each
- * frame at about the speed it arrives, keeping ~0.6 s of it in reserve: behind more, it speeds up (to 3x); short of
- * the reserve, it slows down (to 0.4x) so a pause in the stream is bridged instead of stopping. done: the answer is
- * complete, so the rest goes out within ~2.5 s and then this is just the text. Never faster than MAX_PACE (1.2x when
- * catching up, 2x for the rest of a finished answer). */
 /** Inside a ```svg block at pos: where it ends (or all that has arrived). Drawing isn't reading, so a diagram is
  * not paced like text: it goes out as fast as it arrives. Otherwise 0. */
 function svgEnd(text: string, pos: number): number {

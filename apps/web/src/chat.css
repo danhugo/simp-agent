@@ -528,3 +528,5 @@ details[open] > summary .chev { transform: rotate(90deg); }
 /* ```svg block in an answer: a diagram drawn in the flow of the text */
 .md .svg-block { margin: 10px 0 14px; }
 .md .svg-block svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.md .svg-block .svg-in { animation: svg-in .45s ease-out both; }
+@keyframes svg-in { from { opacity: 0 } }
