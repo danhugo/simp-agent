@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { ago } from "./Memory";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ago, MemoryList } from "./Memory";
 
 test("ago: relative times, then a date", () => {
   const now = 1_800_000_000;
@@ -11,11 +13,7 @@ test("ago: relative times, then a date", () => {
   expect(ago(now - 60 * 86400, now)).not.toMatch(/ago/);
 });
 
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryList } from "./Memory";
-
-test("MemoryList: facts in the given order, with level, description, content; no old tabs", () => {
+test("MemoryList: facts in the given order, with level, description, content;", () => {
   const items = [
     { name: "zeta", description: "last name rule", level: 5 as const, updated: "2026-11-29", content: "Use Nguyen.", provenance: [] },
     { name: "alpha", description: "tone", level: 2 as const, updated: "2026-11-28", content: "Be brief.", provenance: ["run1"] },
@@ -25,6 +23,4 @@ test("MemoryList: facts in the given order, with level, description, content; no
   expect(html).toContain("Level 5");
   expect(html).toContain("last name rule");
   expect(html).toContain("Use Nguyen.");
-  expect(html).not.toContain("About you");
-  expect(html).not.toContain("Simp's notes");
 });

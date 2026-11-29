@@ -36,7 +36,7 @@ function MemoryForm({ init, create, onSave, onCancel }: { init: Fields; create: 
   return (
     <form className="mem-form" onSubmit={(e) => { e.preventDefault(); onSave({ ...f, name: f.name.trim(), content: f.content.trim() }); }}
       onKeyDown={(e) => e.key === "Escape" && onCancel()}>
-      {create && <input value={f.name} autoFocus onChange={(e) => set("name", e.target.value)} maxLength={64} placeholder="Name, like preferred-tone" aria-label="Name" />}
+      {create && <input value={f.name} autoFocus onChange={(e) => set("name", e.target.value)} maxLength={60} pattern="[a-z0-9\-]+" title="a-z, 0-9 and -" placeholder="name, like preferred-tone (a-z, 0-9, -)" aria-label="Name" />}
       <input value={f.description} autoFocus={!create} onChange={(e) => set("description", e.target.value)} maxLength={200} placeholder="One line: what is this about?" aria-label="Description" />
       <label className="small muted">Level <select value={f.level} onChange={(e) => set("level", Number(e.target.value) as Fields["level"])} aria-label="Level">
         {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>

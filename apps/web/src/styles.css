@@ -6,7 +6,6 @@
   --bg: #ffffff; --panel: #f5f5f5; --border: #e3e3e3; --text: #1f1f1f; --muted: #5f5f5f;
   --accent: #1f1f1f; --accent-text: #ffffff; --user: #f0f0f0; --code: #f4f4f4;
   --ok: #3f6a2e; --warn: #774c0c; --err: #a3392b;
-  --note: #fffbea; --note-edge: #efe6c4;
   --hover: #ededed; --active: #e6e6e6;  /* muted text stays >= 4.5:1 on both */
   --fs-xs: 12px; --fs-sm: 13px; --fs-md: 15px; --fs-lg: 18px; --fs-xl: 28px;
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
@@ -25,7 +24,6 @@
   --bg: #18191b; --panel: #1f2023; --border: #303236; --text: #ececea; --muted: #9c9ea3;
   --accent: #ececea; --accent-text: #18191b; --user: #2a2b2f; --code: #232427;
   --ok: #8fb878; --warn: #e0a957; --err: #ec8a7a;
-  --note: #26251f; --note-edge: #3a3829;
   --hover: #27282b; --active: #2d2f32;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / .4); --shadow-md: 0 4px 16px rgb(0 0 0 / .5);
   color-scheme: dark;
@@ -180,10 +178,8 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .memory-body ul.mem-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3); }
 .mem { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 112px; padding: var(--sp-3) var(--sp-3) var(--sp-2);
   border: 0; border-radius: 12px; background: var(--panel); font-size: var(--fs-sm); line-height: 1.45; }
-.mem-list.agent .mem { background: var(--note); }  /* Simp's notes: a little paper-yellow */
 .mem > form { flex: 1; }
-.mem-text { flex: none; min-width: 0; text-align: left; justify-content: flex-start; align-items: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); padding: 0; font-size: var(--fs-sm);
-  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; align-self: stretch; }
+.mem-text { flex: none; min-width: 0; text-align: left; justify-content: flex-start; align-items: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); padding: 0; font-size: var(--fs-sm); align-self: stretch; margin: var(--sp-1) 0 0; }
 .mem-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-1); margin-top: auto; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
 .mem-meta .del, .mem-meta .edit { width: 26px; height: 26px; min-height: 0; padding: 0; color: var(--muted); flex: none; }
 .mem-toolbar { display: flex; align-items: center; gap: var(--sp-1); margin: var(--sp-2) 0 var(--sp-2); }
@@ -196,18 +192,8 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 @media (max-width: 560px) { .mem-toolbar { flex-wrap: wrap; } .mem-search { width: 100%; order: 3; } .mem-empty { flex-direction: column; text-align: center; } }
 .mem-empty { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-3) var(--sp-1); }
 .mem-empty p { margin: 0; }
-/* add: a "+" field, about one line of text long (not the full page width) */
-.mem-add { display: flex; align-items: center; gap: var(--sp-2); max-width: 640px; margin: var(--sp-3) 0; padding-left: var(--sp-3); border: 1px solid var(--border); border-radius: 10px; color: var(--muted); }
-.mem-add:focus-within { border-color: var(--text); }
-.mem-add input { flex: 1; min-width: 0; border: 0; background: none; box-shadow: none; outline: none; }
-.mem-add button { margin: 3px; }
-.mem-src { flex-basis: 100%; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; text-align: left; }
-.mem-src:empty { display: none; }
 .mem-date { font-variant-numeric: tabular-nums; margin-right: auto; }
-.mem-src { text-decoration: none; }
-.mem-src:hover { color: var(--text); text-decoration: underline; }
 .mem-meta .edit:hover { color: var(--text); }
-.mem-text { cursor: text; }
 .mem-meta .del.confirm { width: auto; padding: 0 var(--sp-3); color: var(--err); }
 .memory-body .app-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .app-card { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
