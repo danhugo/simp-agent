@@ -363,6 +363,15 @@ const MAX_PACE = 180;  // chars/s an answer is let out at most (about 3 a frame)
  * the reserve, it slows down (to 0.4x) so a pause in the stream is bridged instead of stopping. done: the answer is
  * complete, so the rest goes out within ~2.5 s and then this is just the text. Never faster than MAX_PACE (1.2x when
  * catching up, 2x for the rest of a finished answer). */
+/** Inside a ```svg block at pos: where it ends (or all that has arrived). Drawing isn't reading, so a diagram is
+ * not paced like text: it goes out as fast as it arrives. Otherwise 0. */
+function svgEnd(text: string, pos: number): number {
+  const open = text.lastIndexOf("```svg", pos);
+  if (open < 0 || text.lastIndexOf("```", pos - 1) > open) return 0;
+  const close = text.indexOf("```", open + 6);
+  return close < 0 ? text.length : close + 3;
+}
+
 function SmoothMd({ id, text, done = false, images, onFile }: { id: string; text: string; done?: boolean; images?: Record<string, Pic[]>; onFile?: (path: string) => void }) {
   const [shown, setShown] = useState(() => smoothShown.get(id) ?? 0);
   const live = useRef({ text, done, rate: 120, at: performance.now(), len: text.length });
@@ -383,6 +392,7 @@ function SmoothMd({ id, text, done = false, images, onFile }: { id: string; text
         const speed = c.done ? Math.max(base, Math.min(MAX_PACE * 2, left / 2.5))
           : Math.min(MAX_PACE * 1.2, base * Math.min(3, Math.max(0.4, left / (base * 0.6))));
         pos = Math.min(goal, pos + Math.max(0.5, speed * dt));
+        pos = Math.max(pos, svgEnd(c.text, Math.floor(pos)));
         smoothShown.set(id, pos);
         setShown(Math.floor(pos));
       } else if (c.done) {
