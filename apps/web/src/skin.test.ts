@@ -24,6 +24,7 @@ describe("compileSkin", () => {
     expect(() => compileSkin("return [")).toThrow(/syntax/);
     expect(() => compileSkin("return [1, 'red']")).toThrow(/#rrggbb/);
     expect(() => compileSkin("return null")).toThrow(/empty/);
+    expect(() => compileSkin("return [H.head(p) - 0.1, '#ff0000']")).toThrow(/covers the eyes/);
     expect(() => compileSkin("return window.x")).toThrow(/threw/);
     expect(() => compileSkin("return [H.sphere(p, [0, 1.6, 0], 0.3), '#ff0000']", "hat")).toThrow(/floats.*Measured/);
     expect(() => compileSkin("return H.below([H.shell(H.head(p), 0.06), '#3463c9'], p, -0.5)", "bottom")).not.toThrow();

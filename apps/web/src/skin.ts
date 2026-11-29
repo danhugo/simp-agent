@@ -125,7 +125,14 @@ export function compileSkin(code: string, slot?: Slot): Wear {
   const f = (v: number) => +v.toFixed(2);
   const report: Report = { bbox: [lo.map(f), hi.map(f)], colors: [...colors].slice(0, 8), touchesHead: touches, volume: f((inside / N) * 3.6 * 3.8 * 3.6) };
   const seen = `Measured: it fills x ${report.bbox[0][0]}..${report.bbox[1][0]}, y ${report.bbox[0][1]}..${report.bbox[1][1]}, z ${report.bbox[0][2]}..${report.bbox[1][2]}; colors ${report.colors.join(" ")}; volume ${report.volume}; ${touches ? "touches" : "does NOT touch"} the head.`;
-  // the face is not policed here: the guides ask for the eyes and mouth to stay visible and the model keeps them so
+  // the eyes must show: nothing may sit just in front of them (a small disc around each eye); the rest of the face is
+  // free, so hair and headwear can fall over the forehead and the sides of the face
+  for (let lat = -6; lat <= 10; lat += 4) for (let lon = 8; lon <= 28; lon += 4) for (const s of [-1, 1]) {
+    if (Math.hypot(lon - 18, lat - 2) > 9) continue;
+    const a = (s * lon * Math.PI) / 180, b = (lat * Math.PI) / 180, q = [1.04 * Math.cos(b) * Math.sin(a), 1.04 * Math.sin(b), 1.04 * Math.cos(b) * Math.cos(a)];
+    const out = wear(q);
+    if (out && out[0] < 0) throw new Error(`it covers the eyes: point [${q.map((v) => v.toFixed(2)).join(", ")}] just in front of an eye is inside the ${out[1]} part. The eyes (around (+-0.3, 0.03, 0.95)) must stay visible; give a mask or visor eye holes, or end the hair above them. ${seen}`);
+  }
   if (slot && !touches) throw new Error(`it floats: no part touches the head (sphere of radius 1). ${seen}`);
   if (slot && misplaced / inside > 0.08) throw new Error(slot === "hat"
     ? `${Math.round((misplaced / inside) * 100)}% of the hat/hair is below y = -1.5; keep it above that. ${seen}`

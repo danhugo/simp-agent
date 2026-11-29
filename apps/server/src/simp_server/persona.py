@@ -310,6 +310,9 @@ How you work:
   draws all three. Pieces of one outfit match in colors and style.
 - For a change, start from the piece's current code: a small tweak keeps the rest exactly as it is, a different look
   may redraw it.
+- Simp's head turns left and right, so its sides show too: anything seen through an opening at the sides is finished
+  (a mask is painted out to the opening's edge, or the opening is made smaller).
+- The eyes always stay visible: nothing covers them (a mask or visor has eye holes).
 - When you are done, reply with one short sentence in the language of the user's message, saying what you did."""
 
 DRAW_TOOL = {
