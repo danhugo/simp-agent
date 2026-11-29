@@ -31,8 +31,8 @@ SLOTS = {
             "A thing whose round part is the ball (a racket, a magnifier): the top is its FRAME, a ring around the edge of "
             "the face (H.torus tilted 90 deg about x, R ~1.05), plus its handle rising from the top."),
     "bottom": ("the BOTTOM: what is under the face: a body, shorts, a skirt, a robe or a coat (no legs, so no pants)",
-               "It goes on the LOWER half of the ball, below y = -0.5, trimmed with H.below. Use exactly ONE of 3 forms, "
-               "at the size of its example (no other silhouette, no short or long versions):\n"
+               "It goes on the LOWER half of the ball, below y = -0.5, trimmed with H.below. Its main shape is ONE of 3 "
+               "forms, at the size of its example:\n"
                "1. SNUG: a thin shell hugging the ball, so Simp stays one round ball: for THINGS that are small and round "
                "(fruit, balls, eggs, bugs, buns, coins, planets), or a character wearing nothing but shorts or a swimsuit.\n"
                "2. ROUND BODY: a round belly under the ball, about as wide as it: the default for a PERSON or creature in "
@@ -42,7 +42,11 @@ SLOTS = {
                "A thing with a round part (a racket, a pan): SNUG in its color, the top carries the rest. "
                "Clothes have LAYERS (an outer coat cut open with H.cut so the inner layer shows) and PATTERNS (stripes, "
                "dots, checks: the color chosen by where p is). Take the layers, pattern and colors from the description "
-               "or the picture."),
+               "or the picture. "
+               "On top of the main shape, add the outfit's own extra parts when the character has them or the user asks "
+               "(something worn over or hanging from the body), touching the body. Anything that hangs from the body "
+               "falls like a skirt: wider than the body and reaching down to the hem or below, so it shows around the body "
+               "(the picture is seen from the front; a part hidden behind the body is never seen)."),
 }
 
 SYSTEM = """You design ONE piece of an outfit for Simp, a round AI assistant mascot drawn as a tiny pixel-art 3D
