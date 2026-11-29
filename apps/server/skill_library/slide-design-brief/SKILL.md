@@ -1,10 +1,10 @@
 ---
 name: slide-design-brief
 label: Slide design brief
-description: "Write a designer's description of how a deck should look: mood, palette with hex codes, fonts, illustration and photo style, decorations, slide-by-slide composition. From a vague idea (\"make it look like a Canva template\"), a topic, a brand, or a reference picture or deck. The user reads and edits it, then it builds the deck. Use when the user wants to describe, plan or copy a slide style, or asks for a design prompt."
+description: "Use before building any new deck, slides or presentation when the user did not say clearly how it should look (no style, palette, template or reference): a general request like \"make slides about X\" needs a design first. Writes a designer's description of the deck (mood, palette with hex codes, fonts, illustration and photo style, decorations, slide-by-slide composition); the user edits it, then it builds the deck. Also for a vague look (\"like a Canva template\"), a brand, a reference picture or deck, or a design prompt."
 license: MIT
 source: simp
-version: 1
+version: 2
 ---
 
 # Slide design brief
