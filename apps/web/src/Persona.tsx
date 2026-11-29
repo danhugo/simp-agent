@@ -240,9 +240,14 @@ export function Persona({ onError, menuButton, profiles, models }: {
   /** Design one slot: ask, check in the page, send problems back, until it passes or tries run out. */
   const [refImg, setRefImg] = useState("");  // a reference picture for the model (data URL), not saved
   const imgPicker = useRef<HTMLInputElement>(null);
-  const design = async (slot: PSlot, other: string, signal: AbortSignal): Promise<string> => {
-    const description = draft.description?.trim() || "Like the picture.";
-    let req: { code?: string; error?: string } = {};
+  // edit mode: the composer holds a change to the pieces Simp already wears ("make the hat red"), not a new design
+  const [editing, setEditing] = useState(false);
+  const [change, setChange] = useState("");
+  const canEdit = !!(draft.hat || draft.bottom || draft.face);
+  const editMode = editing && canEdit;
+  const design = async (slot: PSlot, other: string, signal: AbortSignal, edit = ""): Promise<string> => {
+    const description = draft.description?.trim() || edit || "Like the picture.";
+    let req: { code?: string; error?: string; edit?: string } = edit ? { code: draft[slot] ?? "", edit } : {};
     let last = "";
     for (let i = 0; i <= FIX_TRIES; i++) {
       setStep(slot, { state: i ? "fixing" : "designing", tries: i, note: req.error });
@@ -260,12 +265,14 @@ export function Persona({ onError, menuButton, profiles, models }: {
   };
 
   const generate = async (only?: PSlot) => {
-    if (!(draft.description?.trim() || refImg) || !profile) return;
+    const edit = editMode ? change.trim() : "";
+    if (editMode ? !edit : !(draft.description?.trim() || refImg)) return;
+    if (!profile) return;
     setError("");
     abort.current?.abort();
     const ctl = new AbortController();
     abort.current = ctl;
-    const todo = only ? [only] : SLOTS.map((s) => s.slot).filter((x) => picked.includes(x));
+    const todo = only ? [only] : SLOTS.map((s) => s.slot).filter((x) => picked.includes(x) && (!edit || draft[x]));  // edit: only pieces that exist
     setSteps((x) => ({ ...x, ...Object.fromEntries(todo.map((s) => [s, { state: "waiting" } as Step])) }));
     try {
       // one after the other (top, bottom, face): each piece sees the 3D pieces already there (drawn in this run, or
@@ -274,7 +281,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
       for (const slot of todo) {
         const other = (["hat", "bottom"] as const).filter((k) => k !== slot && have[k])
           .map((k) => `// the ${k === "hat" ? "top" : "bottom"}:\n${have[k]}`).join("\n\n");
-        have[slot] = await design(slot, other, ctl.signal);
+        have[slot] = await design(slot, other, ctl.signal, edit);
       }
     } catch (e) {
       if (ctl.signal.aborted) {  // stopped by the user: slots not finished go back to how they were, no error shown
@@ -401,14 +408,14 @@ export function Persona({ onError, menuButton, profiles, models }: {
                 <div className="composer-card expanded" onClick={(e) => { if (e.target === e.currentTarget) (e.currentTarget.querySelector("textarea") as HTMLTextAreaElement | null)?.focus(); }}>
                   {refImg && <ul className="attached" aria-label="Reference picture"><li className="pic"><img src={refImg} alt="Reference picture" />
                     <button type="button" className="ghost icon remove" aria-label="Remove the picture" title="Remove" disabled={busy} onClick={() => setRefImg("")}><IconX size={12} /></button></li></ul>}
-                  <textarea id="persona-desc" aria-labelledby="persona-look" rows={2} maxLength={1000} value={draft.description ?? ""} disabled={busy} onChange={set("description")}
+                  <textarea id="persona-desc" aria-labelledby="persona-look" rows={2} maxLength={1000} value={editMode ? change : draft.description ?? ""} disabled={busy} onChange={editMode ? (e) => setChange(e.target.value) : set("description")}
                     onPaste={async (e) => {  // a pasted picture becomes the reference picture
                       const f = [...e.clipboardData.files].find((x) => /^image\/(png|jpeg|webp|gif)$/.test(x.type));
                       if (!f) return;
                       e.preventDefault();
                       try { setRefImg(await shrink(f)); } catch { setError("that picture could not be read"); }
                     }}
-                    placeholder="Long pink hair with a purple wizard hat and a blue skirt"
+                    placeholder={editMode ? "What to change: make the hat red, add a feather" : "Long pink hair with a purple wizard hat and a blue skirt"}
                     onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); generate(); } }} />
                   <div className="composer-bar">
                     <button type="button" className="round attach" aria-label="Add a reference picture" title="Add a reference picture"
@@ -417,11 +424,14 @@ export function Persona({ onError, menuButton, profiles, models }: {
                       const f = e.target.files?.[0]; e.target.value = "";
                       if (f) try { setRefImg(await shrink(f)); } catch { setError("that picture could not be read"); }
                     }} />
+                    {canEdit && <button type="button" className={`ghost small persona-edit-toggle ${editing ? "on" : ""}`} aria-pressed={editing} disabled={busy}
+                      title={editing ? "Back to designing a new outfit" : "Change the current outfit a little instead of starting over"}
+                      onClick={() => setEditing((x) => !x)}>Edit current</button>}
                     {profiles.length > 0 && <ModelPicker value={profile} options={profiles} labels={models} onChange={setProfile} />}
                     <span className="spacer" />
                     {busy ? <button className="persona-go stop" aria-label="Stop" title="Stop" onClick={stopNow}><IconStop size={16} /></button>
-                      : <button className="persona-go" disabled={!(draft.description?.trim() || refImg) || !profile} onClick={() => generate()}
-                          aria-label={draft.hat || draft.bottom ? "Redesign outfit" : "Design outfit"} title={`${draft.hat || draft.bottom ? "Redesign outfit" : "Design outfit"} (Enter)`}>
+                      : <button className="persona-go" disabled={(editMode ? !change.trim() : !(draft.description?.trim() || refImg)) || !profile} onClick={() => generate()}
+                          aria-label={editMode ? "Edit outfit" : draft.hat || draft.bottom ? "Redesign outfit" : "Design outfit"} title={`${editMode ? "Edit outfit" : draft.hat || draft.bottom ? "Redesign outfit" : "Design outfit"} (Enter)`}>
                           <IconWand size={18} /></button>}
                   </div>
                 </div>

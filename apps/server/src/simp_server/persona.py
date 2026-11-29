@@ -94,6 +94,16 @@ Previous code:
 </code>
 Fix it and answer with the full corrected code only, inside <code></code>."""
 
+EDIT = """The user already has this piece and wants only a small change to it:
+{edit}
+
+Current code:
+<code>
+{code}
+</code>
+Change only what the user asked for and keep everything else (shapes, colors, sizes) exactly as it is. Answer with the
+full new code only, inside <code></code>."""
+
 CODE = re.compile(r"<code>\s*(.*?)\s*</code>", re.S)
 FENCE = re.compile(r"```(?:js|javascript)?\n(.*?)```", re.S)
 
@@ -179,7 +189,8 @@ def system(slot: str) -> str:
     return SYSTEM.format(what=what, where=where, examples=EXAMPLES[slot])
 
 
-def user_message(description: str, other: str = "", code: str = "", error: str = "", image: bool = False) -> str:
+def user_message(description: str, other: str = "", code: str = "", error: str = "", image: bool = False,
+                 edit: str = "") -> str:
     msg = f"Character description:\n{description}\n"
     if image:
         msg += ("\nA reference picture is attached: take this piece's look from it (its shape, style and colors), "
@@ -188,6 +199,8 @@ def user_message(description: str, other: str = "", code: str = "", error: str =
         msg += "\n" + CONTEXT.format(code=other)
     if error:
         msg += "\n" + FIX.format(error=error, code=code)
+    elif edit and code:  # change the piece the user already has, instead of drawing a new one
+        msg += "\n" + EDIT.format(edit=edit, code=code)
     return msg
 
 
