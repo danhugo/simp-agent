@@ -193,7 +193,7 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 @media (max-width: 560px) { .mem-toolbar { flex-wrap: wrap; } .mem-search { width: 100%; order: 3; } .mem-empty { flex-direction: column; text-align: center; } }
 .mem-empty { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-3) var(--sp-1); }
 .mem-empty p { margin: 0; }
-.mem-date { font-variant-numeric: tabular-nums; margin-right: auto; }
+.mem-date { font-variant-numeric: tabular-nums; min-width: 6.5em; }
 .mem-meta .edit:hover { color: var(--text); }
 .mem-meta .del.confirm { width: auto; padding: 0 var(--sp-3); color: var(--err); }
 .memory-body .app-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
@@ -232,7 +232,10 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .mem summary::-webkit-details-marker { display: none; }
 .mem summary .chev { flex: none; width: 14px; color: var(--muted); transition: transform .15s; align-self: center; }
 .mem details[open] summary .chev { transform: rotate(90deg); }
-.mem-title { min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+.mem-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.mem details[open] .mem-title { white-space: normal; overflow-wrap: anywhere; }
+.mem-imp { min-width: 8.5em; }  /* fixed column: badges and dates line up row to row */
+.tab-count { color: var(--muted); font-size: var(--fs-xs); margin-left: 2px; }
 .mem .mem-text { margin-left: calc(14px + var(--sp-2)); color: var(--muted); }
 .badge.always { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); text-transform: none; }
 .mem .badge { text-transform: none; }
