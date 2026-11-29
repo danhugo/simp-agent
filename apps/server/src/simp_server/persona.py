@@ -7,6 +7,7 @@ outline, helpers) is fixed; the page checks each slot (shape, speed, placement) 
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -209,6 +210,36 @@ def parse(text: str) -> str:
     if not m:
         raise ValueError(f"the model's answer had no <code> section: {text[:300]!r}")
     return re.sub(r"^```\w*\n|\n```$", "", m.group(1)).strip()
+
+
+# outfit chat: before drawing, a short call reads the user's latest message and picks the pieces it is about
+ROUTE_SYSTEM = """You help a user dress Simp, a round mascot with 3 pieces: "hat" (the top: hat, hair, ears),
+"bottom" (body, clothes) and "face" (face paint, glasses, marks). The user chats; read their LATEST message
+(earlier ones are context) and answer with JSON only, no prose:
+{"pieces": ["hat", ...], "fresh": true|false, "reply": "..."}
+- pieces: the pieces the message asks to draw or change. A whole new character or look: all three.
+  "the hair", "the hat" -> hat; "the robe", "shorter", "the shirt" -> bottom; "glasses", "blush" -> face.
+- fresh: true when it asks for a new character or look (draw from scratch), false for a change to what is there.
+  With no pieces worn yet, fresh is always true.
+- reply: one short sentence in the user's language saying what you will draw or change."""
+
+
+def route_message(message: str, history: list[str], have: list[str]) -> str:
+    past = "".join(f"- {h}\n" for h in history[-6:])
+    return (f"Pieces Simp wears now: {', '.join(have) or 'none'}.\n"
+            + (f"Earlier messages from the user:\n{past}" if past else "")
+            + f"Latest message:\n{message}")
+
+
+def parse_route(text: str, have: list[str]) -> dict:
+    m = re.search(r"\{.*\}", text, re.S)
+    try:
+        d = json.loads(m.group(0)) if m else {}
+    except ValueError:
+        d = {}
+    pieces = [x for x in ("hat", "bottom", "face") if x in (d.get("pieces") or [])]
+    fresh = bool(d.get("fresh")) or not have or not set(pieces) <= set(have)  # a piece not worn yet is drawn new
+    return {"pieces": pieces or ["hat", "bottom", "face"], "fresh": fresh, "reply": str(d.get("reply") or "")[:300]}
 
 
 # the personality (written by the user) goes into every chat's system prompt, fenced like memory notes

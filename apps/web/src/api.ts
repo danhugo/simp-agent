@@ -149,6 +149,8 @@ export const api = {
   savePersona: (p: Persona) => call("/api/persona", { ...json(p), method: "PUT" }),
   generatePersona: async (b: { description: string; profile: string; slot: "hat" | "bottom" | "face"; other?: string; code?: string; error?: string; image?: string }, signal?: AbortSignal): Promise<{ code: string }> =>
     (await call("/api/persona/generate", { ...json(b), signal })).json(),
+  routePersona: async (b: { message: string; history: string[]; have: string[]; profile: string }, signal?: AbortSignal): Promise<{ pieces: ("hat" | "bottom" | "face")[]; fresh: boolean; reply: string }> =>
+    (await call("/api/persona/route", { ...json(b), signal })).json(),
   outfits: async (): Promise<Outfit[]> => (await call("/api/outfits")).json(),
   addOutfit: async (o: Omit<Outfit, "id" | "created">): Promise<{ id: string }> => (await call("/api/outfits", json(o))).json(),
   deleteOutfit: (id: string) => call(`/api/outfits/${id}`, { method: "DELETE" }),

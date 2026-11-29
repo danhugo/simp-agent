@@ -153,6 +153,13 @@ class PersonaIn(BaseModel):
     profile: str = ""
 
 
+class PersonaRoute(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    history: list[str] = Field(default_factory=list, max_length=20)  # earlier user messages in this outfit chat
+    have: list[str] = Field(default_factory=list, max_length=3)      # pieces worn now
+    profile: str
+
+
 class OutfitIn(BaseModel):
     kind: str = Field("outfit", pattern="^(outfit|hat|bottom|face)$")  # a whole outfit, or one piece
     name: str = Field("", max_length=40)
@@ -1112,32 +1119,44 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
             raise HTTPException(404, "no such outfit")
         return {"ok": True}
 
-    @app.post("/api/persona/generate")
-    async def generate_persona(body: PersonaGen, u=Depends(user)):
-        pr = settings["profiles"].get(body.profile)
+    async def persona_call(profile: str, uid: str, ctx: Context, max_tokens: int):
+        """one model call for the outfit tools, metered like chat; returns the final message"""
+        pr = settings["profiles"].get(profile)
         if pr is None:
-            raise HTTPException(400, f"unknown profile {body.profile!r}")
+            raise HTTPException(400, f"unknown profile {profile!r}")
         model = build_model(pr)
-        model = dataclasses.replace(model, max_tokens=max(model.max_tokens or 0, 12000),
+        model = dataclasses.replace(model, max_tokens=max(model.max_tokens or 0, max_tokens),
                                     compat={**model.compat, "reasoning_effort": "low"})
 
         async def check():
             if mgr.paused():
                 return "budget: server paused by the admin"
-            return await budget.out_of_points(settings, store, u["id"])
+            return await budget.out_of_points(settings, store, uid)
 
+        msg = None
+        async for ev in budget.guard(mgr.stream_fn, check)(model, ctx, **await api_key_opts(mgr.api_key_for(model), model)):
+            if ev["type"] in ("done", "error"):
+                msg = ev["message"]
+        if msg is None or msg.stop_reason == "error":
+            raise HTTPException(502, (msg.error if msg else None) or "no response from the model")
+        usage = {"input": msg.usage.get("input", 0), "output": msg.usage.get("output", 0)}
+        await store.add_usage(uid, "persona", model.id, **usage, cost=budget.cost(pr, usage))
+        return msg
+
+    @app.post("/api/persona/route")
+    async def route_persona(body: PersonaRoute, u=Depends(user)):
+        have = [x for x in body.have if x in ("hat", "bottom", "face")]
+        ctx = Context(persona_mod.ROUTE_SYSTEM, [UserMessage(persona_mod.route_message(body.message, body.history, have))], [])
+        msg = await persona_call(body.profile, u["id"], ctx, 2000)
+        return persona_mod.parse_route(msg.text(), have)
+
+    @app.post("/api/persona/generate")
+    async def generate_persona(body: PersonaGen, u=Depends(user)):
         ctx = Context(persona_mod.system(body.slot), [UserMessage(persona_mod.user_message(
             body.description, body.other, body.code, body.error, bool(body.image), body.edit), images=[body.image] if body.image else [])], [])
         problem = ""
         for _ in range(2):  # one retry when the answer has no code (cut off, or prose instead of code)
-            msg = None
-            async for ev in budget.guard(mgr.stream_fn, check)(model, ctx, **await api_key_opts(mgr.api_key_for(model), model)):
-                if ev["type"] in ("done", "error"):
-                    msg = ev["message"]
-            if msg is None or msg.stop_reason == "error":
-                raise HTTPException(502, (msg.error if msg else None) or "no response from the model")
-            usage = {"input": msg.usage.get("input", 0), "output": msg.usage.get("output", 0)}
-            await store.add_usage(u["id"], "persona", model.id, **usage, cost=budget.cost(pr, usage))
+            msg = await persona_call(body.profile, u["id"], ctx, 12000)
             try:
                 return {"code": persona_mod.parse(msg.text())}
             except ValueError as e:

@@ -15,6 +15,10 @@ def test_parse_and_prompts():
     assert "paint(lon, lat, D)" in persona.system("face")
     msg = persona.user_message("a wizard", other="HATCODE", code="BAD", error="covers the eyes")
     assert "HATCODE" in msg and "covers the eyes" in msg and "BAD" in msg
+    # outfit chat routing: a change to a worn piece, a new piece, junk
+    assert persona.parse_route('{"pieces":["hat"],"fresh":false,"reply":"ok"}', ["hat", "bottom"]) == {"pieces": ["hat"], "fresh": False, "reply": "ok"}
+    assert persona.parse_route('{"pieces":["face"],"fresh":false}', ["hat"])["fresh"] is True
+    assert persona.parse_route("no json", [])["pieces"] == ["hat", "bottom", "face"]
 
 
 async def test_generate_retries_save_and_prompt(tmp_path):
