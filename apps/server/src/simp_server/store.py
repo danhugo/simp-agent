@@ -78,7 +78,7 @@ class SqliteStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.db = await aiosqlite.connect(self.path)
         self.db.row_factory = aiosqlite.Row
-        await self.db.execute("PRAGMA journal_mode=WAL")
+        await (await self.db.execute("PRAGMA journal_mode=WAL")).close()  # an open cursor locks DROP TABLE below
         await self.db.executescript(SCHEMA)
         cols = [r["name"] for r in await self._all("PRAGMA table_info(usage)")]
         if "cost" not in cols:  # db from Stage 1

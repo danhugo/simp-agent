@@ -47,6 +47,17 @@ async def test_backfill_idempotent(tmp_path):
         await s.close()
 
 
+async def test_open_drops_old_memories_table(tmp_path):
+    """A db from before the Markdown memory still has the memories table: open() must drop it, not fail."""
+    async with aiosqlite.connect(tmp_path / "simp.db") as db:
+        await db.executescript("CREATE TABLE memories(id TEXT PRIMARY KEY, content TEXT);"
+                               "INSERT INTO memories VALUES('m1', 'old');")
+    s = SqliteStore({"data_dir": str(tmp_path)})
+    await s.open()
+    assert not await s._all("SELECT name FROM sqlite_master WHERE name='memories'")
+    await s.close()
+
+
 async def _app(tmp_path, stream, plugins=""):
     (tmp_path / "settings.toml").write_text(f'[profiles.test]\napi = "fake"\nmodel = "m"\n{plugins}')
     app = create_app(load_settings(tmp_path), stream)
