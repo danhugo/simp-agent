@@ -177,7 +177,7 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .memory-body ul.mem-list { display: flex; flex-direction: column; gap: var(--sp-1); }
 .mem { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3);
   border-radius: 10px; font-size: var(--fs-sm); line-height: 1.45; }
-.mem:hover { background: var(--panel); }
+.mem:hover { background: var(--hover); }
 .mem details { flex: 1; min-width: 0; }
 .mem.always { background: color-mix(in srgb, var(--warn) 8%, transparent); }
 .mem > form { flex: 1; }

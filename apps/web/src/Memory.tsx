@@ -140,13 +140,14 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
           <button className="ghost icon" onClick={exportAll} disabled={!items?.length} aria-label="Export" title="Export all as JSON"><IconDownload /></button>
           <button className="primary new-mem" aria-label="New memory" onClick={() => setAddOpen(true)}><IconPlus size={16} />New<span className="only-desktop">&nbsp;memory</span></button>
         </div>
+        <p className="muted small mem-about">What Simp remembers about you across chats. It saves notes as you talk; edit or delete anything here.</p>
         {addOpen && <MemoryForm init={BLANK} create onSave={add} onCancel={() => setAddOpen(false)} />}
         {error && <p className="error" role="alert">{error}</p>}
         {items === null ? !error && <p className="muted">Loading…</p> : (
-          <section aria-label="Memory">
+          <section className="mem-panel" aria-label="Memory">
             {items.length === 0 && <div className="mem-empty"><Mascot3D size={40} pixels={48} mood="asking" /><p className="muted">Nothing remembered yet. Tell me something, or let Simp save notes as you chat.</p>
               {!addOpen && <button className="ghost" onClick={() => setAddOpen(true)}>New memory</button>}</div>}
-            {needle && items.length > 0 && list.length === 0 && <p className="muted small">No notes match “{q.trim()}”.</p>}
+            {needle && items.length > 0 && list.length === 0 && <p className="muted small mem-empty">No notes match “{q.trim()}”.</p>}
             <MemoryList items={list} chats={chats} actions={(m) => (
               <>
                 <button className="ghost icon edit" aria-label={`Edit memory: ${m.description || m.name}`} title="Edit memory" onClick={() => setEditing(m.name)}><IconEdit size={14} /></button>
