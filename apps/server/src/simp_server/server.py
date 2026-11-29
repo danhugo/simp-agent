@@ -1159,7 +1159,8 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
     @app.post("/api/persona/generate")
     async def generate_persona(body: PersonaGen, u=Depends(user)):
         if body.history and body.edit:  # a change in the outfit chat: earlier turns as a real conversation
-            first = persona_mod.user_message(body.description, body.history[0].get("other", body.other))  # as first drawn
+            h0 = body.history[0]  # the first turn exactly as the piece was first drawn (prompt cache, and its description)
+            first = persona_mod.user_message(h0.get("desc") or body.description, h0.get("other", body.other))
             msgs = [UserMessage(t) if role == "user" else AssistantMessage(content=[TextContent(t)])
                     for role, t in persona_mod.turns(body.history, first, body.edit, body.code, body.error, body.other)]
             ctx = Context(persona_mod.system(body.slot), msgs, [])

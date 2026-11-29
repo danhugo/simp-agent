@@ -257,11 +257,11 @@ export function Persona({ onError, menuButton, profiles, models }: {
 
   // each piece's chat with the model, oldest first, sent as real turns so a prompt cache serves the earlier ones;
   // the first turn's text is rebuilt by the server from the description (user: "")
-  const hist = useRef<Partial<Record<PSlot, { user: string; code: string; other?: string }[]>>>({});
+  const hist = useRef<Partial<Record<PSlot, { user: string; code: string; other?: string; desc?: string }[]>>>({});
   const design = async (slot: PSlot, other: string, signal: AbortSignal, description: string, edit: string, base: string): Promise<string> => {
     let h = hist.current[slot] ?? [];
-    if (edit && h[h.length - 1]?.code !== base) h = [{ user: "", code: base, other }];  // picked from a version or the collection: start from it
-    let req: { code?: string; error?: string; edit?: string; history?: { user: string; code: string; other?: string }[] } = edit ? { code: base, edit, history: h } : {};
+    if (edit && h[h.length - 1]?.code !== base) h = [{ user: "", code: base, other, desc: description }];  // picked from a version or the collection: start from it
+    let req: { code?: string; error?: string; edit?: string; history?: { user: string; code: string; other?: string; desc?: string }[] } = edit ? { code: base, edit, history: h } : {};
     let last = "";
     for (let i = 0; i <= FIX_TRIES; i++) {
       setStep(slot, { state: i ? "fixing" : "designing", tries: i, note: req.error });
@@ -275,7 +275,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
         setStep(slot, { state: "done", tries: i });
         // keep the first turn and the last few: a short history keeps requests small, the first turn keeps the look
         // the first turn keeps the other pieces it was drawn next to, so it stays byte-identical (prompt cache)
-        const next = edit ? [...h, { user: edit, code: last }] : [{ user: "", code: last, other }];
+        const next = edit ? [...h, { user: edit, code: last }] : [{ user: "", code: last, other, desc: description }];
         hist.current[slot] = next.length > 5 ? [next[0], ...next.slice(-4)] : next;
         return last;
       }
@@ -330,8 +330,11 @@ export function Persona({ onError, menuButton, profiles, models }: {
         : { pieces: SLOTS.map((x) => x.slot), fresh: true, reply: "" };
       setRouting(false);
       const before = Object.fromEntries(r.pieces.map((x) => [x, draft[x] ?? ""]));
-      const description = r.fresh ? message : draft.description?.trim() || history[0] || message;
-      if (r.fresh) setDraft((d) => ({ ...d, description: message }));
+      // a new look replaces the description; redrawing some pieces in another style adds the request to it
+      const whole = r.fresh && r.pieces.length === SLOTS.length;
+      const base = draft.description?.trim() || history[0] || "";
+      const description = whole || !base ? message : r.fresh ? `${base}\n${message}` : base;
+      if (whole) setDraft((d) => ({ ...d, description: message }));
       const after = await run(r.pieces, description, r.fresh ? "" : message, ctl);
       if (r.fresh) setRefImg("");
       const what = r.pieces.map((x) => NOUN[x]).join(", ");

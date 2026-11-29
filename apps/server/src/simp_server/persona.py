@@ -222,12 +222,12 @@ FIX_TURN = """That code had a problem when checked:
 
 Fix it and answer with the full corrected code only, inside <code></code>."""
 
-TURN = """The user wants a small change to this piece:
+TURN = """The user asks for a change to this piece:
 {edit}
 
-Change ONLY what the user asked for. Start from the code above and edit as few lines as you can: every shape, position,
-size, angle and color the request does not name keeps its exact number (a new color changes color strings only; "taller"
-changes heights only). Do not rewrite or tidy the rest. Answer with the full new code only, inside <code></code>."""
+Do what the user asks, as much as it needs: a small tweak changes only that detail and keeps the rest exactly as
+it is; a request for a different look may redraw the piece. Keep whatever the request does not touch. Answer with
+the full new code only, inside <code></code>."""
 
 
 def turns(history: list[dict], first: str, edit: str, code: str = "", error: str = "", other_now: str = "") -> list[tuple[str, str]]:
@@ -259,8 +259,8 @@ ROUTE_SYSTEM = """You help a user dress Simp, a round mascot with 3 pieces: "hat
 {"pieces": ["hat", ...], "fresh": true|false, "reply": "..."}
 - pieces: the pieces the message asks to draw or change. A whole new character or look: all three.
   "the hair", "the hat" -> hat; "the robe", "shorter", "the shirt" -> bottom; "glasses", "blush" -> face.
-- fresh: true when it asks for a new character or look (draw from scratch), false for a change to what is there.
-  With no pieces worn yet, fresh is always true.
+- fresh: true when those pieces should be drawn again from scratch: a new character or look, or a different kind of
+  piece or style than the one worn. false for a tweak to what is there. With no pieces worn yet, fresh is true.
 - reply: one short sentence saying what you will draw or change, written in the SAME language as the latest
   message (English if it is unclear); never switch to another language."""
 
