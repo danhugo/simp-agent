@@ -5,6 +5,7 @@ import { IconChevron, IconDownload, IconEdit, IconPlus, IconSearch, IconTrash } 
 import { Mascot3D } from "./Mascot3D";
 
 type Fields = { name: string; description: string; level: MemoryItem["level"]; content: string };
+const PAGE = 50;
 const BLANK: Fields = { name: "", description: "", level: 3, content: "" };
 
 /** Importance in user words: only 4 and 5 get a label; 5 is always in Simp's prompt. */
@@ -36,7 +37,7 @@ export function MemoryList({ items, chats, actions, editor }: { items: MemoryIte
         const more = extra(m), label = IMPORTANCE[m.level];
         const src = [...m.provenance].reverse().find((id) => chats?.has(id));
         return (
-          <li key={m.name} className={m.level === 5 ? "mem always" : "mem"}>
+          <li key={m.name} className="mem">
             {editor?.(m) ?? <>
               <details>
                 <summary title={more ? "Show more" : undefined}>
@@ -93,6 +94,7 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
   const [searching, setSearching] = useState(false);  // the search icon opens the field
   const [addOpen, setAddOpen] = useState(false);  // "New memory" opens the form
   const [confirmAll, setConfirmAll] = useState(false);
+  const [showAll, setShowAll] = useState(false);  // long lists start with the first PAGE rows
   const fail = useCallback((e: unknown) => { onError(e); if (!(e instanceof AuthError)) setError(errorText(e)); }, [onError]);
   const [chats, setChats] = useState(new Map<string, string>());
   const load = useCallback(() => api.memories().then((m) => { setItems(m); setError(""); }, fail), [fail]);
@@ -120,7 +122,9 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
     } catch (e) { fail(e); }
   };
   const needle = q.trim().toLowerCase();
-  const list = !items ? [] : needle ? items.filter((m) => `${m.name} ${m.description} ${m.content}`.toLowerCase().includes(needle)) : items;
+  const found = !items ? [] : needle ? items.filter((m) => `${m.name} ${m.description} ${m.content}`.toLowerCase().includes(needle)) : items;
+  const sorted = [...found].sort((a, b) => Number(b.level === 5) - Number(a.level === 5));  // "always remembered" first
+  const list = showAll || needle ? sorted : sorted.slice(0, PAGE);
 
   return (
     <main className="memory">
@@ -138,9 +142,13 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
             <button className="ghost icon" aria-label="Search" title="Search" disabled={!items?.length} onClick={() => setSearching(true)}><IconSearch /></button>
           )}
           <button className="ghost icon" onClick={exportAll} disabled={!items?.length} aria-label="Export" title="Export all as JSON"><IconDownload /></button>
+          <button className="ghost icon" onClick={() => setConfirmAll(true)} disabled={!items?.length} aria-label="Delete all memory" title="Delete all memory"><IconTrash /></button>
           <button className="primary new-mem" aria-label="New memory" onClick={() => setAddOpen(true)}><IconPlus size={16} />New<span className="only-desktop">&nbsp;memory</span></button>
         </div>
-        <p className="muted small mem-about">What Simp remembers about you across chats. It saves notes as you talk; edit or delete anything here.</p>
+        <p className="muted small mem-about">What Simp remembers about you across chats. It saves notes as you talk; edit or delete anything here.{items?.length ? ` ${items.length} note${items.length === 1 ? "" : "s"}.` : ""}</p>
+        {confirmAll && <p className="error" role="alert">This erases everything Simp remembers about you and cannot be undone.{" "}
+          <button className="ghost del confirm" onClick={removeAll}>Yes, delete all</button>{" "}
+          <button className="ghost" onClick={() => setConfirmAll(false)}>Cancel</button></p>}
         {addOpen && <MemoryForm init={BLANK} create onSave={add} onCancel={() => setAddOpen(false)} />}
         {error && <p className="error" role="alert">{error}</p>}
         {items === null ? !error && <p className="muted">Loading…</p> : (
@@ -157,13 +165,9 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
                 </button>
               </>)}
               editor={(m) => editing === m.name ? <MemoryForm init={m} create={false} onSave={(f) => save(m.name, f)} onCancel={() => setEditing("")} /> : null} />
+            {list.length < sorted.length && <button className="ghost small mem-more" onClick={() => setShowAll(true)}>Show all {sorted.length}</button>}
           </section>
         )}
-        {!!items?.length && <footer className="mem-danger">{confirmAll ? (
-          <p className="error" role="alert">This erases everything Simp remembers about you and cannot be undone.{" "}
-            <button className="ghost del confirm" onClick={removeAll}>Yes, delete all</button>{" "}
-            <button className="ghost" onClick={() => setConfirmAll(false)}>Cancel</button></p>
-        ) : <button className="ghost danger small" onClick={() => setConfirmAll(true)}>Delete all memory</button>}</footer>}
       </div>
     </main>
   );

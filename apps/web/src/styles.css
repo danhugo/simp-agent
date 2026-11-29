@@ -179,7 +179,6 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
   border-radius: 10px; font-size: var(--fs-sm); line-height: 1.45; }
 .mem:hover { background: var(--hover); }
 .mem details { flex: 1; min-width: 0; }
-.mem.always { background: color-mix(in srgb, var(--warn) 8%, transparent); }
 .mem > form { flex: 1; }
 .mem-text { flex: none; min-width: 0; text-align: left; justify-content: flex-start; align-items: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); padding: 0; font-size: var(--fs-sm); align-self: stretch; margin: var(--sp-1) 0 0; }
 .mem-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-1); margin-top: auto; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
@@ -240,7 +239,7 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .mem-meta { margin-top: 0; flex: none; }
 .mem-src { color: var(--muted); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .mem-src:hover { color: var(--text); }
-.mem-danger { margin-top: var(--sp-8); padding-top: var(--sp-4); border-top: 1px solid var(--border); }
+.mem-more { margin: var(--sp-2) var(--sp-3); }
 @media (max-width: 560px) { .mem { flex-direction: column; gap: var(--sp-1); } }
 .home-hero {
   flex: 1; display: flex; flex-direction: column; justify-content: center; gap: var(--sp-4);
