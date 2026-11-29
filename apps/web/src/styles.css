@@ -643,3 +643,5 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .persona-chatpanel { animation: persona-chat-in .22s cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 100%; }
 @keyframes persona-chat-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
 @media (prefers-reduced-motion: reduce) { .persona-chatpanel { animation: none; } }
+.persona-startover { align-self: flex-start; color: var(--muted); }
+.persona-startover:hover:not(:disabled) { color: var(--text); }

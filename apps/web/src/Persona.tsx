@@ -467,6 +467,11 @@ export function Persona({ onError, menuButton, profiles, models }: {
                   <IconChevron size={16} className="persona-resume-chev" />
                 </button>
               )}
+              {msgs.length > 0 && !chatOpen && (
+                <button className="ghost small persona-startover" disabled={busy} onClick={() => { setMsgs([]); setLooks([]); setInput(""); }}>
+                  Start over with a new look</button>
+              )}
+              {msgs.length === 0 && <>
               <div className="persona-ideas" aria-label="Ideas">
                 {(worn() ? EDIT_IDEAS : IDEAS).map((t) => <button key={t} className="suggestion" disabled={busy} onClick={() => setInput(t)}>{t}</button>)}
               </div>
@@ -498,6 +503,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
                     </div>
                   </div>
                 </div>
+              </>}
               {error && <div className="persona-error" role="alert"><p>{error}</p></div>}
             </section>
 
