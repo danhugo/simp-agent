@@ -340,14 +340,17 @@ const mdComponents: Components = {
 };
 
 /** An answer's ```svg block drawn as a picture (diagrams). Scripts, event handlers and outside links are stripped,
- * so it can't run code or load anything (a leak path). Shown as code while still being written. */
+ * so it can't run code or load anything (a leak path). While still being written it is drawn up to the last whole
+ * tag (the parser closes what is still open), so each box shows as soon as it is written. */
 function SvgBlock({ text, children }: { text: string; children: ReactNode }) {
   const svg = useMemo(() => {
-    if (!/<\/svg>\s*$/.test(text)) return "";
-    const clean = DOMPurify.sanitize(text, { USE_PROFILES: { svg: true, svgFilters: true }, FORBID_TAGS: ["image", "use", "foreignObject"] });
-    return /^\s*<svg/.test(clean) ? clean : "";
+    const upTo = text.slice(0, text.lastIndexOf(">") + 1);
+    if (!/^\s*<svg[\s>]/.test(upTo)) return null;
+    const clean = DOMPurify.sanitize(upTo, { USE_PROFILES: { svg: true, svgFilters: true }, FORBID_TAGS: ["image", "use", "foreignObject"] });
+    return /^\s*<svg/.test(clean) ? clean : null;
   }, [text]);
-  return svg ? <div className="svg-block" dangerouslySetInnerHTML={{ __html: svg }} /> : <CodeBlock>{children}</CodeBlock>;
+  if (svg) return <div className="svg-block" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return /^\s*<?s?v?g?$|^\s*<svg/.test(text) ? <div className="svg-block" /> : <CodeBlock>{children}</CodeBlock>;
 }
 
 /** How far each answer has been shown while being written (msg_id -> chars), so when the finished answer replaces
