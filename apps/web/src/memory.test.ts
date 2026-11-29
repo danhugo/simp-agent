@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ago, daysAgo, extra, MemoryForm, MemoryList } from "./Memory";
+import { ago, daysAgo, extra, matches, MemoryForm, MemoryList } from "./Memory";
 
 test("ago: relative times, then a date", () => {
   const now = 1_800_000_000;
@@ -46,4 +46,14 @@ test("MemoryForm: create asks only for the text and importance, no name", () => 
   expect(html).not.toMatch(/aria-label="(Name|Title)"/);
   expect(html).toContain("Always remember");
   expect(html).toContain('aria-label="Memory text"');
+});
+
+test("matches: search text AND importance", () => {
+  const f = (name: string, level: 1 | 2 | 3 | 4 | 5, content: string) => ({ name, description: "", level, updated: "2026-11-29", content, provenance: [] });
+  const items = [f("a", 5, "peanut allergy"), f("b", 4, "peanut butter ok"), f("c", 3, "likes peanut"), f("d", 5, "no driving")];
+  expect(matches(items, "peanut").map((m) => m.name)).toEqual(["a", "b", "c"]);
+  expect(matches(items, "peanut", "always").map((m) => m.name)).toEqual(["a"]);
+  expect(matches(items, "", "always").map((m) => m.name)).toEqual(["a", "d"]);
+  expect(matches(items, "PEANUT", "normal").map((m) => m.name)).toEqual(["c"]);
+  expect(matches(items, "tea", "important")).toEqual([]);
 });

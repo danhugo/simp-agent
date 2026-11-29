@@ -6,6 +6,14 @@ import { Mascot3D } from "./Mascot3D";
 
 type Fields = { name: string; description: string; level: MemoryItem["level"]; content: string };
 const PAGE = 50;
+export type Kind = "all" | "always" | "important" | "normal";
+const KINDS: [Kind, string][] = [["all", "All"], ["always", "Always remembered"], ["important", "Important"], ["normal", "Normal"]];
+const kindOf = (l: number): Kind => (l === 5 ? "always" : l === 4 ? "important" : "normal");
+/** Search text (name, description, content) AND importance. */
+export function matches(items: MemoryItem[], q: string, kind: Kind = "all"): MemoryItem[] {
+  const n = q.trim().toLowerCase();
+  return items.filter((m) => (kind === "all" || kindOf(m.level) === kind) && (!n || `${m.name} ${m.description} ${m.content}`.toLowerCase().includes(n)));
+}
 const BLANK: Fields = { name: "", description: "", level: 3, content: "" };
 
 /** Importance in user words: only 4 and 5 get a label; 5 is always in Simp's prompt. */
@@ -94,6 +102,7 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
   const [searching, setSearching] = useState(false);  // the search icon opens the field
   const [addOpen, setAddOpen] = useState(false);  // "New memory" opens the form
   const [confirmAll, setConfirmAll] = useState(false);
+  const [kind, setKind] = useState<Kind>("all");
   const [showAll, setShowAll] = useState(false);  // long lists start with the first PAGE rows
   const fail = useCallback((e: unknown) => { onError(e); if (!(e instanceof AuthError)) setError(errorText(e)); }, [onError]);
   const [chats, setChats] = useState(new Map<string, string>());
@@ -122,7 +131,9 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
     } catch (e) { fail(e); }
   };
   const needle = q.trim().toLowerCase();
-  const found = !items ? [] : needle ? items.filter((m) => `${m.name} ${m.description} ${m.content}`.toLowerCase().includes(needle)) : items;
+  const searched = matches(items ?? [], q);
+  const count = (k: Kind) => (k === "all" ? searched.length : searched.filter((m) => kindOf(m.level) === k).length);
+  const found = matches(searched, "", kind);
   const sorted = [...found].sort((a, b) => Number(b.level === 5) - Number(a.level === 5));  // "always remembered" first
   const list = showAll || needle ? sorted : sorted.slice(0, PAGE);
 
@@ -145,7 +156,11 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
           <button className="ghost icon" onClick={() => setConfirmAll(true)} disabled={!items?.length} aria-label="Delete all memory" title="Delete all memory"><IconTrash /></button>
           <button className="primary new-mem" aria-label="New memory" onClick={() => setAddOpen(true)}><IconPlus size={16} />New<span className="only-desktop">&nbsp;memory</span></button>
         </div>
-        <p className="muted small mem-about">What Simp remembers about you across chats. It saves notes as you talk; edit or delete anything here.{items?.length ? ` ${items.length} note${items.length === 1 ? "" : "s"}.` : ""}</p>
+        <p className="muted small mem-about">What Simp remembers about you across chats. It saves notes as you talk; edit or delete anything here.{items?.length ? ` ${found.length} note${found.length === 1 ? "" : "s"}.` : ""}</p>
+        {!!items?.length && <div className="tabs" role="tablist" aria-label="Importance">
+          {KINDS.filter(([k]) => k === "all" || k === kind || count(k) > 0).map(([k, t]) => (
+            <button key={k} role="tab" aria-selected={kind === k} className="tab" onClick={() => setKind(k)}>{t} ({count(k)})</button>))}
+        </div>}
         {confirmAll && <p className="error" role="alert">This erases everything Simp remembers about you and cannot be undone.{" "}
           <button className="ghost del confirm" onClick={removeAll}>Yes, delete all</button>{" "}
           <button className="ghost" onClick={() => setConfirmAll(false)}>Cancel</button></p>}
@@ -155,7 +170,7 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
           <section className="mem-panel" aria-label="Memory">
             {items.length === 0 && <div className="mem-empty"><Mascot3D size={40} pixels={48} mood="asking" /><p className="muted">Nothing remembered yet. Tell me something, or let Simp save notes as you chat.</p>
               {!addOpen && <button className="ghost" onClick={() => setAddOpen(true)}>New memory</button>}</div>}
-            {needle && items.length > 0 && list.length === 0 && <p className="muted small mem-empty">No notes match “{q.trim()}”.</p>}
+            {items.length > 0 && list.length === 0 && <p className="muted small mem-empty">No notes match{needle ? ` “${q.trim()}”` : ""}{kind !== "all" ? ` in ${KINDS.find(([k]) => k === kind)![1]}` : ""}.</p>}
             <MemoryList items={list} chats={chats} actions={(m) => (
               <>
                 <button className="ghost icon edit" aria-label={`Edit memory: ${m.description || m.name}`} title="Edit memory" onClick={() => setEditing(m.name)}><IconEdit size={14} /></button>
