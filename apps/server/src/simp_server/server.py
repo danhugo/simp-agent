@@ -75,6 +75,10 @@ PREVIEW_HINT = ("Every file the user asked for or should see (documents, reports
                 "/tmp is scratch only, the user cannot see or open it, so if you built something in /tmp, copy the final file "
                 "to /work. The user's app previews files in /work by itself (docx, pdf, xlsx, csv, md, html with its css/js, images, "
                 "code): don't make extra preview copies; name the file you made, e.g. `report.docx`, so the user can click it.")
+DIAGRAM_HINT = ("Diagrams (optional): when a picture explains better than words (a process, flow, architecture, "
+                "comparison), draw it in the answer as a ```svg block: one <svg> with a viewBox, no width/height, no scripts, "
+                "images or links; boxes, text and arrows only. Lines and text in currentColor; box fills a color with "
+                "fill-opacity 0.15, so it reads in light and dark mode. Keep it small and simple. Not for things a list or table says just as well.")
 # OfficeCLI xlsx: frozen cells are position:sticky with a transparent background, so scrolled text shows through them.
 # ponytail: unfreeze while viewing (row/column headers stay sticky); a real freeze needs OfficeCLI to fix its widths
 FREEZE_OFF = b"<style>td[style*=sticky]{position:static!important}th.col-header{left:auto!important}</style>"
@@ -312,6 +316,7 @@ class Run:
         self.session.agent.steering_mode = "all"  # all queued steers reach the next turn
         self.session.add_prompt_section(  # the user's persona: style only, fenced, read fresh every turn
             "persona", lambda ctx: persona_mod.prompt_section(mgr.store.persona_sync(self.user_id)), 90)
+        self.session.add_prompt_section("diagram", DIAGRAM_HINT, 21)
         if (hint := getattr(mgr.sandbox, "prompt_hint", None)) and not no_tools:
             self.session.add_prompt_section("sandbox", hint + " " + PREVIEW_HINT, 5)
         self.session.subscribe(self.on_event)

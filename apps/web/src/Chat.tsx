@@ -3,6 +3,7 @@ import { createContext, isValidElement, type ReactNode, useContext, useEffect, u
 import { ext, kindOf } from "./fileKind";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import DOMPurify from "dompurify";
 import { createPortal } from "react-dom";
 import { api, AuthError, type ConnStatus, type SkillItem } from "./api";
 import { Badge, chatName, ModelPicker } from "./App";
@@ -333,9 +334,21 @@ const mdComponents: Components = {
   pre: ({ children }) => {
     const code = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children.props : undefined;
     return code?.className === "language-images" ? <ImageStrip text={String(code.children ?? "")} />
+      : code?.className === "language-svg" ? <SvgBlock text={String(code.children ?? "")}>{children}</SvgBlock>
       : <CodeBlock>{children}</CodeBlock>;
   },
 };
+
+/** An answer's ```svg block drawn as a picture (diagrams). Scripts, event handlers and outside links are stripped,
+ * so it can't run code or load anything (a leak path). Shown as code while still being written. */
+function SvgBlock({ text, children }: { text: string; children: ReactNode }) {
+  const svg = useMemo(() => {
+    if (!/<\/svg>\s*$/.test(text)) return "";
+    const clean = DOMPurify.sanitize(text, { USE_PROFILES: { svg: true, svgFilters: true }, FORBID_TAGS: ["image", "use", "foreignObject"] });
+    return /^\s*<svg/.test(clean) ? clean : "";
+  }, [text]);
+  return svg ? <div className="svg-block" dangerouslySetInnerHTML={{ __html: svg }} /> : <CodeBlock>{children}</CodeBlock>;
+}
 
 /** How far each answer has been shown while being written (msg_id -> chars), so when the finished answer replaces
  * the live one it goes on from there instead of showing the rest at once. */
