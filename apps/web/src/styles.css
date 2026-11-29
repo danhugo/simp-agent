@@ -234,7 +234,7 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .mem details[open] summary .chev { transform: rotate(90deg); }
 .mem-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .mem details[open] .mem-title { white-space: normal; overflow-wrap: anywhere; }
-.mem-imp { min-width: 8.5em; }  /* fixed column: badges and dates line up row to row */
+.mem-imp { width: 11em; flex: none; display: flex; justify-content: flex-start; margin-right: 1em; }  /* fixed column: badges and dates line up row to row */
 .tab-count { color: var(--muted); font-size: var(--fs-xs); margin-left: 2px; }
 .mem .mem-text { margin-left: calc(14px + var(--sp-2)); color: var(--muted); }
 .badge.always { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); text-transform: none; }
