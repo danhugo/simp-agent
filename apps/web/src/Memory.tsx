@@ -15,8 +15,9 @@ export function MemoryList({ items, actions, editor }: { items: MemoryItem[]; ac
         <li key={m.name} className="mem">
           {editor?.(m) ?? <>
           <details>
-            <summary><strong>{m.name}</strong> <span className="badge" title="How important (1-5)">Level {m.level}</span>
-              {m.description && <span className="muted small mem-about"> {m.description}</span>}</summary>
+            <summary>
+              <span className="mem-title"><strong>{m.name}</strong> <span className="badge" title="How important (1-5)">Level {m.level}</span></span>
+              {m.description && <span className="muted small mem-desc">{m.description}</span>}</summary>
             <p className="mem-text">{m.content}</p>
           </details>
           <div className="mem-meta muted small">
@@ -38,7 +39,7 @@ function MemoryForm({ init, create, onSave, onCancel }: { init: Fields; create: 
       onKeyDown={(e) => e.key === "Escape" && onCancel()}>
       {create && <input value={f.name} autoFocus onChange={(e) => set("name", e.target.value)} maxLength={60} pattern="[a-z0-9\-]+" title="a-z, 0-9 and -" placeholder="name, like preferred-tone (a-z, 0-9, -)" aria-label="Name" />}
       <input value={f.description} autoFocus={!create} onChange={(e) => set("description", e.target.value)} maxLength={200} placeholder="One line: what is this about?" aria-label="Description" />
-      <label className="small muted">Level <select value={f.level} onChange={(e) => set("level", Number(e.target.value) as Fields["level"])} aria-label="Level">
+      <label className="small muted mem-level">Level <select value={f.level} onChange={(e) => set("level", Number(e.target.value) as Fields["level"])} aria-label="Level">
         {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
       <textarea aria-label="Memory text" value={f.content} rows={3} maxLength={500} onChange={(e) => set("content", e.target.value)} placeholder="What Simp should remember…" />
       <div className="row">
@@ -125,7 +126,7 @@ export function Memory({ onError, menuButton }: { onError: (e: unknown) => void;
               <p className="error" role="alert">This erases everything Simp remembers about you and cannot be undone.{" "}
                 <button className="ghost del confirm" onClick={removeAll}>Yes, delete all</button>{" "}
                 <button className="ghost" onClick={() => setConfirmAll(false)}>Cancel</button></p>
-            ) : <button className="ghost del" onClick={() => setConfirmAll(true)}>Delete all memory</button>)}
+            ) : <button className="ghost danger small mem-delall" onClick={() => setConfirmAll(true)}>Delete all memory</button>)}
           </section>
         )}
       </div>
