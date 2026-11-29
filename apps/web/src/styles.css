@@ -6,6 +6,7 @@
   --bg: #ffffff; --panel: #f5f5f5; --border: #e3e3e3; --text: #1f1f1f; --muted: #5f5f5f;
   --accent: #1f1f1f; --accent-text: #ffffff; --user: #f0f0f0; --code: #f4f4f4;
   --ok: #3f6a2e; --warn: #774c0c; --err: #a3392b;
+  --diamond-dot: #22b8d4; --platinum-dot: #7d93ad; --gold-dot: #d9a521; --silver-dot: #9a9a9a; --bronze-dot: #b06a3b;
   --diamond: #d4f1f7; --diamond-text: #0b5566; --platinum: #e3e9f0; --platinum-text: #3d4a5c; --gold: #f6eccb; --gold-text: #6b5413;
   --silver: #ececec; --silver-text: #4f4f4f; --bronze: #f1e3d8; --bronze-text: #6e4528;
   --hover: #ededed; --active: #e6e6e6;  /* muted text stays >= 4.5:1 on both */
@@ -26,6 +27,7 @@
   --bg: #18191b; --panel: #1f2023; --border: #303236; --text: #ececea; --muted: #9c9ea3;
   --accent: #ececea; --accent-text: #18191b; --user: #2a2b2f; --code: #232427;
   --ok: #8fb878; --warn: #e0a957; --err: #ec8a7a;
+  --diamond-dot: #4fd3ea; --platinum-dot: #9db1c8; --gold-dot: #e8bb45; --silver-dot: #b5b5b5; --bronze-dot: #cc8452;
   --diamond: #173a42; --diamond-text: #8fe0f0; --platinum: #2b323c; --platinum-text: #b9c6d6; --gold: #39321d; --gold-text: #e3cf8e;
   --silver: #2c2d30; --silver-text: #c4c5c8; --bronze: #382b23; --bronze-text: #dcb595;
   --hover: #27282b; --active: #2d2f32;
@@ -244,8 +246,8 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
 .badge.rank-5 { background: var(--diamond); color: var(--diamond-text); font-weight: 600; text-transform: none; }
 .mem .badge { text-transform: none; }
 .rank-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
-.rank-dot.rank-5 { background: var(--diamond-text); } .rank-dot.rank-4 { background: var(--platinum-text); }
-.rank-dot.rank-3 { background: var(--gold-text); } .rank-dot.rank-2 { background: var(--silver-text); } .rank-dot.rank-1 { background: var(--bronze-text); }
+.rank-dot.rank-5 { background: var(--diamond-dot); } .rank-dot.rank-4 { background: var(--platinum-dot); }
+.rank-dot.rank-3 { background: var(--gold-dot); } .rank-dot.rank-2 { background: var(--silver-dot); } .rank-dot.rank-1 { background: var(--bronze-dot); }
 .badge.rank-4 { background: var(--platinum); color: var(--platinum-text); }
 .badge.rank-3 { background: var(--gold); color: var(--gold-text); }
 .badge.rank-2 { background: var(--silver); color: var(--silver-text); }
