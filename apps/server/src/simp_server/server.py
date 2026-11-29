@@ -43,7 +43,7 @@ from simp_agent.coding import clean_locale, clean_location
 from simp_agent.ai import (AssistantMessage, Context, Model, ThinkingContent, ToolResultMessage, UserMessage, from_dict,
                            to_dict)
 from simp_agent.plugins import build_plugins
-from simp_agent.memory_store import MEM_ITEM_MAX, MdMemoryStore, MemoryLog
+from simp_agent.memory_store import DESC_MAX, MEM_ITEM_MAX, MdMemoryStore, MemoryLog, NAME_RE, delete_user_memory
 from simp_agent.plugins.memory import Memory
 from simp_agent.plugins.office import Office
 from simp_server import policy
@@ -173,8 +173,17 @@ class PersonaGen(BaseModel):
     image: str = Field("", max_length=1_500_000, pattern=r"^(data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)?$")
 
 
-class MemoryEdit(BaseModel):
+class MemoryEdit(BaseModel):  # name is checked by the store (400): it also knows the reserved ones
+    name: str
     content: str = Field(min_length=1, max_length=MEM_ITEM_MAX)
+    description: str = Field(max_length=DESC_MAX)
+    level: int = Field(3, ge=1, le=5)
+
+
+class MemoryPatch(BaseModel):
+    content: str | None = Field(None, min_length=1, max_length=MEM_ITEM_MAX)
+    description: str | None = Field(None, max_length=DESC_MAX)
+    level: int | None = Field(None, ge=1, le=5)
 
 
 def load_plugin(path: str):
@@ -1005,10 +1014,58 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
                 "paused": mgr.paused(),
                 "billing_enabled": billing[0], "points_balance": c.get("balance"), "points_granted": c.get("granted")}
 
-    # Task 4 rewrites these over the Markdown store
-    for _m, _p in (("get", "/api/memories"), ("get", "/api/memories/export"), ("post", "/api/memories"),
-                   ("patch", "/api/memories/{mid}"), ("delete", "/api/memories/{mid}")):
-        app.add_api_route(_p, lambda: JSONResponse({"detail": "memory API is being rebuilt"}, 501), methods=[_m.upper()])
+    async def mem_store(u, agent: str | None) -> MdMemoryStore:
+        """The user's memory for ?agent= (default agent if absent); an agent that is not theirs is a 404."""
+        mine = {r["id"] for r in await store._all("SELECT id FROM agents WHERE user_id=?", u["id"])}
+        if agent and agent not in mine:
+            raise HTTPException(404, "no such agent")
+        return MdMemoryStore(mgr.mem_root, u["id"], agent or await store.default_agent(u["id"]), mgr.mem_log, mgr.redact.mask)
+
+    def mem_json(f: dict) -> dict:
+        return {k: f[k] for k in ("name", "description", "level", "updated", "content", "provenance")}
+
+    @app.get("/api/memories")
+    async def list_memories(agent: str | None = None, u=Depends(user)):
+        return [mem_json(f) for f in await asyncio.to_thread((await mem_store(u, agent)).list)]
+
+    @app.get("/api/memories/export")
+    async def export_memories(agent: str | None = None, u=Depends(user)):
+        return JSONResponse([mem_json(f) for f in await asyncio.to_thread((await mem_store(u, agent)).list)],
+                            headers={"content-disposition": 'attachment; filename="memories.json"'})
+
+    @app.post("/api/memories")
+    async def add_memory(m: MemoryEdit, agent: str | None = None, u=Depends(user)):
+        try:
+            res = await asyncio.to_thread((await mem_store(u, agent)).write, m.name, m.content.strip(), m.description,
+                                          m.level, "user")
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return {"result": res}
+
+    @app.patch("/api/memories/{name}")
+    async def edit_memory(name: str, m: MemoryPatch, agent: str | None = None, u=Depends(user)):
+        ms = await mem_store(u, agent)
+        f = await asyncio.to_thread(ms._load, name) if NAME_RE.match(name) else None
+        if not f:
+            raise HTTPException(404, "no such memory")
+        new = {k: v for k, v in m.model_dump().items() if v is not None}
+        await asyncio.to_thread(ms.write, name, new.get("content", f["content"]), new.get("description", f["description"]),
+                                new.get("level", f["level"]), "user", f["provenance"])
+        return {"ok": True}
+
+    @app.delete("/api/memories/{name}")
+    async def delete_memory(name: str, agent: str | None = None, u=Depends(user)):
+        if not await asyncio.to_thread((await mem_store(u, agent)).delete, name, "user"):
+            raise HTTPException(404, "no such memory")
+        return {"ok": True}
+
+    @app.delete("/api/memories")
+    async def delete_all_memories(u=Depends(user)):
+        await asyncio.to_thread(delete_user_memory, mgr.mem_root, mgr.mem_log, u["id"])
+        for r in await store._all("SELECT id FROM agents WHERE user_id=?", u["id"]):
+            await asyncio.to_thread(mgr.mem_log.add, u["id"], r["id"], "dream", None, "dreamy",
+                                    query="memory deleted by user; learn only from new chats")
+        return {"ok": True}
 
     @app.get("/api/persona")
     async def get_persona(u=Depends(user)):

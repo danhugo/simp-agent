@@ -135,3 +135,76 @@ def test_backup_includes_memory(tmp_path):
     out = ops.backup(d, tmp_path / "bk")
     with tarfile.open(out) as t:
         assert "memory/u/a/x.md" in t.getnames()
+
+
+async def _api(tmp_path):
+    app, mgr = await _app(tmp_path, FakeProvider())
+    s = mgr.store
+    ta, tb = await s.add_user("a"), await s.add_user("b")
+    return app, mgr, {"authorization": f"Bearer {ta}"}, {"authorization": f"Bearer {tb}"}
+
+
+def _client(app):
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost")
+
+
+def _fact(name="tea", **kw):
+    return {"name": name, "content": "likes tea", "description": "tea", "level": 3} | kw
+
+
+async def test_memory_api_post_list_export(tmp_path):
+    app, mgr, ha, hb = await _api(tmp_path)
+    async with _client(app) as c:
+        r = await c.post("/api/memories", json=_fact(content=f"likes tea {SECRET}"), headers=ha)
+        assert r.json() == {"result": "written"}
+        assert (await c.post("/api/memories", json=_fact(), headers=ha)).json() == {"result": "updated"}
+        assert (await c.post("/api/memories", json=_fact("Bad Name"), headers=ha)).status_code == 400
+        assert (await c.post("/api/memories", json=_fact("core"), headers=ha)).status_code == 400
+        [f] = (await c.get("/api/memories", headers=ha)).json()
+        assert f["name"] == "tea" and set(f) == {"name", "description", "level", "updated", "content", "provenance"}
+        ex = await c.get("/api/memories/export", headers=ha)
+        assert "attachment" in ex.headers["content-disposition"] and ex.json() == [f]
+        assert (await c.get("/api/memories", headers=hb)).json() == []
+    await _close(mgr)
+
+
+async def test_memory_api_patch_and_delete(tmp_path):
+    app, mgr, ha, hb = await _api(tmp_path)
+    async with _client(app) as c:
+        await c.post("/api/memories", json=_fact(), headers=ha)
+        assert (await c.patch("/api/memories/nope", json={"level": 4}, headers=ha)).status_code == 404
+        assert (await c.patch("/api/memories/tea", json={"level": 4}, headers=hb)).status_code == 404
+        assert (await c.patch("/api/memories/tea", json={"level": 4, "content": SECRET}, headers=ha)).status_code == 200
+        [f] = (await c.get("/api/memories", headers=ha)).json()
+        assert f["level"] == 4 and f["description"] == "tea" and f["content"] == "[REDACTED]"
+        assert (await c.delete("/api/memories/tea", headers=hb)).status_code == 404
+        assert (await c.delete("/api/memories/tea", headers=ha)).status_code == 200
+        assert (await c.delete("/api/memories/tea", headers=ha)).status_code == 404
+    await _close(mgr)
+
+
+async def test_delete_all_leaves_no_files_and_one_dream_row_per_agent(tmp_path):
+    app, mgr, ha, hb = await _api(tmp_path)
+    async with _client(app) as c:
+        await c.post("/api/memories", json=_fact(), headers=ha)
+        await c.post("/api/memories", json=_fact(), headers=hb)
+        assert (await c.delete("/api/memories", headers=ha)).status_code == 200
+        assert (await c.get("/api/memories", headers=ha)).json() == []
+        assert len((await c.get("/api/memories", headers=hb)).json()) == 1
+    uid = (await mgr.store._all("SELECT id FROM users WHERE name='a'"))[0]["id"]
+    assert not list((tmp_path / "memory" / uid).rglob("*.md"))
+    rows = mgr.mem_log._run("select agent_id, query from memory_log where user_id=? and op='dream'", (uid,))
+    assert len(rows) == 1 and "learn only from new chats" in rows[0][1]
+    await _close(mgr)
+
+
+async def test_other_users_agent_404(tmp_path):
+    app, mgr, ha, hb = await _api(tmp_path)
+    b = (await mgr.store._all("SELECT id FROM users WHERE name='b'"))[0]["id"]
+    bag = await mgr.store.default_agent(b)
+    async with _client(app) as c:
+        for r in (await c.get(f"/api/memories?agent={bag}", headers=ha), await c.get("/api/memories?agent=zzz", headers=ha),
+                  await c.post(f"/api/memories?agent={bag}", json=_fact(), headers=ha)):
+            assert r.status_code == 404
+        assert (await c.get(f"/api/memories?agent={bag}", headers=hb)).status_code == 200
+    await _close(mgr)
