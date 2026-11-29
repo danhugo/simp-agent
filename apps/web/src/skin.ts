@@ -178,7 +178,9 @@ export function faceThroughTop(top: Wear, paint: Paint | null): string {
     const view = [Math.sin(yaw * rad) * Math.cos(pitch * rad), Math.sin(pitch * rad), Math.cos(yaw * rad) * Math.cos(pitch * rad)];
     for (let lat = -40; lat <= 60; lat += 3) for (let lon = -120; lon <= 120; lon += 3) {
       const n = [Math.cos(lat * rad) * Math.sin(lon * rad), Math.sin(lat * rad), Math.cos(lat * rad) * Math.cos(lon * rad)];
-      if (n[0] * view[0] + n[1] * view[1] + n[2] * view[2] < 0.25) continue;  // faces away at this turn
+      // faces away at this turn; grazing skin at the far edge counts too (that is where a turned head shows the far ear,
+      // and the light from the upper left makes it stand out on that side)
+      if (n[0] * view[0] + n[1] * view[1] + n[2] * view[2] < 0.03) continue;
       let blocked = false;
       for (let t = 0.02; t < 0.7 && !blocked; t += 0.03) blocked = (top([n[0] + view[0] * t, n[1] + view[1] * t, n[2] + view[2] * t])?.[0] ?? 1) < 0;
       if (!blocked) seen.add(`${lon},${lat}`);
