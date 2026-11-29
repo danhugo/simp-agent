@@ -42,6 +42,7 @@ def test_write_then_prompt_shows_line(tmp_path):
     assert "Vegan" in run_tool(s, "memory_read", name="diet")
     assert run_tool(s, "memory_read", name="nope") == "not found"
     assert json.loads(run_tool(s, "memory_search", pattern="vegan"))[0]["name"] == "diet"
+    assert json.loads(run_tool(s, "memory_search", pattern="vegan", files_only=True))[0]["lines"] == []
     assert run_tool(s, "memory_delete", name="diet") == "deleted"
     assert run_tool(s, "memory_delete", name="diet") == "not found"
     log.close()
