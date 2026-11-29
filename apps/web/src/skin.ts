@@ -192,11 +192,8 @@ export function faceThroughTop(top: Wear, paint: Paint | null): string {
     if (c && c !== "skin") painted++;
   }
   const share = seen.size ? painted / seen.size : 0;
-  if (!paint || seen.size < 30 || share < 0.12) return "";
-  // with a mask, bare skin beside or behind the ears shows as a white patch when the head turns, and paint cannot reach it
-  if (behind > 4) return `with the head turned, skin beside or behind the ears shows through the top (about ${behind} spots, up to 40 degrees each way and 28 up and down); face paint cannot reach there, so close the top over that part (a smaller opening at the sides)`;
-  if (share > 0.95) return "";
-  const back = "";
+  if (!paint || seen.size < 30 || share < 0.12 || share > 0.95) return "";
+  const back = behind > 6 ? "; some of it is beside or behind the ears, where face paint cannot reach, so the top must cover that part" : "";
   return `the face paint covers only ${Math.round(share * 100)}% of the skin that shows through the top's openings as the head turns (up to 40 degrees each way, 28 up and down; the top floats a little off the head, so skin beside each opening shows too)${back}; paint the mask well past the openings' edges, or drop the mask so all of it is plain skin`;
 }
 
