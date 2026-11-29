@@ -371,8 +371,7 @@ export function Persona({ onError, menuButton, profiles, models }: {
                       </div>
                     )}
                     <b className="small persona-piece-label">{label}</b>
-                    {editMode && editing === slot && !working ? <span className="muted small">Editing…</span>
-                      : working ? <span className="muted small" role="status">{st?.tries ? `Fixing (${st.tries}/${FIX_TRIES})…` : "Drawing…"}</span>
+                    {working ? <span className="muted small" role="status">{st?.tries ? `Fixing (${st.tries}/${FIX_TRIES})…` : "Drawing…"}</span>
                       : state === "failed" ? <span className="persona-note small" role="status" title={note}>Couldn't draw</span>
                       : !code ? <span className="muted small">No {NOUN[slot]} yet</span> : null}
                     {!busy && (
