@@ -446,16 +446,16 @@ export function Persona({ onError, menuButton, profiles, models }: {
                     <b className="small persona-piece-label">{label}</b>
                     {working ? <span className="persona-sr" role="status">{st?.tries ? `Fixing the ${NOUN[slot]} (${st.tries}/${FIX_TRIES})` : `Drawing the ${NOUN[slot]}`}</span>
                       : state === "failed" ? <span className="persona-note small" role="status" title={note}>Couldn't draw</span>
-                      : !code ? <button className="ghost icon persona-piece-design" aria-label={`Design a ${NOUN[slot]}`} title={`Design a ${NOUN[slot]}`} disabled={busy} onClick={toPrompt}><IconWand size={16} /></button> : null}
-                    {!busy && (
-                      <span className="persona-piece-acts">
-                        {code && draft.description?.trim() && <button className="ghost icon" aria-label={`Redo ${label}`} title="Redo" onClick={() => redo(slot)}><IconRedo size={15} /></button>}
-                        {code && <button className="ghost icon" aria-label={`Remove ${label}`} title="Remove" onClick={() => clearSlot(slot)}><IconTrash size={15} /></button>}
-                        {(c.wear || c.paint) && <button className="ghost icon" aria-label={has(slot) ? `${label} saved to collection` : `Save ${label} to collection`}
-                          title={has(slot) ? "Saved to collection" : "Save to collection"} aria-pressed={has(slot)} disabled={has(slot)} onClick={() => full(slot) ? (openDrawer(slot), setFullNote(slot)) : keep(slot)}>
-                          {has(slot) ? <IconBookmarked size={15} /> : <IconBookmark size={15} />}</button>}
-                      </span>
-                    )}
+                      : null}
+                    {/* always there (disabled while drawing), so the cards keep their height */}
+                    <span className="persona-piece-acts">
+                      {!code && <button className="ghost icon" aria-label={`Design a ${NOUN[slot]}`} title={`Design a ${NOUN[slot]}`} disabled={busy} onClick={toPrompt}><IconWand size={15} /></button>}
+                      {code && draft.description?.trim() && <button className="ghost icon" aria-label={`Redo ${label}`} title="Redo" disabled={busy} onClick={() => redo(slot)}><IconRedo size={15} /></button>}
+                      {code && <button className="ghost icon" aria-label={`Remove ${label}`} title="Remove" disabled={busy} onClick={() => clearSlot(slot)}><IconTrash size={15} /></button>}
+                      {(c.wear || c.paint) && <button className="ghost icon" aria-label={has(slot) ? `${label} saved to collection` : `Save ${label} to collection`}
+                        title={has(slot) ? "Saved to collection" : "Save to collection"} aria-pressed={has(slot)} disabled={busy || has(slot)} onClick={() => full(slot) ? (openDrawer(slot), setFullNote(slot)) : keep(slot)}>
+                        {has(slot) ? <IconBookmarked size={15} /> : <IconBookmark size={15} />}</button>}
+                    </span>
                   </li>
                 );
               })}
