@@ -159,7 +159,19 @@ export function compileSkin(code: string, slot?: Slot): Wear {
 }
 
 /** One slot's code as a standalone object: checked, then baked into its own grid. Throws like compileSkin. */
-export const item = (code: string, slot: Slot): Wear => attached(bake(compileSkin(code, slot)));
+// baking is the slow part (it calls the model's code ~100k times): the same code gives the same piece, so keep the
+// last few, and going back to a version or a saved piece is instant
+const items = new Map<string, Wear>();
+export const item = (code: string, slot: Slot): Wear => {
+  const key = `${slot}\n${code}`;
+  let w = items.get(key);
+  if (!w) {
+    w = attached(bake(compileSkin(code, slot)));
+    items.set(key, w);
+    if (items.size > 24) items.delete(items.keys().next().value!);
+  }
+  return w;
+};
 
 /** every part must hang together with the rest and the head: a piece floating on its own (a pom-pom, a ring) is an error */
 function attached(w: Wear): Wear {
@@ -214,13 +226,41 @@ export function bake(w: Wear): Wear {
   const n = lo.map((v, k) => Math.max(2, Math.ceil((hi[k] - v) / CELL) + 1));
   const [nx, ny, nz] = n, dist = new Float32Array(nx * ny * nz), col = new Uint8Array(nx * ny * nz), colors: string[] = [];
   const colorIdx = new Map<string, number>();
-  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
+  const sample = (i: number, j: number, k: number) => {
     const out = w([lo[0] + i * CELL, lo[1] + j * CELL, lo[2] + k * CELL]), at = (i * ny + j) * nz + k;
     dist[at] = out ? out[0] : 1;
     if (out) {
       let c = colorIdx.get(out[1]);
       if (c === undefined) { c = colors.length; colors.push(out[1]); colorIdx.set(out[1], c); }
       col[at] = Math.min(c, 255);
+    }
+  };
+  // coarse to fine: the model's code is slow (~30 us a call), so first sample every other grid point, then call it
+  // again only near a surface; far from one (all 8 coarse corners agree and are far) the coarse values are blended
+  const coarse = (m: number) => { const xs: number[] = []; for (let v = 0; v < m; v += 2) xs.push(v); if (xs[xs.length - 1] !== m - 1) xs.push(m - 1); return xs; };
+  const cx = coarse(nx), cy = coarse(ny), cz = coarse(nz);
+  for (const i of cx) for (const j of cy) for (const k of cz) sample(i, j, k);
+  const below = (cs: number[], v: number) => { let a = 0; while (a < cs.length - 2 && cs[a + 1] <= v) a++; return a; };
+  const FAR = 2.2 * CELL;  // a point is at most ~1.7 CELL from a coarse corner: past this, the corner cannot be on the other side
+  for (let i = 0; i < nx; i++) {
+    const ai = below(cx, i), i0 = cx[ai], i1 = cx[ai + 1] ?? i0, ti = i1 > i0 ? (i - i0) / (i1 - i0) : 0;
+    for (let j = 0; j < ny; j++) {
+      const aj = below(cy, j), j0 = cy[aj], j1 = cy[aj + 1] ?? j0, tj = j1 > j0 ? (j - j0) / (j1 - j0) : 0;
+      for (let k = 0; k < nz; k++) {
+        const ak = below(cz, k), k0 = cz[ak], k1 = cz[ak + 1] ?? k0;
+        if ((i === i0 || i === i1) && (j === j0 || j === j1) && (k === k0 || k === k1)) continue;  // sampled already
+        const tk = k1 > k0 ? (k - k0) / (k1 - k0) : 0;
+        let far = true, pos = 0, v = 0, near = 0, best = 9;
+        for (const [I, wi] of [[i0, 1 - ti], [i1, ti]]) for (const [J, wj] of [[j0, 1 - tj], [j1, tj]]) for (const [K, wk] of [[k0, 1 - tk], [k1, tk]]) {
+          const at = (I * ny + J) * nz + K, d = dist[at];
+          if (Math.abs(d) < FAR) far = false;
+          if (d > 0) pos++;
+          v += d * wi * wj * wk;
+          const wt = wi * wj * wk; if (1 - wt < best) { best = 1 - wt; near = at; }
+        }
+        if (far && (pos === 0 || pos === 8)) { const at = (i * ny + j) * nz + k; dist[at] = v; col[at] = col[near]; }
+        else sample(i, j, k);
+      }
     }
   }
   const baked: Wear = (p) => {
