@@ -76,6 +76,15 @@ function syncDom(cur: Element, next: Element, fade: boolean) {
 /** How far each answer has been shown while being written (msg_id -> chars), so when the finished answer replaces
  * the live one it goes on from there instead of showing the rest at once. */
 export const smoothShown = new Map<string, number>();
+/** When each answer's view went away (msg_id -> ms). Back after a moment (another session or page was open) the user
+ * did not watch it being written, so it shows everything at once; right away (live answer swapped for the finished
+ * one) it goes on at pace. */
+const smoothLeft = new Map<string, number>();
+function startPos(id: string, len: number): number {
+  const left = smoothLeft.get(id), pos = smoothShown.get(id) ?? 0;
+  smoothLeft.delete(id);
+  return left !== undefined && performance.now() - left > 300 ? Math.max(pos, len) : pos;
+}
 const MAX_PACE = 180;  // chars/s an answer is let out at most (about 3 a frame): faster reads as a flood
 
 /** Inside a ```svg block at pos: where it ends (or all that has arrived). Drawing isn't reading, so a diagram is
@@ -88,7 +97,8 @@ function svgEnd(text: string, pos: number): number {
 }
 
 export function SmoothMd({ id, text, done = false, images, onFile }: { id: string; text: string; done?: boolean; images?: Record<string, Pic[]>; onFile?: (path: string) => void }) {
-  const [shown, setShown] = useState(() => smoothShown.get(id) ?? 0);
+  const [shown, setShown] = useState(() => startPos(id, text.length));
+  const shownRef = useRef(shown);
   const live = useRef({ text, done, rate: 120, at: performance.now(), len: text.length });
   const r = live.current;
   if (text.length > r.len) {  // a chunk arrived: update the arrival speed (chars/s, smoothed)
@@ -98,7 +108,7 @@ export function SmoothMd({ id, text, done = false, images, onFile }: { id: strin
   }
   r.text = text; r.done = done;
   useEffect(() => {
-    let raf = 0, prev = performance.now(), pos = smoothShown.get(id) ?? 0;
+    let raf = 0, prev = performance.now(), pos = shownRef.current;
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - prev) / 1000), c = live.current, goal = c.text.length, left = goal - pos;
       prev = now;
@@ -117,7 +127,20 @@ export function SmoothMd({ id, text, done = false, images, onFile }: { id: strin
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    // a hidden tab gets no frames, so the reveal would stall until the user came back: nobody watched it, so on
+    // return show everything that arrived meanwhile at once
+    const onVis = () => {
+      if (document.hidden) return;
+      pos = Math.max(pos, live.current.text.length);
+      smoothShown.set(id, pos);
+      setShown(Math.floor(pos));
+      prev = performance.now();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelAnimationFrame(raf); document.removeEventListener("visibilitychange", onVis);
+      if (smoothShown.has(id)) smoothLeft.set(id, performance.now());
+    };
   }, [id]);
   return <Md text={done && shown >= text.length ? text : text.slice(0, shown)} images={images} onFile={done ? onFile : undefined} />;
 }
