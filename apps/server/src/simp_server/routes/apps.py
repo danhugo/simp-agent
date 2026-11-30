@@ -9,8 +9,8 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
-from .connections import STATE_TTL
-from .prompts import OAUTH_COOKIE
+from ..connections import STATE_TTL
+from ..prompts import OAUTH_COOKIE
 
 log = logging.getLogger("simp_server")
 

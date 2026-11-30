@@ -94,7 +94,7 @@ The `allowed_emails` line is checked by the server around the `auth` class, on e
 
 `auth` and `store` are two of the three **[server slots](glossary.md#server-slot)**. A slot is a named place where the server takes one class, picked by name from `DEFAULT_PLUGINS`. The defaults are `StaticTokenAuth` and `SqliteStore`. A team with its own login system would put another class in the `auth` slot. [29](29-docker-sandbox.md) fills the third slot, `sandbox`.
 
-Real code: [routes_auth.py](../../apps/server/src/simp_server/routes_auth.py) — `google_start`, `google_callback`; [server.py](../../apps/server/src/simp_server/server.py) — `StaticTokenAuth.authenticate`, `authed`, `DEFAULT_PLUGINS`; [connections.py](../../apps/server/src/simp_server/connections.py) — `Connections.login_start`, `Connections.login_callback`; [store.py](../../apps/server/src/simp_server/store.py) — `SqliteStore.google_login`, `sha`, `SqliteStore.user_by_token`
+Real code: [routes/auth.py](../../apps/server/src/simp_server/routes/auth.py) — `google_start`, `google_callback`; [server.py](../../apps/server/src/simp_server/server.py) — `StaticTokenAuth.authenticate`, `authed`, `DEFAULT_PLUGINS`; [connections.py](../../apps/server/src/simp_server/connections.py) — `Connections.login_start`, `Connections.login_callback`; [store.py](../../apps/server/src/simp_server/store.py) — `SqliteStore.google_login`, `sha`, `SqliteStore.user_by_token`
 
 > **Implementation notes**
 > - The Google step uses the same `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` as the Google apps; the admin also adds the redirect URI `<public_url>/api/auth/google/callback` in Google's console. It asks only for the email (`openid` + `email`), no other Google access.
@@ -160,7 +160,7 @@ Ana can also see and fix her notes herself, through REST:
 
 A wrong id, or someone else's id, gets `404`.
 
-Real code: [store.py](../../apps/server/src/simp_server/store.py) — `SqliteStore.agent_ids`; [memory_store.py](../../packages/simp_agent/src/simp_agent/memory_store.py) — `MdMemoryStore`; [routes_memory.py](../../apps/server/src/simp_server/routes_memory.py) — the `/api/memories` routes.
+Real code: [store.py](../../apps/server/src/simp_server/store.py) — `SqliteStore.agent_ids`; [memory_store.py](../../packages/simp_agent/src/simp_agent/memory_store.py) — `MdMemoryStore`; [routes/memory.py](../../apps/server/src/simp_server/routes/memory.py) — the `/api/memories` routes.
 
 <a id="connections"></a>
 

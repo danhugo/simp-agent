@@ -11,11 +11,11 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import protocol as p
-from . import web_tools
-from .connections import STATE_TTL
-from .preview import image_sig, shrink_picture
-from .prompts import OAUTH_COOKIE
+from .. import protocol as p
+from .. import web_tools
+from ..connections import STATE_TTL
+from ..preview import image_sig, shrink_picture
+from ..prompts import OAUTH_COOKIE
 
 log = logging.getLogger("simp_server")
 

@@ -20,7 +20,7 @@ Big picture of Part 5: [part-5-system](23-part-5-system.md).
 Code in this chapter (commit `2fc2776`):
 
 - `apps/server/src/simp_server/run.py` — `Run.subscribe`, `Run._send`, `Run.durable`, `Run.append`, `Run.on_event`, `Run.command`, `Run.approve`
-- `apps/server/src/simp_server/routes_sessions.py` — `mount` (the SSE and POST routes)
+- `apps/server/src/simp_server/routes/sessions.py` — `mount` (the SSE and POST routes)
 - `apps/server/src/simp_server/fake.py` — `sse`
 - `apps/server/src/simp_server/protocol.py` — `Snapshot`, `InFlight`, `PendingApproval`, `Approve`
 - `apps/server/tests/test_server.py` — the reconnect, approval and slow-client tests
@@ -80,11 +80,11 @@ Why: a tab that stops reading must not grow memory, and must never make the run 
 
 Why: the client needs a way to say "stop" or "allow".
 
-The rest of the chapter shows how the real code in `run.py` and `routes_sessions.py` does each step, in the order an event travels: the two HTTP routes, the counter, the replay, the stream loop, the slow-tab rule, and then the road in (commands and approval).
+The rest of the chapter shows how the real code in `run.py` and `routes/sessions.py` does each step, in the order an event travels: the two HTTP routes, the counter, the replay, the stream loop, the slow-tab rule, and then the road in (commands and approval).
 
 ## Real design
 
-All code is in `apps/server/src/simp_server/run.py` (the `Run` methods) and `routes_sessions.py` (the routes) unless said otherwise.
+All code is in `apps/server/src/simp_server/run.py` (the `Run` methods) and `routes/sessions.py` (the routes) unless said otherwise.
 
 ### SSE out, POST in
 
@@ -102,7 +102,7 @@ ON GET /api/sessions/{sid}/events?after=N (logged-in user u):
     RETURN a long response of type text/event-stream, filled by gen()
 ```
 
-Real code: [apps/server/src/simp_server/routes_sessions.py](../../apps/server/src/simp_server/routes_sessions.py), functions `post_command` and `events` inside `mount`.
+Real code: [apps/server/src/simp_server/routes/sessions.py](../../apps/server/src/simp_server/routes/sessions.py), functions `post_command` and `events` inside `mount`.
 
 Events go out with **[SSE](glossary.md#sse)** (Server-Sent Events). SSE is one long HTTP response with `text/event-stream` type. The server writes small text blocks into it, one per event. The browser reads them with a small fetch-based reader (see [30](30-web-client.md#the-page-listens-sse-over-fetch-subscribe)).
 
@@ -221,7 +221,7 @@ FUNCTION gen():
     ALWAYS at the end: REMOVE q from subs
 ```
 
-Real code: [apps/server/src/simp_server/routes_sessions.py](../../apps/server/src/simp_server/routes_sessions.py), function `gen` inside `events` in `mount`.
+Real code: [apps/server/src/simp_server/routes/sessions.py](../../apps/server/src/simp_server/routes/sessions.py), function `gen` inside `events` in `mount`.
 
 It first sends the replay and the snapshot, then waits for live events. The odd loop test means: keep going while this tab is still subscribed, and if it was dropped, still send what is left in its queue before ending. If nothing comes for `HEARTBEAT` (15 seconds; see [Heartbeat](glossary.md#heartbeat)), it checks whether the client is gone or its token is no longer valid; if both are fine, it sends `": ping"`. A line that starts with `:` is a comment in SSE, so the browser ignores it, but proxies see traffic and do not close the idle connection. `finally` removes the queue, so a closed tab stops getting events.
 

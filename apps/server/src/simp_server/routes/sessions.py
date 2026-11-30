@@ -10,9 +10,9 @@ from pydantic import ValidationError
 
 from simp_agent.coding import clean_locale, clean_location
 
-from . import protocol as p
-from .fake import sse
-from .prompts import HEARTBEAT
+from .. import protocol as p
+from ..fake import sse
+from ..prompts import HEARTBEAT
 
 
 def mount(app: FastAPI, settings: dict, mgr, store, user, authed) -> None:

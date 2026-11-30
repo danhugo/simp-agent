@@ -9,8 +9,8 @@ from fastapi.responses import JSONResponse
 
 from simp_agent.memory_store import MdMemoryStore, delete_user_memory
 
-from . import budget
-from .models import MemoryEdit, MemoryPatch, mem_slug
+from .. import budget
+from ..models import MemoryEdit, MemoryPatch, mem_slug
 
 
 def mount(app: FastAPI, settings: dict, mgr, store, user) -> None:

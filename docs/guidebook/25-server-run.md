@@ -108,7 +108,7 @@ If something is wrong, for example `"txt"` instead of `"text"`, the server answe
 
 In Python, each form is a Pydantic class in `protocol.py`, and the `type` field picks the class (Pydantic calls it a **[discriminator](glossary.md#discriminator)**).
 
-Real code: [protocol.py](../../apps/server/src/simp_server/protocol.py) (the command forms) and [routes_sessions.py](../../apps/server/src/simp_server/routes_sessions.py).
+Real code: [protocol.py](../../apps/server/src/simp_server/protocol.py) (the command forms) and [routes/sessions.py](../../apps/server/src/simp_server/routes/sessions.py).
 
 ## Start the agent, reply "got it" right away
 

@@ -226,7 +226,7 @@ Pause does not kill tools that are already running. It only refuses the next mod
 
 After a refusal Ana will ask: how much did I spend today, and is the server paused? The server answers at `/api/usage`, and the web client ([30](30-web-client.md)) shows it:
 
-Real code: [routes_memory.py](../../apps/server/src/simp_server/routes_memory.py) — `mount.usage`
+Real code: [routes/memory.py](../../apps/server/src/simp_server/routes/memory.py) — `mount.usage`
 
 ```text
 GET /api/usage (logged-in user u):
