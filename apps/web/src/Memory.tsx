@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, AuthError, type MemoryItem } from "./api";
-import { errorText } from "./Chat";
+import { api, AuthError, errorText, type MemoryItem } from "./api";
 import { IconChevron, IconDownload, IconEdit, IconPlus, IconSearch, IconTrash } from "./icons";
 import { Mascot3D } from "./Mascot3D";
 

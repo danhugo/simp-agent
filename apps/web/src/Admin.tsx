@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { admin, AuthError, type AdminAudit, type AdminHistory, type AdminSetting, type AdminSystem, type AdminUser, type AdminUserDetail } from "./api";
-import { errorText } from "./Chat";
+import { admin, AuthError, errorText, type AdminAudit, type AdminHistory, type AdminSetting, type AdminSystem, type AdminUser, type AdminUserDetail } from "./api";
 import { ago } from "./Memory";
 import { fmt as bytes } from "./Files";
 

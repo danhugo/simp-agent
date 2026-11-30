@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, AuthError, type Outfit, type Persona as P } from "./api";
-import { ModelPicker } from "./App";
-import { errorText } from "./Chat";
+import { api, AuthError, errorText, type Outfit, type Persona as P } from "./api";
+import { ModelPicker } from "./ui";
 import { IconBookmark, IconBookmarked, IconCheck, IconCompact, IconExpand, IconChevron, IconPlus, IconRedo, IconStop, IconTrash, IconWand, IconX } from "./icons";
 import { Mascot3D, readPal, render, SKIN_VIEW } from "./Mascot3D";
 import { combine, compilePaint, compileSkin, faceThroughTop, getPaint, getSkin, item, setSkin, type Paint, type Slot, type Wear } from "./skin";
@@ -135,6 +134,120 @@ function FaceView({ paint }: { paint: Paint }) {
     return () => cancelAnimationFrame(raf);
   }, [paint]);
   return <canvas className="persona-item" ref={cv} width={64} height={64} aria-hidden="true" />;
+}
+
+/** The collection drawer: saved outfits and pieces to wear or delete (state lives in Persona). */
+function OutfitGallery({ closeRef, setDrawer, outfits, kind, setKind, count, full, fullNote, hat, bottom, face, busy, assembling, inCollection, keep, draft, wearOutfit, confirmDel, setConfirmDel, removeOutfit }: {
+  closeRef: React.RefObject<HTMLButtonElement | null>; setDrawer: (v: boolean) => void; outfits: Outfit[] | null;
+  kind: (typeof KINDS)[number][0]; setKind: (k: (typeof KINDS)[number][0]) => void; count: (k: Outfit["kind"]) => number; full: (k: Outfit["kind"]) => boolean; fullNote: PSlot | null;
+  hat: { wear: Wear | null; err: string }; bottom: { wear: Wear | null; err: string }; face: { paint: Paint | null; err: string };
+  busy: boolean; assembling: boolean; inCollection: boolean; keep: (k?: Outfit["kind"]) => void; draft: P; wearOutfit: (o: Outfit) => void;
+  confirmDel: string; setConfirmDel: (id: string) => void; removeOutfit: (id: string) => void;
+}) {
+  return (
+
+    <aside id="persona-drawer" className="persona-drawer" role="dialog" aria-modal="false" aria-labelledby="persona-coll">
+      <div className="persona-coll-head">
+        <h2 id="persona-coll">Collection</h2>
+        {outfits && kind !== "all" && <span className="muted small">{count(kind)}/{MAX_OUTFITS}</span>}
+        <span className="spacer" />
+        <button ref={closeRef} className="ghost icon" aria-label="Close collection" title="Close (Esc)" onClick={() => setDrawer(false)}><IconX size={16} /></button>
+      </div>
+      {fullNote && (
+        <p className="persona-full small" role="alert">You have {MAX_OUTFITS} {NOUN[fullNote]}s saved. Delete one below to save this {NOUN[fullNote]}.</p>
+      )}
+      {(hat.wear || bottom.wear || face.paint) && (
+        <button className="ghost bordered persona-keep" disabled={busy || assembling || inCollection || full("outfit") || !!hat.err || !!bottom.err || !!face.err} onClick={() => keep()}>
+          {inCollection ? <><IconCheck size={14} /> Current outfit saved</> : full("outfit") ? `${MAX_OUTFITS} outfits saved. Delete one to save this.` : "Save current outfit"}</button>
+      )}
+      <div>
+        {outfits && outfits.length > 0 && (
+          <div className="tabs persona-kinds" role="tablist" aria-label="Show">
+            {KINDS.map(([k, label]) => (
+              <button key={k} role="tab" aria-selected={kind === k} className="tab" onClick={() => setKind(k)}>{label}</button>
+            ))}
+          </div>
+        )}
+      </div>
+      {outfits === null ? <p className="muted small">Loading…</p>
+        : outfits.length === 0 ? <p className="muted small">Outfits and pieces you save show up here. Pick a top from one look and a bottom from another.</p>
+        : !outfits.some((o) => kind === "all" || o.kind === kind) ? <p className="muted small">Nothing saved here yet.</p>
+        : <ul className="outfit-grid">
+            {outfits.filter((o) => kind === "all" || o.kind === kind).map((o) => {
+              const worn = sameAs(o, draft);
+              return (
+                <li key={o.id} className={`outfit-card ${worn ? "worn" : ""}`}>
+                  <button className="ghost outfit-pick" disabled={busy} onClick={() => wearOutfit(o)} title={o.description} aria-pressed={worn}>
+                    <OutfitThumb o={o} />
+                    <span className="outfit-name">{o.name}</span>
+                    <span className="muted small">{KIND_ONE[o.kind]}{worn ? " · wearing" : ""}</span>
+                  </button>
+                  <button className={`ghost del ${confirmDel === o.id ? "confirm" : "icon"}`} aria-label={`Delete outfit ${o.name}`}
+                    onClick={() => removeOutfit(o.id)} onBlur={() => setConfirmDel("")}>
+                    {confirmDel === o.id ? "Delete?" : <IconTrash size={14} />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>}
+    </aside>
+  );
+}
+
+/** The open outfit chat: the thread and its composer (state lives in Persona). */
+function OutfitChat({ setChatOpen, thread, msgs, worn, busy, routing, refImg, setRefImg, input, setInput, setError, imgPicker, send, profiles, profile, models, setProfile, stopNow }: {
+  setChatOpen: (v: boolean) => void; thread: React.RefObject<HTMLDivElement | null>; msgs: Msg[]; worn: () => boolean; busy: boolean; routing: boolean;
+  refImg: string; setRefImg: (v: string) => void; input: string; setInput: (v: string) => void; setError: (v: string) => void;
+  imgPicker: React.RefObject<HTMLInputElement | null>; send: (typed?: string) => void; profiles: string[]; profile: string; models: Record<string, string>;
+  setProfile: (v: string) => void; stopNow: () => void;
+}) {
+  return (
+    <section className="persona-chatpanel" aria-label="Outfit chat">
+      <div className="persona-chat-head">
+        <span className="persona-chat-title"><b>Outfit chat</b><span className="muted small">Only what you ask for changes</span></span>
+        <button className="ghost icon" aria-label="Fold the outfit chat" title="Fold" onClick={() => setChatOpen(false)}><IconCompact size={16} /></button>
+      </div>
+      <div className="persona-thread" ref={thread} aria-live="polite">
+        {msgs.length === 0 && <p className="muted small persona-chat-empty">{worn() ? "Tell Simp what to change, like \"make the hat red\", or describe a new look." : "Describe a look, or add a picture. Then keep chatting to change it."}</p>}
+        {msgs.map((m, i) => m.role === "user" ? (
+          <div key={i} className="persona-msg user">{m.img && <img src={m.img} alt="Reference picture" />}{m.text}</div>
+        ) : (
+          <div key={i} className={`persona-msg simp ${m.failed ? "failed" : ""}`}>
+            <span>{m.version && <b className="persona-msg-v">v{m.version} · </b>}{m.text}</span>
+          </div>
+        ))}
+        {busy && <div className="persona-msg simp muted"><span className="persona-dot" aria-hidden="true" /><span className="persona-sr">{routing ? "Reading your message" : "Drawing"}</span></div>}
+      </div>
+      <div className="composer persona-composer">
+        <div className="composer-card expanded" onClick={(e) => { if (e.target === e.currentTarget) (e.currentTarget.querySelector("textarea") as HTMLTextAreaElement | null)?.focus(); }}>
+          {refImg && <ul className="attached" aria-label="Reference picture"><li className="pic"><img src={refImg} alt="Reference picture" />
+            <button type="button" className="ghost icon remove" aria-label="Remove the picture" title="Remove" disabled={busy} onClick={() => setRefImg("")}><IconX size={12} /></button></li></ul>}
+          <textarea aria-label="Message about the outfit" rows={2} maxLength={1000} value={input} disabled={busy} onChange={(e) => setInput(e.target.value)}
+            onPaste={async (e) => {  // a pasted picture becomes the reference picture
+              const f = [...e.clipboardData.files].find((x) => /^image\/(png|jpeg|webp|gif)$/.test(x.type));
+              if (!f) return;
+              e.preventDefault();
+              try { setRefImg(await shrink(f)); } catch { setError("that picture could not be read"); }
+            }}
+            placeholder={worn() ? "Tell Simp what to change…" : "Long pink hair with a purple wizard hat and a blue skirt"}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+          <div className="composer-bar">
+            <button type="button" className="round attach" aria-label="Add a reference picture" title="Add a reference picture"
+              disabled={busy} onClick={() => imgPicker.current?.click()}><IconPlus size={16} /></button>
+            <input ref={imgPicker} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
+              const f = e.target.files?.[0]; e.target.value = "";
+              if (f) try { setRefImg(await shrink(f)); } catch { setError("that picture could not be read"); }
+            }} />
+            {profiles.length > 0 && <ModelPicker value={profile} options={profiles} labels={models} onChange={setProfile} />}
+            <span className="spacer" />
+            {busy ? <button className="persona-go stop" aria-label="Stop" title="Stop" onClick={stopNow}><IconStop size={16} /></button>
+              : <button className="persona-go" disabled={!(input.trim() || refImg) || !profile} onClick={() => send()} aria-label="Send" title="Send (Enter)">
+                  <IconWand size={18} /></button>}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 /** Persona: the user writes the personality; a model draws the outfit one slot at a time (hat, then bottom). */
@@ -510,51 +623,8 @@ export function Persona({ onError, menuButton, profiles, models }: {
 
             {chatOpen && (
               <>
-              <section className="persona-chatpanel" aria-label="Outfit chat">
-                <div className="persona-chat-head">
-                  <span className="persona-chat-title"><b>Outfit chat</b><span className="muted small">Only what you ask for changes</span></span>
-                  <button className="ghost icon" aria-label="Fold the outfit chat" title="Fold" onClick={() => setChatOpen(false)}><IconCompact size={16} /></button>
-                </div>
-                <div className="persona-thread" ref={thread} aria-live="polite">
-                  {msgs.length === 0 && <p className="muted small persona-chat-empty">{worn() ? "Tell Simp what to change, like \"make the hat red\", or describe a new look." : "Describe a look, or add a picture. Then keep chatting to change it."}</p>}
-                  {msgs.map((m, i) => m.role === "user" ? (
-                    <div key={i} className="persona-msg user">{m.img && <img src={m.img} alt="Reference picture" />}{m.text}</div>
-                  ) : (
-                    <div key={i} className={`persona-msg simp ${m.failed ? "failed" : ""}`}>
-                      <span>{m.version && <b className="persona-msg-v">v{m.version} · </b>}{m.text}</span>
-                    </div>
-                  ))}
-                  {busy && <div className="persona-msg simp muted"><span className="persona-dot" aria-hidden="true" /><span className="persona-sr">{routing ? "Reading your message" : "Drawing"}</span></div>}
-                </div>
-                <div className="composer persona-composer">
-                  <div className="composer-card expanded" onClick={(e) => { if (e.target === e.currentTarget) (e.currentTarget.querySelector("textarea") as HTMLTextAreaElement | null)?.focus(); }}>
-                    {refImg && <ul className="attached" aria-label="Reference picture"><li className="pic"><img src={refImg} alt="Reference picture" />
-                      <button type="button" className="ghost icon remove" aria-label="Remove the picture" title="Remove" disabled={busy} onClick={() => setRefImg("")}><IconX size={12} /></button></li></ul>}
-                    <textarea aria-label="Message about the outfit" rows={2} maxLength={1000} value={input} disabled={busy} onChange={(e) => setInput(e.target.value)}
-                      onPaste={async (e) => {  // a pasted picture becomes the reference picture
-                        const f = [...e.clipboardData.files].find((x) => /^image\/(png|jpeg|webp|gif)$/.test(x.type));
-                        if (!f) return;
-                        e.preventDefault();
-                        try { setRefImg(await shrink(f)); } catch { setError("that picture could not be read"); }
-                      }}
-                      placeholder={worn() ? "Tell Simp what to change…" : "Long pink hair with a purple wizard hat and a blue skirt"}
-                      onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
-                    <div className="composer-bar">
-                      <button type="button" className="round attach" aria-label="Add a reference picture" title="Add a reference picture"
-                        disabled={busy} onClick={() => imgPicker.current?.click()}><IconPlus size={16} /></button>
-                      <input ref={imgPicker} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
-                        const f = e.target.files?.[0]; e.target.value = "";
-                        if (f) try { setRefImg(await shrink(f)); } catch { setError("that picture could not be read"); }
-                      }} />
-                      {profiles.length > 0 && <ModelPicker value={profile} options={profiles} labels={models} onChange={setProfile} />}
-                      <span className="spacer" />
-                      {busy ? <button className="persona-go stop" aria-label="Stop" title="Stop" onClick={stopNow}><IconStop size={16} /></button>
-                        : <button className="persona-go" disabled={!(input.trim() || refImg) || !profile} onClick={() => send()} aria-label="Send" title="Send (Enter)">
-                            <IconWand size={18} /></button>}
-                    </div>
-                  </div>
-                </div>
-              </section>
+              <OutfitChat setChatOpen={setChatOpen} thread={thread} msgs={msgs} worn={worn} busy={busy} routing={routing} refImg={refImg} setRefImg={setRefImg}
+                input={input} setInput={setInput} setError={setError} imgPicker={imgPicker} send={send} profiles={profiles} profile={profile} models={models} setProfile={setProfile} stopNow={stopNow} />
               </>
             )}
           </div>
@@ -564,51 +634,9 @@ export function Persona({ onError, menuButton, profiles, models }: {
 
       {drawer && <div className="persona-scrim" aria-hidden="true" onClick={() => setDrawer(false)} />}
       {drawer && (
-            <aside id="persona-drawer" className="persona-drawer" role="dialog" aria-modal="false" aria-labelledby="persona-coll">
-              <div className="persona-coll-head">
-                <h2 id="persona-coll">Collection</h2>
-                {outfits && kind !== "all" && <span className="muted small">{count(kind)}/{MAX_OUTFITS}</span>}
-                <span className="spacer" />
-                <button ref={closeRef} className="ghost icon" aria-label="Close collection" title="Close (Esc)" onClick={() => setDrawer(false)}><IconX size={16} /></button>
-              </div>
-              {fullNote && (
-                <p className="persona-full small" role="alert">You have {MAX_OUTFITS} {NOUN[fullNote]}s saved. Delete one below to save this {NOUN[fullNote]}.</p>
-              )}
-              {(hat.wear || bottom.wear || face.paint) && (
-                <button className="ghost bordered persona-keep" disabled={busy || assembling || inCollection || full("outfit") || !!hat.err || !!bottom.err || !!face.err} onClick={() => keep()}>
-                  {inCollection ? <><IconCheck size={14} /> Current outfit saved</> : full("outfit") ? `${MAX_OUTFITS} outfits saved. Delete one to save this.` : "Save current outfit"}</button>
-              )}
-              <div>
-                {outfits && outfits.length > 0 && (
-                  <div className="tabs persona-kinds" role="tablist" aria-label="Show">
-                    {KINDS.map(([k, label]) => (
-                      <button key={k} role="tab" aria-selected={kind === k} className="tab" onClick={() => setKind(k)}>{label}</button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              {outfits === null ? <p className="muted small">Loading…</p>
-                : outfits.length === 0 ? <p className="muted small">Outfits and pieces you save show up here. Pick a top from one look and a bottom from another.</p>
-                : !outfits.some((o) => kind === "all" || o.kind === kind) ? <p className="muted small">Nothing saved here yet.</p>
-                : <ul className="outfit-grid">
-                    {outfits.filter((o) => kind === "all" || o.kind === kind).map((o) => {
-                      const worn = sameAs(o, draft);
-                      return (
-                        <li key={o.id} className={`outfit-card ${worn ? "worn" : ""}`}>
-                          <button className="ghost outfit-pick" disabled={busy} onClick={() => wearOutfit(o)} title={o.description} aria-pressed={worn}>
-                            <OutfitThumb o={o} />
-                            <span className="outfit-name">{o.name}</span>
-                            <span className="muted small">{KIND_ONE[o.kind]}{worn ? " · wearing" : ""}</span>
-                          </button>
-                          <button className={`ghost del ${confirmDel === o.id ? "confirm" : "icon"}`} aria-label={`Delete outfit ${o.name}`}
-                            onClick={() => removeOutfit(o.id)} onBlur={() => setConfirmDel("")}>
-                            {confirmDel === o.id ? "Delete?" : <IconTrash size={14} />}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>}
-            </aside>
+            <OutfitGallery closeRef={closeRef} setDrawer={setDrawer} outfits={outfits} kind={kind} setKind={setKind} count={count} full={full} fullNote={fullNote}
+              hat={hat} bottom={bottom} face={face} busy={busy} assembling={assembling} inCollection={inCollection} keep={keep} draft={draft} wearOutfit={wearOutfit}
+              confirmDel={confirmDel} setConfirmDel={setConfirmDel} removeOutfit={removeOutfit} />
       )}
     </main>
   );

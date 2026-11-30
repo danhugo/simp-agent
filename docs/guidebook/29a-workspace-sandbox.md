@@ -25,7 +25,9 @@ Code in this chapter (commits `79faa70`, `76d83ea`):
 - `apps/server/src/simp_server/sandboxes/docker.py` — `DockerSandbox` (`ensure`, `_mount`, `stop_idle`), `DockerEnv.after_tool`, `S3FS`
 - `apps/server/src/simp_server/sandboxes/e2b.py` — `E2BSandbox` (`ensure`, `_mount`, `snapshot`, `_pause`, `_kill`, `start`), `E2BEnv`
 - `apps/server/src/simp_server/sandboxes/repos.py` — `mirror_repos`, `restore_repos`
-- `apps/server/src/simp_server/server.py` — `SandboxSync`, the Files endpoints, `sandboxes_cli`, `restore_cli`
+- `apps/server/src/simp_server/server.py` — `sandboxes_cli`, `restore_cli`
+- `apps/server/src/simp_server/run.py` — `SandboxSync`
+- `apps/server/src/simp_server/routes_files.py` — the Files endpoints
 - `apps/server/src/simp_server/devminio.py` — dev MinIO for `make minio`
 - `apps/server/sandboxes/e2b_template.py` — the sandbox image, for E2B and (as a generated Dockerfile) for Docker
 
@@ -79,7 +81,7 @@ The sandbox does not copy the workspace; it **mounts** it at `/work`. There is o
 | `ls` | `LIST prefix=users/<id>/ delimiter=/` |
 | `rm a.txt` | `DELETE users/<id>/a.txt` |
 
-Uploads happen on close, so after each tool call `DockerEnv.after_tool` / `E2BEnv.after_tool` (called by the `SandboxSync` plugin in `server.py`) runs `sync`. The mount script is `S3FS` in `docker.py`; credentials go in on stdin, never on the command line.
+Uploads happen on close, so after each tool call `DockerEnv.after_tool` / `E2BEnv.after_tool` (called by the `SandboxSync` plugin in `run.py`) runs `sync`. The mount script is `S3FS` in `docker.py`; credentials go in on stdin, never on the command line.
 
 **Single writer.** While a sandbox runs, all file tools of that user go through it (in bind mode, `DockerEnv` uses the host folder directly, which is the same files). Nobody else writes `/work` behind its back, so there is no merge problem. The one exception is the web Files panel (below), which writes through the store; s3fs's short stat cache (`stat_cache_expire=5`) picks the change up. Two chats of one user still share one writer and can overwrite each other: there is no lock.
 

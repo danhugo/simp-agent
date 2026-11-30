@@ -273,7 +273,7 @@ Special characters a terminal reads as colour or style. Not wanted in files or p
 The fixed set of typed messages between simp-server and the web client, defined in `protocol.py`. Home: [25](25-server-run.md#protocol-models).
 
 ## Run
-The server object (`Run` in `server.py`) that owns one `AgentSession`, its event log and its run state. Home: [25](25-server-run.md#the-run).
+The server object (`Run` in `run.py`) that owns one `AgentSession`, its event log and its run state. Home: [25](25-server-run.md#the-run).
 
 ## Run state
 One of `idle`, `running`, `waiting_approval`, `aborting`, `error`. Every change is checked by `check_transition`. Home: [25](25-server-run.md#run-state-machine).

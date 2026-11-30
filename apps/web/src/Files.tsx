@@ -1,6 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { api, AuthError, type FileEntry, type WorkspaceUsage } from "./api";
-import { errorText } from "./Chat";
+import { api, AuthError, errorText, type FileEntry, type WorkspaceUsage } from "./api";
 import { IconClose, IconFolder, IconRefresh, IconTrash, IconUpload, fileIcon } from "./icons";
 import { kindOf } from "./fileKind";
 

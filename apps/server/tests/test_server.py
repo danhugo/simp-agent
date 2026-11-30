@@ -229,7 +229,7 @@ async def test_run_through_docker_sandbox_and_close_on_shutdown(tmp_path, ask_al
 async def test_profile_compat_reaches_responses_request(tmp_path):
     from simp_agent.ai import Context
     from simp_agent.ai.providers import openai_responses
-    from simp_server.server import build_model
+    from simp_agent.session.profile import build_model
     (tmp_path / "settings.toml").write_text('[profiles.luna]\napi = "openai-responses"\nmodel = "gpt-6-luna"\n'
                                             'max_tokens = 32000\n[profiles.luna.compat]\nreasoning_effort = "low"\n')
     m = build_model(load_settings(tmp_path)["profiles"]["luna"])
@@ -279,7 +279,7 @@ async def test_shutdown_with_open_sse_closes_sandboxes(env):
 
 
 async def test_sse_heartbeat_and_disconnect(env, monkeypatch):
-    import simp_server.server as srvmod
+    import simp_server.routes_sessions as srvmod
     monkeypatch.setattr(srvmod, "HEARTBEAT", 0.05)
     app, mgr, _, token, run = await env(FakeProvider(reply()))
     async with serve(app, mgr) as (port, _), httpx.AsyncClient() as c:
@@ -292,8 +292,8 @@ async def test_sse_heartbeat_and_disconnect(env, monkeypatch):
 
 
 async def test_slow_client_dropped_never_blocks(env, monkeypatch):
-    import simp_server.server as srvmod
-    monkeypatch.setattr(srvmod, "QUEUE_MAX", 3)
+    import simp_server.run as runmod
+    monkeypatch.setattr(runmod, "QUEUE_MAX", 3)
     _, _, _, _, run = await env(FakeProvider(reply()))
     _, q = run.subscribe(0)
     for i in range(5):
@@ -478,7 +478,7 @@ async def test_revoked_user_cannot_spend(env):
 
 
 async def test_open_stream_ends_when_token_rotated(env, monkeypatch):
-    monkeypatch.setattr("simp_server.server.HEARTBEAT", 0.05)
+    monkeypatch.setattr("simp_server.routes_sessions.HEARTBEAT", 0.05)
     app, mgr, user, token, run = await env(FakeProvider(reply()))
     async with serve(app, mgr) as (port, _), httpx.AsyncClient() as c:
         async with c.stream("GET", f"http://127.0.0.1:{port}/api/sessions/{run.sid}/events",
@@ -698,7 +698,7 @@ async def test_file_preview(env):
         assert (await prev.get(path + "out")).status_code in (403, 404)  # symlink escape
         assert (await prev.get("/p/nope/a.html")).status_code == 404
         assert (await prev.get(f"/api/sessions/{run.sid}/files/raw?path=a.html", headers=h)).status_code == 404  # preview origin: /p only
-        import simp_server.server as srv  # token expiry: move the clock past the TTL
+        import simp_server.routes_files as srv  # token expiry: move the clock past the TTL
         real = srv.time.time
         srv.time.time = lambda: real() + srv.PREVIEW_TTL + 1
         try:

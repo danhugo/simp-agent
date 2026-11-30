@@ -26,7 +26,8 @@ Code in this chapter (commit `2fc2776`):
 - `packages/simp_agent/src/simp_agent/plugins/plan_mode.py` — `PlanMode`
 - `packages/simp_agent/src/simp_agent/plugins/memory.py` — `Memory` (the four tools)
 - `packages/simp_agent/src/simp_agent/memory_store.py` — `MdMemoryStore`, `MemoryLog`, `MEM_ITEM_MAX` (one Markdown file per fact)
-- `apps/server/src/simp_server/server.py` — `/api/memories` routes and the per-(user, agent) store binding
+- `apps/server/src/simp_server/routes_memory.py` — `/api/memories` routes
+- `apps/server/src/simp_server/run.py` — the per-(user, agent) store binding (`Run.__init__`)
 - `apps/server/src/simp_server/web_tools.py` — `Web` (server-only web tools)
 - `packages/simp_agent/tests/test_profile.py`, `apps/cli/tests/test_sockets.py`, `packages/simp_agent/tests/test_memory.py` — the profile and plugin tests
 
@@ -192,7 +193,7 @@ Because memory is always on and lasts across chats, the server adds three guards
 
 The user can also see, edit and delete facts in the web page, by fact name (`/api/memories?agent=`); those edits go through the same mask. "Delete memory" removes all folders of the user and every `memory_log` row.
 
-Real code: [memory_store.py](../../packages/simp_agent/src/simp_agent/memory_store.py) — `MdMemoryStore` · [server.py](../../apps/server/src/simp_server/server.py) — `core_plugins`, `Run.__init__`, `/api/memories`
+Real code: [memory_store.py](../../packages/simp_agent/src/simp_agent/memory_store.py) — `MdMemoryStore` · [run.py](../../apps/server/src/simp_server/run.py) — `core_plugins`, `Run.__init__` · [routes_memory.py](../../apps/server/src/simp_server/routes_memory.py) — `/api/memories`
 
 ## From settings file to running agent
 
@@ -205,6 +206,6 @@ Here is the whole path for the `local` profile in the server:
 
 The server code for these steps is in [25](25-server-run.md) and [27](27-store-auth.md).
 
-Real code: [server.py](../../apps/server/src/simp_server/server.py) — `load_settings`, `take_keys`, `create_app`, `Run.__init__`
+Real code: [server.py](../../apps/server/src/simp_server/server.py) — `load_settings`, `take_keys`, `create_app` · [run.py](../../apps/server/src/simp_server/run.py) — `Run.__init__`
 
 **Builds on:** [21 Context overflow](21-overflow.md) · **Next:** [22a MCP client](22a-mcp.md)

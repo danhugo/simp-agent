@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { admin, api, AuthError, type ConnStatus, getToken, setToken, subscribe } from "./api";
-import { Chat, Composer, EFFORT_LABEL, EffortSwitch, type Send, useEffort, writtenFile } from "./Chat";
-import { IconCalendar, IconChart, IconCheck, IconChevron, IconCompose, IconFile, IconFolder, IconSearch, IconApps, IconLogout, IconMemory, IconMenu, IconPersona, IconMoon, IconSidebar, IconSun, IconTrash } from "./icons";
+import { Chat, Composer, type Send } from "./Chat";
+import { writtenFile } from "./Tools";
+import { Badge, chatName, greeting, ModelPicker } from "./ui";
+import { IconCalendar, IconChart, IconCheck, IconCompose, IconFile, IconFolder, IconSearch, IconApps, IconLogout, IconMemory, IconMenu, IconPersona, IconMoon, IconSidebar, IconSun, IconTrash } from "./icons";
 import { PixelAgent } from "./PixelAgent";
 import { Mascot3D } from "./Mascot3D";
 import { requestLocation, saveLocation, sharedLocation } from "./location";
@@ -58,6 +60,66 @@ const SUGGESTIONS = [
 
 const isConnHash = () => /^#(crafts|apps|connections)\b/.test(location.hash);  // #connections: older OAuth return
 const hashSid = () => (isConnHash() ? "" : location.hash.slice(1));
+
+function Sidebar({ rail, toggleCollapsed, sid, page, pick, open, setPreview, sessions, loaded, confirm, setConfirm, remove, theme, onTheme, onLogout }: {
+  rail: boolean; toggleCollapsed: () => void; sid: string; page: "" | "memory" | "files" | "apps" | "persona" | "admin";
+  pick: (id: string) => void; open: (p: "memory" | "files" | "apps" | "persona" | "admin") => void; setPreview: (p: string | undefined) => void;
+  sessions: SessionInfo[]; loaded: boolean; confirm: string; setConfirm: (id: string) => void; remove: (id: string) => void;
+  theme: string; onTheme: () => void; onLogout: () => void;
+}) {
+  return (
+
+    <aside className="sidebar" id="sidebar">
+      <div className="side-top">
+        <span className="brand">
+          {rail ? (
+            <button className="brand-mark expand" aria-label="Expand sidebar" title="Expand sidebar" onClick={toggleCollapsed}>
+              <span className="face"><PixelAgent size={22} /></span><span className="toggle"><IconSidebar /></span>
+            </button>
+          ) : <span className="brand-mark"><PixelAgent size={22} /></span>}
+          <span className="brand-name">Simp</span>
+        </span>
+        <button className="ghost icon only-desktop collapse" aria-label="Collapse sidebar" title="Collapse sidebar"
+          onClick={toggleCollapsed}><IconSidebar /></button>
+      </div>
+      <button className={`ghost item new ${sid || page ? "" : "active"}`} onClick={() => pick("")} aria-current={sid || page ? undefined : "page"}
+        aria-label={rail ? "New session" : undefined} title={rail ? "New session" : undefined}><IconCompose /><span className="label">New session</span></button>
+      <button className={`ghost item new ${page === "memory" && !sid ? "active" : ""}`} onClick={() => open("memory")}
+        aria-current={page === "memory" && !sid ? "page" : undefined} aria-label={rail ? "Memory" : undefined} title={rail ? "Memory" : undefined}>
+        <IconMemory /><span className="label">Memory</span></button>
+      <button className={`ghost item new ${page === "files" && !sid ? "active" : ""}`} onClick={() => { setPreview(undefined); open("files"); }}
+        aria-current={page === "files" && !sid ? "page" : undefined} aria-label={rail ? "Files" : undefined} title={rail ? "Files" : undefined}>
+        <IconFolder /><span className="label">Files</span></button>
+      <button className={`ghost item new ${page === "apps" && !sid ? "active" : ""}`} onClick={() => open("apps")}
+        aria-current={page === "apps" && !sid ? "page" : undefined} aria-label={rail ? "Crafts" : undefined} title={rail ? "Crafts" : undefined}>
+        <IconApps /><span className="label">Crafts</span></button>
+      <button className={`ghost item new ${page === "persona" && !sid ? "active" : ""}`} onClick={() => open("persona")}
+        aria-current={page === "persona" && !sid ? "page" : undefined} aria-label={rail ? "Persona" : undefined} title={rail ? "Persona" : undefined}>
+        <IconPersona /><span className="label">Persona</span></button>
+      <nav aria-label="Sessions">
+        <h2 className="section-label">Recent</h2>
+        {sessions.map((s) => (
+          <div key={s.id} className={`session-row ${s.id === sid ? "active" : ""}`}>
+            <button className={`session ${s.id === sid ? "active" : ""}`} onClick={() => pick(s.id)}
+              aria-current={s.id === sid ? "page" : undefined}>
+              <span className="title">{chatName(s)}</span>
+              {s.run_state !== "idle" && <Badge state={s.run_state} />}
+            </button>
+            <button className={`ghost del ${confirm === s.id ? "confirm" : "icon"}`} aria-label="Delete session"
+              title="Delete session" onClick={() => remove(s.id)} onBlur={() => setConfirm("")}>
+              {confirm === s.id ? "Delete?" : <IconTrash size={16} />}
+            </button>
+          </div>
+        ))}
+        {!loaded ? <p className="muted small pad">Loading…</p>
+          : sessions.length === 0 && <p className="muted small pad">No sessions yet.</p>}
+      </nav>
+      <div className="foot">
+        <AccountMenu theme={theme} onTheme={onTheme} onLogout={onLogout} onAdmin={() => open("admin")} />
+      </div>
+    </aside>
+  );
+}
 
 function Main({ onLogout, onTheme, theme }: { onLogout: () => void; onTheme: () => void; theme: string }) {
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
@@ -214,55 +276,8 @@ function Main({ onLogout, onTheme, theme }: { onLogout: () => void; onTheme: () 
       {(drawer || (sid && showFiles)) && (
         <div className="backdrop" aria-hidden="true" onClick={() => (drawer ? setDrawer(false) : setShowFiles(false))} />
       )}
-      <aside className="sidebar" id="sidebar">
-        <div className="side-top">
-          <span className="brand">
-            {rail ? (
-              <button className="brand-mark expand" aria-label="Expand sidebar" title="Expand sidebar" onClick={toggleCollapsed}>
-                <span className="face"><PixelAgent size={22} /></span><span className="toggle"><IconSidebar /></span>
-              </button>
-            ) : <span className="brand-mark"><PixelAgent size={22} /></span>}
-            <span className="brand-name">Simp</span>
-          </span>
-          <button className="ghost icon only-desktop collapse" aria-label="Collapse sidebar" title="Collapse sidebar"
-            onClick={toggleCollapsed}><IconSidebar /></button>
-        </div>
-        <button className={`ghost item new ${sid || page ? "" : "active"}`} onClick={() => pick("")} aria-current={sid || page ? undefined : "page"}
-          aria-label={rail ? "New session" : undefined} title={rail ? "New session" : undefined}><IconCompose /><span className="label">New session</span></button>
-        <button className={`ghost item new ${page === "memory" && !sid ? "active" : ""}`} onClick={() => open("memory")}
-          aria-current={page === "memory" && !sid ? "page" : undefined} aria-label={rail ? "Memory" : undefined} title={rail ? "Memory" : undefined}>
-          <IconMemory /><span className="label">Memory</span></button>
-        <button className={`ghost item new ${page === "files" && !sid ? "active" : ""}`} onClick={() => { setPreview(undefined); open("files"); }}
-          aria-current={page === "files" && !sid ? "page" : undefined} aria-label={rail ? "Files" : undefined} title={rail ? "Files" : undefined}>
-          <IconFolder /><span className="label">Files</span></button>
-        <button className={`ghost item new ${page === "apps" && !sid ? "active" : ""}`} onClick={() => open("apps")}
-          aria-current={page === "apps" && !sid ? "page" : undefined} aria-label={rail ? "Crafts" : undefined} title={rail ? "Crafts" : undefined}>
-          <IconApps /><span className="label">Crafts</span></button>
-        <button className={`ghost item new ${page === "persona" && !sid ? "active" : ""}`} onClick={() => open("persona")}
-          aria-current={page === "persona" && !sid ? "page" : undefined} aria-label={rail ? "Persona" : undefined} title={rail ? "Persona" : undefined}>
-          <IconPersona /><span className="label">Persona</span></button>
-        <nav aria-label="Sessions">
-          <h2 className="section-label">Recent</h2>
-          {sessions.map((s) => (
-            <div key={s.id} className={`session-row ${s.id === sid ? "active" : ""}`}>
-              <button className={`session ${s.id === sid ? "active" : ""}`} onClick={() => pick(s.id)}
-                aria-current={s.id === sid ? "page" : undefined}>
-                <span className="title">{chatName(s)}</span>
-                {s.run_state !== "idle" && <Badge state={s.run_state} />}
-              </button>
-              <button className={`ghost del ${confirm === s.id ? "confirm" : "icon"}`} aria-label="Delete session"
-                title="Delete session" onClick={() => remove(s.id)} onBlur={() => setConfirm("")}>
-                {confirm === s.id ? "Delete?" : <IconTrash size={16} />}
-              </button>
-            </div>
-          ))}
-          {!loaded ? <p className="muted small pad">Loading…</p>
-            : sessions.length === 0 && <p className="muted small pad">No sessions yet.</p>}
-        </nav>
-        <div className="foot">
-          <AccountMenu theme={theme} onTheme={onTheme} onLogout={onLogout} onAdmin={() => open("admin")} />
-        </div>
-      </aside>
+      <Sidebar rail={rail} toggleCollapsed={toggleCollapsed} sid={sid} page={page} pick={pick} open={open} setPreview={setPreview}
+        sessions={sessions} loaded={loaded} confirm={confirm} setConfirm={setConfirm} remove={remove} theme={theme} onTheme={onTheme} onLogout={onLogout} />
       {sid ? (
         <>
           <Chat sid={sid} created={sessions.find((x) => x.id === sid)?.created} state={state} conn={conn} onError={guard} onToggleFiles={() => { setFilesFocus(undefined); setShowFiles(!showFiles); }} filesOpen={showFiles}
@@ -400,84 +415,9 @@ function AccountMenu({ theme, onTheme, onLogout, onAdmin }: { theme: string; onT
   );
 }
 
-export function Badge({ state }: { state: string }) {
-  return <span className={`badge ${state}`}>{state.replace("_", " ")}</span>;
-}
-
 /** A system notification, only when the tab is hidden and the user turned it on. */
 function alertUser(title: string, state: string, on: boolean) {
   if (!on || !document.hidden || typeof Notification === "undefined" || Notification.permission !== "granted") return;
   const body = state === "waiting_approval" ? "needs your approval" : state === "error" ? "run failed" : "run finished";
   try { new Notification(title, { body, tag: title }); } catch { /* some browsers only allow it from a service worker */ }
 }
-
-/** Model picker: a themed popover listbox instead of the native <select> (whose menu follows the OS look). */
-export function ModelPicker({ value, options, labels, onChange, effort: withEffort = false }: {
-  value: string; options: string[]; labels: Record<string, string>; onChange: (v: string) => void;
-  /** also hold the thinking switch (under the models); the button names a non-quick level */
-  effort?: boolean;
-}) {
-  const [effort] = useEffort();
-  const [open, setOpen] = useState(false);
-  const [up, setUp] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const btn = useRef<HTMLButtonElement>(null);
-  const label = (p: string) => labels[p] ?? p;
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", away);
-    (box.current?.querySelector('[aria-selected="true"]') as HTMLElement | null)?.focus();
-    return () => document.removeEventListener("mousedown", away);
-  }, [open]);
-  // no room below the button (e.g. Persona's draw box) → open upward, before the first paint
-  useLayoutEffect(() => {
-    if (!open) return setUp(false);
-    const b = btn.current!.getBoundingClientRect(), h = box.current!.querySelector<HTMLElement>(".model-menu")!.offsetHeight + 6;
-    setUp(b.bottom + h > innerHeight && b.top > innerHeight - b.bottom);
-  }, [open]);
-  const pick = (p: string) => { onChange(p); setOpen(false); btn.current?.focus(); };
-  const keys = (e: React.KeyboardEvent) => {
-    const items = [...(box.current?.querySelectorAll<HTMLElement>("[role=option]") ?? [])];
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === "Escape") { e.preventDefault(); setOpen(false); btn.current?.focus(); }
-    else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
-  };
-  return (
-    <div className="model-pick" ref={box} onKeyDown={keys}>
-      <button ref={btn} type="button" className="model-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={`Model: ${label(value)}`}
-        onClick={() => setOpen(!open)}>
-        {options.length > 0 && <span>{label(value)}</span>}
-        {withEffort && <span className="effort-tag">{EFFORT_LABEL[effort]}</span>}
-        <IconChevron size={14} className="chev" />
-      </button>
-      {open && (
-        <div className={up ? "model-menu up" : "model-menu"}>
-        {options.length > 0 && <ul role="listbox" aria-label="Model">
-          {options.map((p) => (
-            <li key={p} role="option" aria-selected={p === value} tabIndex={-1}
-              onClick={() => pick(p)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(p); } }}>
-              <span>{label(p)}</span>{p === value && <IconCheck size={16} />}
-            </li>
-          ))}
-        </ul>}
-        {withEffort && <EffortSwitch />}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** A chat's name: its title, or "New chat 16/11 14:05" until the title arrives. */
-export const chatName = (s: { title: string; created?: number }) =>
-  s.title || `New chat ${s.created ? new Date(s.created * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}`.trim();
-
-/** The new-chat headline, in Simp's voice, by time of day. */
-export function greeting(h = new Date().getHours()) {
-  if (h < 5) return "Still up? What's next?";
-  if (h < 12) return "Morning! What are we making?";
-  if (h < 18) return "Afternoon! What's on your mind?";
-  return "Evening! What should we work on?";
-}
-

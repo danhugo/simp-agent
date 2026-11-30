@@ -19,7 +19,8 @@ Big picture of Part 5: [part-5-system](23-part-5-system.md).
 
 Code in this chapter (commit `2fc2776`):
 
-- `apps/server/src/simp_server/server.py` — `Run.subscribe`, `Run._send`, `Run.durable`, `Run.append`, `Run.on_event`, `Run.command`, `Run.approve`, `create_app` (the SSE and POST routes)
+- `apps/server/src/simp_server/run.py` — `Run.subscribe`, `Run._send`, `Run.durable`, `Run.append`, `Run.on_event`, `Run.command`, `Run.approve`
+- `apps/server/src/simp_server/routes_sessions.py` — `mount` (the SSE and POST routes)
 - `apps/server/src/simp_server/fake.py` — `sse`
 - `apps/server/src/simp_server/protocol.py` — `Snapshot`, `InFlight`, `PendingApproval`, `Approve`
 - `apps/server/tests/test_server.py` — the reconnect, approval and slow-client tests
@@ -79,11 +80,11 @@ Why: a tab that stops reading must not grow memory, and must never make the run 
 
 Why: the client needs a way to say "stop" or "allow".
 
-The rest of the chapter shows how the real code in `server.py` does each step, in the order an event travels: the two HTTP routes, the counter, the replay, the stream loop, the slow-tab rule, and then the road in (commands and approval).
+The rest of the chapter shows how the real code in `run.py` and `routes_sessions.py` does each step, in the order an event travels: the two HTTP routes, the counter, the replay, the stream loop, the slow-tab rule, and then the road in (commands and approval).
 
 ## Real design
 
-All code is in `apps/server/src/simp_server/server.py` unless said otherwise.
+All code is in `apps/server/src/simp_server/run.py` (the `Run` methods) and `routes_sessions.py` (the routes) unless said otherwise.
 
 ### SSE out, POST in
 
@@ -101,7 +102,7 @@ ON GET /api/sessions/{sid}/events?after=N (logged-in user u):
     RETURN a long response of type text/event-stream, filled by gen()
 ```
 
-Real code: [apps/server/src/simp_server/server.py](../../apps/server/src/simp_server/server.py), functions `post_command` and `events` inside `create_app`.
+Real code: [apps/server/src/simp_server/routes_sessions.py](../../apps/server/src/simp_server/routes_sessions.py), functions `post_command` and `events` inside `mount`.
 
 Events go out with **[SSE](glossary.md#sse)** (Server-Sent Events). SSE is one long HTTP response with `text/event-stream` type. The server writes small text blocks into it, one per event. The browser reads them with a small fetch-based reader (see [30](30-web-client.md#the-page-listens-sse-over-fetch-subscribe)).
 
@@ -136,7 +137,7 @@ FUNCTION durable(cls, fields):
     SAVE ev in the store as row (user, session, seq, type)
 ```
 
-Real code: [apps/server/src/simp_server/server.py](../../apps/server/src/simp_server/server.py), method `Run.durable`.
+Real code: [apps/server/src/simp_server/run.py](../../apps/server/src/simp_server/run.py), method `Run.durable`.
 
 It adds the event to the in-memory `log`, sends it to live tabs, and saves it.
 
@@ -148,7 +149,7 @@ FUNCTION append(entry):
     SAVE entry in the store as row (user, session, seq, "msg")
 ```
 
-Real code: [apps/server/src/simp_server/server.py](../../apps/server/src/simp_server/server.py), method `Run.append`.
+Real code: [apps/server/src/simp_server/run.py](../../apps/server/src/simp_server/run.py), method `Run.append`.
 
 Why one counter? So the store is one ordered stream: on resume, core messages and protocol events come back in the exact order they happened. The cost is that `log` (protocol events only) has **holes**: seq 1 might be a `run_state`, seq 2 and 3 `"msg"` rows, seq 4 the next event. That is fine, because a tab only ever asks "everything after N", never "event number N+1". The [`ponytail:` comment](glossary.md#ponytail-comment) (a marked shortcut, see [32](32-limits-choices-extend.md)) in `__init__` names the other cost: `# ponytail: whole log in memory`. After a restart that log is rebuilt from the store ([27](27-store-auth.md)).
 
@@ -167,7 +168,7 @@ FUNCTION subscribe(after):
     RETURN ( every e in log with e["seq"] > after, then snap ),  q
 ```
 
-Real code: [apps/server/src/simp_server/server.py](../../apps/server/src/simp_server/server.py), method `Run.subscribe`.
+Real code: [apps/server/src/simp_server/run.py](../../apps/server/src/simp_server/run.py), method `Run.subscribe`.
 
 The answer has three parts, in this order: the missed log events (`seq > after`), then a [snapshot](glossary.md#snapshot) of the state right now, then the queue `q` for everything after. `last_seq` is the counter right now, so it can be a `"msg"` row's number, bigger than the last event the tab saw; the tab uses it as its new "seen up to" mark.
 
@@ -202,7 +203,7 @@ IF the event is message_update with a text_delta or thinking_delta:
     _send live event TextDelta / ThinkingDelta(msg_id, offset = off, delta)
 ```
 
-Real code: [apps/server/src/simp_server/server.py](../../apps/server/src/simp_server/server.py), method `Run.on_event`.
+Real code: [apps/server/src/simp_server/run.py](../../apps/server/src/simp_server/run.py), method `Run.on_event`.
 
 Each delta carries an [`offset`](glossary.md#offset): where it starts in the full text. A tab that joined late gets "Hello " in the snapshot, then a delta with `offset=6`. If the offset equals the length it already has, the piece fits; if not, the tab knows it is out of step ([30 · appendAt](30-web-client.md#deltas-fit-together-appendat) shows what it does).
 
@@ -220,7 +221,7 @@ FUNCTION gen():
     ALWAYS at the end: REMOVE q from subs
 ```
 
-Real code: [apps/server/src/simp_server/server.py](../../apps/server/src/simp_server/server.py), function `gen` inside `events` in `create_app`.
+Real code: [apps/server/src/simp_server/routes_sessions.py](../../apps/server/src/simp_server/routes_sessions.py), function `gen` inside `events` in `mount`.
 
 It first sends the replay and the snapshot, then waits for live events. The odd loop test means: keep going while this tab is still subscribed, and if it was dropped, still send what is left in its queue before ending. If nothing comes for `HEARTBEAT` (15 seconds; see [Heartbeat](glossary.md#heartbeat)), it checks whether the client is gone or its token is no longer valid; if both are fine, it sends `": ping"`. A line that starts with `:` is a comment in SSE, so the browser ignores it, but proxies see traffic and do not close the idle connection. `finally` removes the queue, so a closed tab stops getting events.
 
@@ -234,7 +235,7 @@ FUNCTION _send(ev):
             REMOVE q from subs       // the slow tab reconnects and gets a snapshot
 ```
 
-Real code: [apps/server/src/simp_server/server.py](../../apps/server/src/simp_server/server.py), method `Run._send`.
+Real code: [apps/server/src/simp_server/run.py](../../apps/server/src/simp_server/run.py), method `Run._send`.
 
 Each queue holds at most `QUEUE_MAX` (1000) events. `put_nowait` never waits. If a queue is full, the server removes it from `subs`. The SSE loop above then sends what is left and ends. The browser reconnects with `Last-Event-ID` and gets the missed durable events plus a fresh snapshot. The run never waits for a tab. This fixes the slow-tab break.
 
@@ -256,7 +257,7 @@ IF c is Prompt, FollowUp or Steer:
         session.follow_up(c.text)
 ```
 
-Real code: [apps/server/src/simp_server/server.py](../../apps/server/src/simp_server/server.py), method `Run.command`.
+Real code: [apps/server/src/simp_server/run.py](../../apps/server/src/simp_server/run.py), method `Run.command`.
 
 "Busy" means the state is `running`, `waiting_approval` or `aborting`. If the run is idle, any text starts a new run. If it is busy, the text goes into the agent's steering or follow-up queue ([09](09-steering.md)), and a `Prompt` while busy becomes a follow-up. At most `MAX_QUEUED` (20) messages can wait; one more gets `429`, so a stuck button cannot fill memory.
 
@@ -285,7 +286,7 @@ FUNCTION approve(call):     // ask every tab, wait for a decision. Abort cancels
     ...
 ```
 
-Real code: [apps/server/src/simp_server/server.py](../../apps/server/src/simp_server/server.py), method `Run.approve`.
+Real code: [apps/server/src/simp_server/run.py](../../apps/server/src/simp_server/run.py), method `Run.approve`.
 
 It creates a **[future](glossary.md#future)**: an asyncio object that a task can wait on until someone else sets its value. It sends a durable `approval_request` to every tab and waits. The answer comes in as an `Approve` command:
 
@@ -296,7 +297,7 @@ ELSE IF c is Approve:
     set answer to c.decision            // approve() wakes up
 ```
 
-Real code: [apps/server/src/simp_server/server.py](../../apps/server/src/simp_server/server.py), method `Run.command`.
+Real code: [apps/server/src/simp_server/run.py](../../apps/server/src/simp_server/run.py), method `Run.command`.
 
 The `call_id` must match the pending call. A second tab that clicks late gets `409`, so one call is never answered twice. Why an error and not a silent ignore? The late tab must learn its click did nothing; it then shows the `approval_resolved` event that is already on its way. The decision is `"allow"`, `"deny"` or `"always"` (`Decision` in `protocol.py`).
 
