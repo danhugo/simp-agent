@@ -14,7 +14,7 @@ import { Admin } from "./Admin";
 import { Apps } from "./Apps";
 import { Persona, loadSavedSkin } from "./Persona";
 import type { SessionInfo } from "./protocol.gen";
-import { initialState, reduce, type ServerEvent } from "./state";
+import { initialState, prepend, reduce, type ServerEvent } from "./state";
 
 export default function App() {
   const [token, setTok] = useState(() => {
@@ -211,6 +211,29 @@ function Main({ onLogout, onTheme, theme }: { onLogout: () => void; onTheme: () 
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  // the older part of the open chat, a page at a time (the stream sends only its last turns): first a few pages
+  // right away, then more as the user scrolls up near them
+  const loadingOlder = useRef(false);
+  const sidRef = useRef(sid);
+  sidRef.current = sid;
+  const loadOlder = useCallback(async (more = 0) => {
+    const s = ref.current, at = sid;
+    if (!at || !s.firstSeq || loadingOlder.current) return;
+    loadingOlder.current = true;
+    try {
+      const page = await api.history(at, s.firstSeq);
+      if (sidRef.current !== at || ref.current.firstSeq !== s.firstSeq) return;  // switched chats meanwhile
+      ref.current = prepend(ref.current, page.events, page.first_seq);
+      setState(ref.current);
+    } catch (e) {
+      guard(e);
+      return;
+    } finally {
+      loadingOlder.current = false;
+    }
+    if (more > 0) loadOlder(more - 1);
+  }, [sid, guard]);
+
   const lastSid = useRef(sid);
   useEffect(() => {
     // write the hash only when the app itself changed sid, never with a stale value on mount
@@ -227,8 +250,13 @@ function Main({ onLogout, onTheme, theme }: { onLogout: () => void; onTheme: () 
         alertUser(ref.current.title || "New chat", ev.state, notifyRef.current);
       }
     };
-    return subscribe(sid, () => ref.current.lastSeq, apply, setConn, onLogout);
-  }, [sid, refresh, onLogout]);
+    let opened = false;
+    const applyAll = (ev: ServerEvent) => {
+      apply(ev);
+      if (ev.type === "snapshot" && !opened) { opened = true; loadOlder(1); }  // 2 older pages before any scrolling
+    };
+    return subscribe(sid, () => ref.current.lastSeq, applyAll, setConn, onLogout);
+  }, [sid, refresh, onLogout, loadOlder]);
 
   const create = async () => {
     if (creatingRef.current) return;
@@ -280,7 +308,7 @@ function Main({ onLogout, onTheme, theme }: { onLogout: () => void; onTheme: () 
         sessions={sessions} loaded={loaded} confirm={confirm} setConfirm={setConfirm} remove={remove} theme={theme} onTheme={onTheme} onLogout={onLogout} />
       {sid ? (
         <>
-          <Chat sid={sid} created={sessions.find((x) => x.id === sid)?.created} state={state} conn={conn} onError={guard} onToggleFiles={() => { setFilesFocus(undefined); setShowFiles(!showFiles); }} filesOpen={showFiles}
+          <Chat onOlder={() => loadOlder()} sid={sid} created={sessions.find((x) => x.id === sid)?.created} state={state} conn={conn} onError={guard} onToggleFiles={() => { setFilesFocus(undefined); setShowFiles(!showFiles); }} filesOpen={showFiles}
             onOpenFile={(p) => { setFilesFocus(p); setShowFiles(true); }} onPreviewFile={setPreview}
             notify={notify} onToggleNotify={toggleNotify} menuButton={menu}
             firstPrompt={first?.sid === sid ? first.text : undefined} />

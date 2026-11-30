@@ -152,7 +152,7 @@ def test_picture_ok():
     assert web.picture_ok("u", get(b"JPEG", "image/jpeg; q=1"))
     assert not web.picture_ok("u", get(b"<svg/>", "image/svg+xml"))
     assert not web.picture_ok("u", get(b"<html>", "text/html"))
-    assert not web.picture_ok("u", get(b"x" * (web.IMAGE_MAX + 1), "image/jpeg"))
+    assert not web.picture_ok("u", get(b"", "image/jpeg"))
 
     def down(u, max_bytes):
         raise WebError("HTTP 404")

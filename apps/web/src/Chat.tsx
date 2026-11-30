@@ -17,6 +17,7 @@ interface Props {
   sid: string;
   created?: number;
   state: ChatState;
+  onOlder?: () => void;  // load the next older page of the chat (the top was reached)
   conn: ConnStatus;
   onError: (e: unknown) => void;
   onToggleFiles: () => void;
@@ -52,7 +53,7 @@ export function pastedImages(e: React.ClipboardEvent): File[] {
     new File([f], `pasted-${stamp}${all.length > 1 ? `-${i + 1}` : ""}.${f.type.split("/")[1].replace("jpeg", "jpg").replace(/\+.*/, "")}`, { type: f.type }));
 }
 
-export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesOpen = false, onOpenFile, onPreviewFile, notify, onToggleNotify, menuButton, firstPrompt }: Props) {
+export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesOpen = false, onOpenFile, onPreviewFile, notify, onToggleNotify, menuButton, firstPrompt, onOlder }: Props) {
   const busy = state.runState !== "idle" && state.runState !== "error";
   // the mascot's face after a run: a happy hop when it finishes, turned aside when stopped, sad on error
   const [after, setAfter] = useState<Mood>("idle");
@@ -100,6 +101,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
   const stick = useRef(true);
   const [away, setAway] = useState(false);
   const seen = useRef(0);
+  const shown = useRef({ top: 0, height: 0 });  // first item and content height at the last render
   useEffect(() => { stick.current = true; setAway(false); seen.current = 0; }, [sid]);
   useLayoutEffect(() => {
     const el = log.current;
@@ -107,13 +109,18 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
     const n = state.items.length;
     if (n > seen.current && state.items[n - 1]?.kind === "user") stick.current = true;  // the user just sent something
     seen.current = n;
+    // an older page came in above: keep what the user is looking at where it was
+    const top = state.items[0]?.seq ?? 0;
+    if (top !== shown.current.top && shown.current.top && !stick.current) el.scrollTop += el.scrollHeight - shown.current.height;
     if (stick.current) el.scrollTop = el.scrollHeight;
+    shown.current = { top, height: el.scrollHeight };
   }, [sid, state.items, f.text, f.thinking, state.toolOutputs, state.results, state.pending, steers]);
   const onScroll = () => {
     const el = log.current!;
     const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
     stick.current = near;
     setAway(!near);
+    if (el.scrollTop < 2 * el.clientHeight) onOlder?.();  // nearing the top: the next older page
   };
   const toBottom = () => {
     const el = log.current!;

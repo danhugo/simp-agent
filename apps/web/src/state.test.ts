@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canContinue, initialState, reduce, type ServerEvent } from "./state";
+import { canContinue, initialState, prepend, reduce, type ServerEvent } from "./state";
 
 const run = (evs: ServerEvent[], s = initialState()) => evs.reduce(reduce, s);
 const td = (offset: number, delta: string, msg_id = "m1"): ServerEvent => ({ type: "text_delta", msg_id, offset, delta });
@@ -39,7 +39,7 @@ describe("snapshot apply", () => {
     // reconnect: server re-sends nothing (seq 1 seen), then a snapshot with more text than we saw
     const s = run([
       { type: "user_message", seq: 1, text: "hi" },
-      { type: "snapshot", parallel_tools: [], run_started: null, server_now: 0, last_seq: 1, run_state: "running", pending_approval: null, title: "",
+      { type: "snapshot", parallel_tools: [], first_seq: 0, run_started: null, server_now: 0, last_seq: 1, run_state: "running", pending_approval: null, title: "",
         in_flight: { msg_id: "m1", thinking: "t", text: "Let me look", tool_outputs: { c1: "out" } } },
       td(8, "look"), // stale, already in the snapshot
       td(11, " here"),
@@ -51,7 +51,7 @@ describe("snapshot apply", () => {
   });
 
   it("restores a pending approval after reload", () => {
-    const s = run([{ type: "snapshot", parallel_tools: [], run_started: null, server_now: 0, last_seq: 5, run_state: "waiting_approval", title: "", in_flight:
+    const s = run([{ type: "snapshot", parallel_tools: [], first_seq: 0, run_started: null, server_now: 0, last_seq: 5, run_state: "waiting_approval", title: "", in_flight:
       { msg_id: null, thinking: "", text: "", tool_outputs: {} },
       pending_approval: { call_id: "call_1", tool: "bash", args: { command: "ls" } } }]);
     expect(s.pending?.call_id).toBe("call_1");
@@ -63,7 +63,7 @@ describe("snapshot apply", () => {
 });
 
 describe("title, continue", () => {
-  const snap = (title: string): ServerEvent => ({ type: "snapshot", parallel_tools: [], run_started: null, server_now: 0, last_seq: 0, run_state: "idle",
+  const snap = (title: string): ServerEvent => ({ type: "snapshot", parallel_tools: [], first_seq: 0, run_started: null, server_now: 0, last_seq: 0, run_state: "idle",
     pending_approval: null, title, in_flight: { msg_id: null, thinking: "", text: "", tool_outputs: {} } });
 
   it("takes title from the snapshot, then live events", () => {
@@ -86,9 +86,22 @@ describe("title, continue", () => {
 describe("run timer", () => {
   it("keeps the server's run start (on this clock), so a remount keeps counting", () => {
     const now = Date.now();
-    const s = run([{ type: "snapshot", parallel_tools: [], run_started: (now - 90_000 - 5_000) / 1000, server_now: (now - 5_000) / 1000, last_seq: 1,
+    const s = run([{ type: "snapshot", parallel_tools: [], first_seq: 0, run_started: (now - 90_000 - 5_000) / 1000, server_now: (now - 5_000) / 1000, last_seq: 1,
       run_state: "running", pending_approval: null, title: "", in_flight: { msg_id: null, thinking: "", text: "", tool_outputs: {} } }]);
     expect(Math.round((now - s.runStarted!) / 1000)).toBe(90);  // the server clock is 5 s behind: lined up
     expect(run([{ type: "run_state", seq: 2, state: "idle", started: null }]).runStarted).toBeNull();
+  });
+});
+
+describe("older pages", () => {
+  it("puts an older page above, keeps the stream's place", () => {
+    let s = { ...initialState(), firstSeq: 3 };
+    s = reduce(s, { type: "user_message", seq: 3, text: "new" } as ServerEvent);
+    s = prepend(s, [
+      { type: "user_message", seq: 1, text: "old" },
+      { type: "user_message", seq: 3, text: "dup" },  // already shown: ignored
+    ] as ServerEvent[], 0);
+    expect(s.items.map((i) => i.kind === "user" && i.text)).toEqual(["old", "new"]);
+    expect([s.firstSeq, s.lastSeq]).toEqual([0, 3]);
   });
 });

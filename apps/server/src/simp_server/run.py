@@ -183,13 +183,27 @@ class Run:
         tools = (a.get_tools() if getattr(a, "get_tools", None) else getattr(a, "tools", None)) or []
         return sorted(t.name for t in tools if getattr(t, "parallel", False))
 
-    def subscribe(self, after: int) -> tuple[list[dict], asyncio.Queue]:
-        """Missed durable events, then a snapshot, then live. No await here, so nothing slips in between."""
+    def page_start(self, before: int, turns: int) -> int:
+        """The seq the page of the last `turns` user turns before `before` begins at (0 = the chat's start)."""
+        starts = [e["seq"] for e in self.log if e["type"] == "user_message" and e["seq"] < before]
+        return starts[-turns] if len(starts) > turns else 0
+
+    def history(self, before: int, turns: int) -> tuple[list[dict], int]:
+        """An older page of the chat: its durable events and the seq it begins at."""
+        start = self.page_start(before, turns)
+        return [e for e in self.log if start <= e["seq"] < before], start
+
+    def subscribe(self, after: int, tail: int = 0) -> tuple[list[dict], asyncio.Queue]:
+        """Missed durable events, then a snapshot, then live. No await here, so nothing slips in between.
+        tail: a fresh client (after=0) gets only the last `tail` user turns; it asks for older ones (history)."""
         q = asyncio.Queue(QUEUE_MAX)
         self.subs.add(q)
+        first = self.page_start(self.seq + 1, tail) if tail and not after else 0
+        if first:
+            after = first - 1
         snap = p.Snapshot(last_seq=self.seq, run_state=self.state, in_flight=self.inflight, pending_approval=self.pending,
                           title=self.info.title, run_started=self.run_start if self.busy else None, server_now=time.time(),
-                          parallel_tools=self.parallel_tools())
+                          parallel_tools=self.parallel_tools(), first_seq=first)
         return [*(e for e in self.log if e["seq"] > after), snap.model_dump()], q
 
     async def on_event(self, e: dict) -> None:

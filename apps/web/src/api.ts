@@ -98,6 +98,8 @@ export const api = {
     call(`/api/sessions/${sid}/office/cells`, json({ path, edits })),
   logout: () => call("/api/logout", { method: "POST" }),
   hello: () => call("/api/hello", json({ type: "hello", protocol_version: 1 })),
+  history: async (sid: string, before: number, turns = 10): Promise<{ events: ServerEvent[]; first_seq: number }> =>
+    (await call(`/api/sessions/${sid}/history?before=${before}&turns=${turns}`)).json(),
   sessions: async (): Promise<SessionInfo[]> => (await call("/api/sessions")).json(),
   newSession: async (profile: string): Promise<SessionInfo> => (await call("/api/sessions", json({
     profile, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -159,6 +161,9 @@ export const api = {
   exportMemories: async (): Promise<Blob> => (await call("/api/memories/export")).blob(),
 };
 
+/** user turns a freshly opened chat gets at first; older ones load in pages (api.history) */
+const TAIL = 10;
+
 export type ConnStatus = "connecting" | "live" | "reconnecting";
 
 /**
@@ -175,7 +180,7 @@ export function subscribe(
     for (let attempt = 0; !ctl.signal.aborted; attempt++) {
       onStatus(attempt ? "reconnecting" : "connecting");
       try {
-        const r = await call(`/api/sessions/${sid}/events`, {
+        const r = await call(`/api/sessions/${sid}/events?tail=${TAIL}`, {
           signal: ctl.signal, headers: { "Last-Event-ID": String(lastSeq()) },
         });
         const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
