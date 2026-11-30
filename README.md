@@ -6,7 +6,11 @@
 
 Your own AI assistant — one that knows you, works the way you do, and feels like yours.
 
-[Website](https://danhugo.github.io/simp-agent/) · [License](LICENSE)
+[![Tests](https://github.com/danhugo/simp-agent/actions/workflows/test.yml/badge.svg)](https://github.com/danhugo/simp-agent/actions/workflows/test.yml)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/danhugo/simp-agent?style=flat)](https://github.com/danhugo/simp-agent/stargazers)
+
+[Website](https://danhugo.github.io/simp-agent/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Self-host](#self-host) · [Contributing](CONTRIBUTING.md)
 
 <br>
 
@@ -39,16 +43,66 @@ Your own AI assistant — one that knows you, works the way you do, and feels li
 
 <a href="docs/assets/moods-film.mp4"><img src="docs/assets/moods-film.gif" width="720" alt="Simp follows the pointer, thinks, asks, cheers, overheats, stops, then naps on the message box until you type"></a>
 
-## Run it on your machine
+## Quick start
 
-You need [uv](https://docs.astral.sh/uv/) and [pnpm](https://pnpm.io/installation).
+You need [uv](https://docs.astral.sh/uv/) and [pnpm](https://pnpm.io/installation). [Docker](https://docs.docker.com/get-docker/) is optional: with it, the agent runs its code in a container.
 
 ```sh
 git clone https://github.com/danhugo/simp-agent && cd simp-agent && make setup
 ```
 
 It asks for an Anthropic API key (press Enter to try a fake model with no key), then prints a link to open.
-Your settings and keys live in `~/.simp-server`.
+After the first run, start it again with `make dev`.
+
+## How it works
+
+```
+ Browser (apps/web)  ──HTTP/SSE──▶  simp-server (apps/server)  ──▶  LLM provider
+  React + Vite                        FastAPI, sessions, memory,       (Anthropic, OpenAI…)
+                                      skills, MCP connections
+                                              │
+                                              ▼
+                                      Sandbox per user  ◀──▶  Workspace files
+                                      (Docker locally, E2B in prod)   (disk, S3 / R2)
+```
+
+| Folder | What lives there |
+|---|---|
+| [`packages/simp_agent`](packages/simp_agent) | The agent library: model providers, agent loop, tools, sessions, plugins (memory, MCP) |
+| [`apps/server`](apps/server) | `simp-server`: HTTP API (`routes/`), sandboxes, workspace, skills library, admin CLI |
+| [`apps/web`](apps/web) | The web app: chat, files, persona, memory, skills, admin |
+| [`apps/cli`](apps/cli) | `simp`: the same agent in your terminal |
+| [`evals`](evals) | Task suite to measure the agent end to end |
+| [`deploy`](deploy) | Example production config (`settings.toml`, `.env`) |
+
+The library is layered (`ai` ← `agent` ← `coding` ← `session` ← `plugins`), and a test keeps it that way.
+More detail: [docs/operations.md](docs/operations.md#layout).
+
+## Configuration
+
+Everything that differs between machines lives in `~/.simp-server` (or `$SIMP_SERVER_HOME`), never in code:
+
+- `settings.toml`: model profiles, sandbox, workspace storage, budgets, allowed emails
+- `.env`: secrets (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `E2B_API_KEY`, `TAVILY_API_KEY`, `GOOGLE_CLIENT_ID`…)
+
+See [deploy/settings.prod.example.toml](deploy/settings.prod.example.toml), [deploy/env.example](deploy/env.example)
+and the full reference in [docs/operations.md](docs/operations.md).
+
+## Self-host
+
+Releases ship as Docker images on GHCR. On your server:
+
+```sh
+# put settings.toml and .env in /srv/simp, and DOMAIN=your.domain in .env next to docker-compose.yml
+docker compose pull && docker compose up -d
+```
+
+Caddy serves the web app with HTTPS. Sign-in is Google only, for the emails you allow.
+Sandbox, storage, backups and admin commands: [docs/operations.md](docs/operations.md).
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
