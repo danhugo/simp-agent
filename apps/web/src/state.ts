@@ -4,7 +4,7 @@ import type {
 
 export type ServerEvent = Protocol["event"];
 
-export type Item =
+type Item =
   | { kind: "user"; seq: number; text: string }
   | { kind: "assistant"; seq: number; msg: AssistantMessage }
   | { kind: "notice"; seq: number; level: Notice["level"]; text: string };
@@ -36,7 +36,7 @@ export const initialState = (): ChatState => ({
 });
 
 /** Append `delta` only when it starts exactly at the end of `cur`; anything else is a dup or a gap. */
-export function appendAt(cur: string, offset: number, delta: string): string {
+function appendAt(cur: string, offset: number, delta: string): string {
   return offset === cur.length ? cur + delta : cur;
 }
 

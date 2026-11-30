@@ -2,7 +2,7 @@
 "slow ..." -> 40 slow chunks; "tool ..." -> a bash call (needs approval); a tool result -> "Tool said: ..."; else echo.
 A title request (system prompt "Name this conversation...") -> "Fake title".
 Load-test mode (only when SIMP_FAKE_TOKENS is set): any user prompt streams SIMP_FAKE_TOKENS tokens ("tok ")
-after SIMP_FAKE_TTFT seconds, at SIMP_FAKE_TPS tokens/sec. See apps/server/scripts/loadtest.py."""
+after SIMP_FAKE_TTFT seconds, at SIMP_FAKE_TPS tokens/sec. The load-test script is apps/server/scripts/loadtest.py on the `archive` branch."""
 
 from __future__ import annotations
 

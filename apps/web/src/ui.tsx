@@ -172,9 +172,9 @@ export function useEffort(): [Effort, (e: Effort) => void] {
   useEffect(() => { effortSubs.add(setE); return () => { effortSubs.delete(setE); }; }, []);
   return [e, (v) => { effortNow = v; try { localStorage.setItem("simp.effort", v); } catch { /* private mode */ } effortSubs.forEach((f) => f(v)); }];
 }
-export const EFFORT_LABEL = { low: "Quick", medium: "Careful", high: "Deep" } as const;
+const EFFORT_LABEL = { low: "Quick", medium: "Careful", high: "Deep" } as const;
 /** The thinking switch shown under the models in the model picker. */
-export function EffortSwitch() {
+function EffortSwitch() {
   const [effort, setEffort] = useEffort();
   return (
     <div className="think-box">

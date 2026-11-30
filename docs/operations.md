@@ -398,15 +398,8 @@ its first reply; it counts toward usage and budgets, and a failed or refused cal
 ### Running as a service (macOS launchd)
 
 Logs are JSON lines on stderr (`{"ts", "level", "msg", "run_id", "session", "user", ...}`).
-```sh
-for p in server backup; do
-  sed "s#__REPO__#$PWD#g; s#__HOME__#$HOME#g" deploy/launchd/com.simp.$p.plist > ~/Library/LaunchAgents/com.simp.$p.plist
-  launchctl load ~/Library/LaunchAgents/com.simp.$p.plist
-done
-```
-`com.simp.server` keeps the server up on :8766 with `SIMP_SANDBOX=docker` (log: `~/.simp-server/server.log`);
-`com.simp.backup` runs a backup every day at 03:00 into `~/.simp-server/backups`, keeping the newest 14 (`--keep`).
-`server.log` is not rotated by launchd; rotate it with `newsyslog` or truncate it now and then.
+Production runs in Docker (see `docs/deploy-plan.md`). The old macOS launchd files (`deploy/launchd/`) moved to the
+[`archive` branch](https://github.com/danhugo/simp-agent/tree/archive/deploy/launchd).
 
 ### Memory
 Every chat has memory, stored in the `memories` table of `simp.db` (so `simp-server backup` covers it). Each user has one

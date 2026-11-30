@@ -47,7 +47,7 @@ function PendingFile({ file, onRemove, disabled }: { file: File; onRemove: () =>
 }
 
 /** the pictures in a paste, renamed "pasted-<time>.<ext>" so they don't overwrite each other */
-export function pastedImages(e: React.ClipboardEvent): File[] {
+function pastedImages(e: React.ClipboardEvent): File[] {
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
   return [...e.clipboardData.files].filter((f) => f.type.startsWith("image/")).map((f, i, all) =>
     new File([f], `pasted-${stamp}${all.length > 1 ? `-${i + 1}` : ""}.${f.type.split("/")[1].replace("jpeg", "jpg").replace(/\+.*/, "")}`, { type: f.type }));

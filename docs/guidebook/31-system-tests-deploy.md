@@ -22,9 +22,9 @@ Code in this chapter (commit `2fc2776`):
 
 - `apps/server/src/simp_server/fakellm.py` — `stream` (the fake model)
 - `apps/web/e2e/serve.sh`, `apps/web/e2e/app.spec.ts`, `apps/web/e2e/accounts.spec.ts`, `apps/web/e2e/admin.spec.ts`, `apps/web/e2e/preview.spec.ts`, `apps/web/playwright.config.ts` — the end-to-end tests
-- `apps/server/src/simp_server/fake.py`, `apps/web/e2e/fake_reload.py` — an older fake server and its manual check
+- `apps/server/src/simp_server/fake.py`, `apps/web/e2e/fake_reload.py` (now on the `archive` branch) — an older fake server and its manual check
 - `apps/server/src/simp_server/ops.py` — `JsonFormatter`, `setup_logging`, `backup`
-- `deploy/launchd/com.simp.server.plist`, `deploy/launchd/com.simp.backup.plist` — the macOS services
+- `deploy/launchd/com.simp.server.plist`, `deploy/launchd/com.simp.backup.plist` — the macOS services (now on the [`archive` branch](https://github.com/danhugo/simp-agent/tree/archive/deploy/launchd))
 - `apps/server/tests/test_ops.py` — the logging and backup tests
 
 ## Problem
@@ -208,7 +208,7 @@ From the command line, it is `simp-server backup --to DIR --keep N`. To restore,
 
 ### launchd: run it as a service on a Mac
 
-[launchd](glossary.md#launchd) is the macOS service manager. It starts programs at login, restarts them if they die, and runs jobs on a timer. You describe a job in a `.plist` file (an XML file of keys and values). `deploy/launchd/` has two.
+[launchd](glossary.md#launchd) is the macOS service manager. It starts programs at login, restarts them if they die, and runs jobs on a timer. You describe a job in a `.plist` file (an XML file of keys and values). `deploy/launchd/` had two; they now live on the [`archive` branch](https://github.com/danhugo/simp-agent/tree/archive/deploy/launchd), because production runs in Docker.
 
 `com.simp.server.plist` keeps the server running. These are the keys that matter:
 

@@ -6,7 +6,7 @@ import { Mascot3D } from "./Mascot3D";
 type Fields = { name: string; description: string; level: MemoryItem["level"]; content: string };
 const PAGE = 50;
 /** Importance as a rank: 5 Diamond (always kept in Simp's prompt) down to 1 Bronze. */
-export const RANK: Record<MemoryItem["level"], string> = { 5: "Diamond", 4: "Platinum", 3: "Gold", 2: "Silver", 1: "Bronze" };
+const RANK: Record<MemoryItem["level"], string> = { 5: "Diamond", 4: "Platinum", 3: "Gold", 2: "Silver", 1: "Bronze" };
 const LEVELS = [5, 4, 3, 2, 1] as const;
 const DIAMOND_TIP = "Diamond: always kept in Simp's mind";
 /** 0 = all levels. */

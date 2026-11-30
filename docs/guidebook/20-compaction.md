@@ -188,6 +188,6 @@ The summary call is slow. If the user types a steer during it, the steer is not 
 
 ## Can I compact by hand?
 
-Yes. An app can ask for it at any time, like the CLI's `/compact` command ([24](24-cli.md)). To see what summary a real model writes for a saved session, run `apps/cli/scripts/replay_compaction.py`.
+Yes. An app can ask for it at any time, like the CLI's `/compact` command ([24](24-cli.md)). To see what summary a real model writes for a saved session, run `apps/cli/scripts/replay_compaction.py` from the [`archive` branch](https://github.com/danhugo/simp-agent/tree/archive/apps/cli/scripts).
 
 **Builds on:** [17 Session](17-session.md) · [18 Plugins](18-plugins.md) · [19 Retry](19-retry.md) · **Next:** [21 Context overflow](21-overflow.md)

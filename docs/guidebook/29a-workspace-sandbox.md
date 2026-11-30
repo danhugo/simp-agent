@@ -16,7 +16,7 @@ flowchart LR
 
 *This chapter splits ch 29's sandbox into two parts (marked): where files live, and where commands run. The library does not change.*
 
-Design: [docs/superpowers/2026-11-16-user-sandbox-mount-design.md](../superpowers/2026-11-16-user-sandbox-mount-design.md).
+Design: [docs/superpowers/2026-11-16-user-sandbox-mount-design.md](https://github.com/danhugo/simp-agent/tree/archive/docs/superpowers/2026-11-16-user-sandbox-mount-design.md) (`archive` branch).
 
 Code in this chapter (commits `79faa70`, `76d83ea`):
 
@@ -147,7 +147,7 @@ How "never during a call" is enforced (fixed after review, races found in the fi
 
 ### Why repos are not on `/work`: the benchmark
 
-Git touches many small files and calls `stat` a lot; each one is an HTTP round trip through s3fs. Measured with `apps/server/scripts/bench_git_mount.py --docker` (s3fs to MinIO on the same Mac):
+Git touches many small files and calls `stat` a lot; each one is an HTTP round trip through s3fs. Measured with `apps/server/scripts/bench_git_mount.py --docker` (`archive` branch) (s3fs to MinIO on the same Mac):
 
 | | init+add+commit, 300 files | 2000 files |
 |---|---|---|
