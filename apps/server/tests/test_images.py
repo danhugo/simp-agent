@@ -1,6 +1,6 @@
 """/api/image: serves only picture links this server signed, fetched on demand (nothing kept)."""
 from simp_server import web_tools
-from simp_server.server import image_link
+from simp_server.preview import image_link
 
 from .test_accounts import accounts_app, client
 
@@ -23,7 +23,7 @@ async def test_image_proxy_only_signed_links(tmp_path, monkeypatch):
 def test_shrink_picture():
     import io
     from PIL import Image
-    from simp_server.server import shrink_picture
+    from simp_server.preview import shrink_picture
     buf = io.BytesIO()
     Image.new("RGB", (2000, 1000), "red").save(buf, "PNG")
     small, ctype = shrink_picture(buf.getvalue(), "image/png", 400)
@@ -32,7 +32,7 @@ def test_shrink_picture():
 
 
 def test_cell_prop():
-    from simp_server.server import cell_prop
+    from simp_server.preview import cell_prop
     assert cell_prop("") == {"value": ""}
     assert cell_prop("=SUM(B2:B9)") == {"formula": "SUM(B2:B9)"}
     assert cell_prop("120,000,000") == {"value": "120000000"}
@@ -42,7 +42,7 @@ def test_cell_prop():
 
 
 async def test_user_edits_reach_the_agent_once():
-    from simp_server.server import UserEdits
+    from simp_server.preview import UserEdits
     u = UserEdits()
     assert await u.before_agent_start({}) == {}
     u.notes.append("a.xlsx Sheet1!B3 set to '5'")
@@ -52,7 +52,7 @@ async def test_user_edits_reach_the_agent_once():
 
 
 def test_edit_script_carries_the_page_nonce():
-    from simp_server.server import cells_of, with_edit_script
+    from simp_server.preview import cells_of, with_edit_script
     page = (b'<html><head><meta http-equiv="Content-Security-Policy" content="script-src \'nonce-abc123\' '
             b'\'strict-dynamic\'"></head><body><table></table></body></html>')
     out = with_edit_script(page, {"S!A1": {"t": "String", "v": "</script><b>"}})
@@ -69,7 +69,7 @@ def test_edit_script_carries_the_page_nonce():
 
 def test_edit_op():
     from simp_server.protocol import CellEdit
-    from simp_server.server import edit_op
+    from simp_server.preview import edit_op
     assert edit_op(CellEdit(cell="/S/B3", text="=A1*2")) == {"command": "set", "path": "/S/B3", "props": {"formula": "A1*2"}}
     assert edit_op(CellEdit(cell="/S/col[C]", width="96pt")) == {"command": "set", "path": "/S/col[C]", "props": {"width": "96pt"}}
     assert edit_op(CellEdit(cell="/S/row[5]", height="30.5pt"))["props"] == {"height": "30.5pt"}

@@ -1,0 +1,109 @@
+"""Health, Google sign-in, /api/me, the signed picture proxy, hello, profiles and models."""
+
+from __future__ import annotations
+
+import asyncio
+import hmac
+import html
+import logging
+
+import httpx
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+
+from . import protocol as p
+from . import web_tools
+from .connections import STATE_TTL
+from .preview import image_sig, shrink_picture
+from .prompts import OAUTH_COOKIE
+
+log = logging.getLogger("simp_server")
+
+
+def mount(app: FastAPI, settings: dict, mgr, store, user, ready, check_sandbox) -> None:
+    @app.get("/api/healthz")  # no auth: process alive, no external calls
+    async def healthz():
+        return {"ok": True}
+
+    @app.get("/api/readyz")  # no auth: dependencies, cached ~30 s
+    async def readyz():
+        ok, result = await ready()
+        return JSONResponse(result, status_code=200 if ok else 503)
+
+    @app.get("/api/auth/google/start")  # no auth: the login page links here; Google is the only web sign-in
+    async def google_start():
+        try:
+            url, nonce = mgr.conns.login_start()
+        except RuntimeError as e:
+            raise HTTPException(503, str(e)) from None
+        r = RedirectResponse(url, 302)
+        r.set_cookie(OAUTH_COOKIE, nonce, max_age=STATE_TTL, httponly=True, samesite="lax", path="/api/auth/google",
+                     secure=settings.get("public_url", "").startswith("https"))
+        return r
+
+    @app.get("/api/auth/google/callback")
+    async def google_callback(request: Request, state: str = "", code: str = "", error: str = ""):
+        try:
+            if error or not code:
+                raise ValueError(error or "no code")
+            email = await mgr.conns.login_callback(code, state, request.cookies.get(OAUTH_COOKIE, ""))
+        except PermissionError as e:
+            return HTMLResponse(html.escape(str(e)), status_code=403)
+        except (ValueError, RuntimeError, httpx.HTTPError) as e:
+            log.warning("google sign-in failed: %s", type(e).__name__ if isinstance(e, httpx.HTTPError) else e)
+            return HTMLResponse("Google sign-in failed. Please try again.", status_code=400)
+        if email.lower() not in {e.lower() for e in settings.get("allowed_emails", [])}:
+            return HTMLResponse(f"{html.escape(email)} is not allowed to use this server. "
+                                "Ask the admin to add it to allowed_emails.", status_code=403)
+        if not await store.name_taken(email.lower()) and (err := check_sandbox(settings, await store.count_users() + 1)):
+            return HTMLResponse(html.escape(err), status_code=409)
+        if (token := await store.google_login(email.lower())) is None:
+            return HTMLResponse("This account is revoked. Ask the admin.", status_code=403)
+        r = RedirectResponse(f"{settings.get('web_url', 'http://localhost:5173/')}#login={token}", 302)
+        r.delete_cookie(OAUTH_COOKIE, path="/api/auth/google")
+        return r
+
+    @app.post("/api/logout")
+    async def logout(request: Request, u=Depends(user)):
+        await store.logout(request.headers["authorization"][7:])
+        return {"ok": True}
+
+    @app.get("/api/me")
+    async def me(u=Depends(user)):
+        return {"name": u["name"]}
+
+    IMAGE_MAX = web_tools.IMAGE_MAX
+
+    @app.get("/api/image")  # no auth (an <img> sends no token): only picture URLs this server signed (see image_link)
+    async def image(u: str, s: str = "", w: int = 0):
+        """A picture of an answer, fetched by the server: many sites refuse hotlinked pictures, and the viewer's
+        browser never contacts them. Nothing is kept; the browser caches it."""
+        if not hmac.compare_digest(s, image_sig(mgr.image_key, u)):
+            return Response(status_code=404)
+        try:
+            _, ctype, body = await asyncio.to_thread(web_tools.http_get, u, max_bytes=IMAGE_MAX + 1)
+        except web_tools.WebError:
+            return Response(status_code=502)
+        if len(body) > IMAGE_MAX:  # cut off, it would show half a picture: the page tries its next one
+            return Response(status_code=413)
+        ctype = ctype.split(";")[0].strip().lower()
+        if not ctype.startswith("image/") or ctype == "image/svg+xml":
+            return Response(status_code=415)
+        if 0 < w < 4000:  # a card: a small copy (a 1.5 MB original becomes tens of KB); the large view asks without w
+            body, ctype = await asyncio.to_thread(shrink_picture, body, ctype, w)
+        return Response(body, media_type=ctype, headers={"Cache-Control": "private, max-age=604800",
+                                                         "X-Content-Type-Options": "nosniff"})
+
+    @app.post("/api/hello")
+    def hello(h: p.Hello):
+        r = p.check_hello(h)
+        return JSONResponse(r.model_dump(), status_code=400 if isinstance(r, p.HelloError) else 200)
+
+    @app.get("/api/profiles")
+    async def profiles(u=Depends(user)) -> list[str]:
+        names = list(settings["profiles"])  # the default first: pages start on it
+        return sorted(names, key=lambda n: n != settings.get("default_profile"))
+
+    @app.get("/api/models")
+    async def models(u=Depends(user)) -> dict[str, str]:  # profile name -> model id, for display
+        return {name: pr.get("model", name) for name, pr in settings["profiles"].items()}
