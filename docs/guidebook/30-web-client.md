@@ -23,6 +23,7 @@ Code in this chapter (commit `2fc2776`):
 - `apps/web/src/api.ts` — `api`, `subscribe`, `getToken`, `AuthError`
 - `apps/web/src/state.ts` — `ChatState`, `reduce`, `appendAt`, `canContinue`
 - `apps/web/src/App.tsx`, `apps/web/src/Chat.tsx`, `apps/web/src/Files.tsx` — the screens
+- `apps/web/src/Markdown.tsx` (answer text), `apps/web/src/Tools.tsx` (tool cards), `apps/web/src/ui.tsx` (shared small parts) — pieces the chat screen uses
 - `apps/web/src/protocol.gen.ts` — protocol types made from the server ([25](25-server-run.md))
 - `apps/web/src/state.test.ts` — unit tests for the reducer
 

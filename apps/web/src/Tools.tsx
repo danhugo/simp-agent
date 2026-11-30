@@ -3,7 +3,8 @@ import { api } from "./api";
 import { IconCheck, IconChevron, IconClose, IconDownload, IconEye, IconFile, IconFolder } from "./icons";
 import type { PendingApproval, ToolCall } from "./protocol.gen";
 import type { ChatState } from "./state";
-import { fmtDuration, type Send, useNow } from "./Chat";
+import type { Send } from "./Chat";
+import { fmtDuration, useNow } from "./ui";
 
 /** Tools that write a file; their `path` argument names it (see simp_agent/coding/tools.py). */
 const FILE_TOOLS = new Set(["write", "edit"]);

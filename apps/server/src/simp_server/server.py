@@ -30,9 +30,8 @@ from . import admin, budget, health, ops, workspace
 from . import routes_apps, routes_auth, routes_files, routes_memory, routes_persona, routes_sessions, routes_skills
 from .quota import Quota
 from .user_skills import UserSkills
-from .connections import providers
 from .prompts import SHUTDOWN_GRACE
-from .run import SessionManager, core_plugins
+from .run import SessionManager, core_plugins, take_keys
 
 log = logging.getLogger("simp_server")
 
@@ -110,23 +109,6 @@ def load_settings(home: Path = HOME) -> dict:
     s.setdefault("default_profile", next(iter(s["profiles"]), None))
     return s
 
-
-def take_keys(settings: dict) -> dict:
-    """Model keys from <data_dir>/.env and the process env. Removed from os.environ so sandboxed commands never see them."""
-    names = ({pr.get("api_key_env") for pr in settings["profiles"].values()} | {"OPENAI_API_KEY", "ANTHROPIC_API_KEY",
-             "SIMP_SECRET_KEY", "E2B_API_KEY", "TAVILY_API_KEY", "ADMIN_EMAILS"} | {settings.get("workspace", dict()).get(k, d) for k, d in (
-             ("access_key_env", "S3_ACCESS_KEY_ID"), ("secret_key_env", "S3_SECRET_ACCESS_KEY"))} | {a.get(k) for a in providers(settings).values() for k in ("client_id_env", "client_secret_env")})
-    keys = dict()
-    f = Path(settings["data_dir"]) / ".env"
-    if f.exists():
-        for line in f.read_text().splitlines():
-            k, sep, v = line.partition("=")
-            if sep and not line.lstrip().startswith("#"):
-                keys[k.strip()] = v.strip().strip("'\"")
-    for n in names - {None}:
-        if n in os.environ:
-            keys.setdefault(n, os.environ.pop(n))
-    return {k: v for k, v in keys.items() if v}  # an empty value is no key
 
 
 # ---- app ------------------------------------------------------------------------------------------------------------

@@ -1,10 +1,9 @@
 import "./chat.css";
-import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, AuthError, errorText, type ConnStatus, type SkillItem } from "./api";
-import { Badge, chatName, ModelPicker } from "./ui";
+import { Badge, chatName, CopyButton, fmtDuration, ModelPicker, savedEffort, useEffort, useNow } from "./ui";
 import {
-  IconArrowDown, IconArrowUp, IconBell, IconCheck, IconChevron, IconClose, IconCompact, IconCopy, IconFile, IconFolder, IconMore, IconPlus, IconRefresh,
+  IconArrowDown, IconArrowUp, IconBell, IconCheck, IconChevron, IconClose, IconCompact, IconFile, IconFolder, IconMore, IconPlus, IconRefresh,
   IconStop, IconWand, IconX,
 } from "./icons";
 import type { ToolCall } from "./protocol.gen";
@@ -292,89 +291,6 @@ function MoreMenu({ actions }: { actions: Action[] }) {
   );
 }
 
-function useCopy(): [boolean, (t: string) => void] {
-  const [done, setDone] = useState(false);
-  const timer = useRef<number>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = (t: string) => navigator.clipboard?.writeText(t).then(() => {
-    setDone(true);
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setDone(false), 1500);
-  }, () => {});
-  return [done, copy];
-}
-
-export function CopyButton({ text, label = "Copy", className = "icon-btn" }: { text: () => string; label?: string; className?: string }) {
-  const [done, copy] = useCopy();
-  return (
-    <button type="button" className={className} aria-label={done ? "Copied" : label} title={done ? "Copied" : label}
-      onClick={() => copy(text())}>
-      {done ? <IconCheck size={16} /> : <IconCopy size={16} />}
-    </button>
-  );
-}
-
-/** An answer's ```images block: one "search query | caption" a line. The server finds the pictures (so the model
- * never picks an image URL); a line still being typed waits until it has stayed the same for a moment. */
-export function ImageStrip({ text }: { text: string }) {
-  const items = text.split("\n").map((l) => l.split("|").map((x) => x.trim())).filter(([q]) => q)
-    .map(([q, cap, sub, href]) => ({ q, cap: cap || q, sub, href: /^https?:\/\//i.test(href || "") ? href : undefined }));
-  // the layout follows the lines: 1 = a wide hero picture, 2 = two large cards, 3+ each with a note = a list
-  // (thumbnail beside a title and its text), 3+ without = a grid
-  const layout = items.length === 1 ? "hero" : items.length === 2 ? "pair" : items.every((it) => it.sub) ? "list" : "grid";
-  return <div className={`image-strip ${layout}`}>{items.map((it, i) => <ImageCard key={i} {...it} keep={layout === "list"} w={WIDTH[layout]} />)}</div>;
-}
-
-export type Pic = { [k: string]: string };  // { src, page } (protocol.gen types it loosely)
-/** The pictures of the answer being shown: query -> found pictures, saved with the answer. undefined while it is still
- * being written (the server looks them up once it is done), so the cards wait as placeholders. */
-export const PicsCtx = createContext<Record<string, Pic[]> | undefined>(undefined);
-
-// px wide the server shrinks a card's picture to (about twice its shown size, for sharp screens)
-const WIDTH: Record<string, number> = { hero: 1400, pair: 800, grid: 480, list: 400 };
-
-function ImageCard({ q, cap, sub, href, keep, w }: { q: string; cap: string; sub?: string; href?: string; keep: boolean; w: number }) {
-  const all = useContext(PicsCtx);
-  const found = all ? all[q.split(/\s+/).filter(Boolean).join(" ").slice(0, 200)] ?? [] : null;
-  const [n, setN] = useState(0);  // which of the found pictures (the next one when one fails to load)
-  const [big, setBig] = useState(false);
-  if (found && n >= found.length && !keep) return null;  // nothing found or none loads: leave it out (a list keeps its text)
-  const pic = found && n < found.length ? found[n] : undefined;
-  return (
-    <figure className="image-card">
-      {pic ? <img src={`${pic.src}&w=${w}`} alt={cap} loading="lazy" onError={() => setN(n + 1)} onClick={() => setBig(true)} />
-        : <div className={found ? "image-card-ph empty" : "image-card-ph"} />}
-      <figcaption>
-        {href ? <a href={href} target="_blank" rel="noopener noreferrer">{cap}</a> : cap}
-        {sub && <span className="image-card-sub">{sub}</span>}
-      </figcaption>
-      {big && pic && <ImageView src={pic.src} page={pic.page} cap={cap} onClose={() => setBig(false)} />}
-    </figure>
-  );
-}
-
-/** A picture large, with where it comes from (it is borrowed from that site). Esc or a click outside closes it. */
-function ImageView({ src, page, cap, onClose }: { src: string; page: string; cap: string; onClose: () => void }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
-  let host = page;
-  try { host = new URL(page).hostname.replace(/^www\./, ""); } catch { /* shown as is */ }
-  return createPortal(
-    <div className="pic-view" role="dialog" aria-label={cap} onClick={onClose}>
-      <div className="pic-view-box" onClick={(e) => e.stopPropagation()}>
-        <img src={src} alt={cap} />
-        <div className="pic-view-foot">
-          <span className="pic-view-cap">{cap}</span>
-          <a href={page} target="_blank" rel="noopener noreferrer">Source: {host} ↗</a>
-        </div>
-      </div>
-    </div>,
-    document.body,  // outside the answer, so the card's picture styles do not apply
-  );
-}
 /** "Thinking…" while the model thinks, then "Thought for 4s" (or "Thoughts" when the time isn't known, e.g. after a reload). */
 function Thinking({ text, live = false, ms }: { text: string; live?: boolean; ms?: number }) {
   const label = live ? "Thinking…" : ms && ms >= 1000 ? `Thought for ${fmtDuration(ms)}` : "Thoughts";
@@ -588,51 +504,6 @@ export function Composer({ busy, send, variant, disabled, tools, sid, onError, o
   );
 }
 
-
-export type Effort = "low" | "medium" | "high";
-function savedEffort(): Effort {
-  try { const v = localStorage.getItem("simp.effort"); return v === "medium" || v === "high" ? v : "low"; } catch { return "low"; }
-}
-// how hard the model thinks on the next run: one value shared by the composer and the model picker, remembered in this browser
-let effortNow: Effort = savedEffort();
-const effortSubs = new Set<(e: Effort) => void>();
-export function useEffort(): [Effort, (e: Effort) => void] {
-  const [e, setE] = useState(effortNow);
-  useEffect(() => { effortSubs.add(setE); return () => { effortSubs.delete(setE); }; }, []);
-  return [e, (v) => { effortNow = v; try { localStorage.setItem("simp.effort", v); } catch { /* private mode */ } effortSubs.forEach((f) => f(v)); }];
-}
-export const EFFORT_LABEL = { low: "Quick", medium: "Careful", high: "Deep" } as const;
-/** The thinking switch shown under the models in the model picker. */
-export function EffortSwitch() {
-  const [effort, setEffort] = useEffort();
-  return (
-    <div className="think-box">
-      <div className="think-head" id="think-head">Thinking</div>
-      <div className="think" role="group" aria-labelledby="think-head">
-        {(["low", "medium", "high"] as const).map((v) => (
-          <button key={v} type="button" aria-pressed={effort === v} onClick={() => setEffort(v)}>{EFFORT_LABEL[v]}</button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** "20s", "1m 20s", "1h 2m": compact elapsed time. */
-export function fmtDuration(ms: number): string {
-  const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
-  return h ? `${h}h ${m}m` : m ? `${m}m ${sec}s` : `${sec}s`;
-}
-
-/** Re-render every second while `on`, and return Date.now(). */
-export function useNow(on: boolean): number {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!on) return;
-    const t = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, [on]);
-  return Date.now();
-}
 
 // Simp's made-up working words: one is picked at random when a run starts and kept for that run.
 const SIMP_WORDS = ["Simping", "Mumbling", "Bumbling", "Noodling", "Pondering", "Fiddling", "Tinkering", "Puttering",
