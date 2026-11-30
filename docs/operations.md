@@ -1,6 +1,6 @@
 # Operations guide
 
-Full reference for configuring and running simp-agent. Back to the [README](../README.md) · tutorial: [guidebook](guidebook/README.md).
+Full reference for configuring and running simp-agent. Back to the [README](../README.md) · tutorial: [guidebook](https://github.com/danhugo/simp-agent/tree/archive/docs/guidebook) (`archive` branch).
 
 ## Layout
 
@@ -204,7 +204,7 @@ max_open_sessions = 8   # loaded at once; the least recently used idle one is un
 
 ### Sandbox and workspace
 
-Two parts (guidebook [ch 29a](guidebook/29a-workspace-sandbox.md)): the **workspace store** holds each user's
+Two parts (guidebook [ch 29a](https://github.com/danhugo/simp-agent/tree/archive/docs/guidebook/29a-workspace-sandbox.md), `archive` branch): the **workspace store** holds each user's
 files (the disk), the **sandbox** runs their commands (the computer). The sandbox sees the workspace at `/work` through
 a mount, so there is no sync step. One sandbox per **user**, started on the first tool call that needs it and shared
 by all that user's sessions; the web Files panel reads the store directly and never starts a sandbox. Git repos live
