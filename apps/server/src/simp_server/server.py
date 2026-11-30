@@ -27,7 +27,7 @@ from simp_agent.plugins import build_plugins
 from simp_server.sandboxes import user_root
 
 from . import admin, budget, health, ops, workspace
-from . import routes_apps, routes_auth, routes_files, routes_memory, routes_persona, routes_sessions, routes_skills
+from .routes import apps as routes_apps, auth as routes_auth, files as routes_files, memory as routes_memory, persona as routes_persona, sessions as routes_sessions, skills as routes_skills
 from .quota import Quota
 from .user_skills import UserSkills
 from .prompts import SHUTDOWN_GRACE

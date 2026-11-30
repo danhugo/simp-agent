@@ -15,9 +15,9 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import Response
 
-from . import protocol as p
-from .preview import XLSX_EDITOR, cells_of, edit_op, with_edit_script
-from .prompts import FREEZE_OFF, RENDER_FAILED
+from .. import protocol as p
+from ..preview import XLSX_EDITOR, cells_of, edit_op, with_edit_script
+from ..prompts import FREEZE_OFF, RENDER_FAILED
 
 PREVIEW_TTL = 600  # seconds a preview token lives
 

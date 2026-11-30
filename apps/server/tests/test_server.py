@@ -279,7 +279,7 @@ async def test_shutdown_with_open_sse_closes_sandboxes(env):
 
 
 async def test_sse_heartbeat_and_disconnect(env, monkeypatch):
-    import simp_server.routes_sessions as srvmod
+    import simp_server.routes.sessions as srvmod
     monkeypatch.setattr(srvmod, "HEARTBEAT", 0.05)
     app, mgr, _, token, run = await env(FakeProvider(reply()))
     async with serve(app, mgr) as (port, _), httpx.AsyncClient() as c:
@@ -478,7 +478,7 @@ async def test_revoked_user_cannot_spend(env):
 
 
 async def test_open_stream_ends_when_token_rotated(env, monkeypatch):
-    monkeypatch.setattr("simp_server.routes_sessions.HEARTBEAT", 0.05)
+    monkeypatch.setattr("simp_server.routes.sessions.HEARTBEAT", 0.05)
     app, mgr, user, token, run = await env(FakeProvider(reply()))
     async with serve(app, mgr) as (port, _), httpx.AsyncClient() as c:
         async with c.stream("GET", f"http://127.0.0.1:{port}/api/sessions/{run.sid}/events",
@@ -698,7 +698,7 @@ async def test_file_preview(env):
         assert (await prev.get(path + "out")).status_code in (403, 404)  # symlink escape
         assert (await prev.get("/p/nope/a.html")).status_code == 404
         assert (await prev.get(f"/api/sessions/{run.sid}/files/raw?path=a.html", headers=h)).status_code == 404  # preview origin: /p only
-        import simp_server.routes_files as srv  # token expiry: move the clock past the TTL
+        import simp_server.routes.files as srv  # token expiry: move the clock past the TTL
         real = srv.time.time
         srv.time.time = lambda: real() + srv.PREVIEW_TTL + 1
         try:

@@ -11,9 +11,9 @@ from simp_agent.agent import api_key_opts
 from simp_agent.ai import AssistantMessage, Context, TextContent, Tool, ToolCall, ToolResultMessage, UserMessage
 from simp_agent.session.profile import build_model
 
-from . import budget, persona as persona_mod
-from .models import OutfitIn, PersonaAgent, PersonaGen, PersonaIn, PersonaRoute
-from .prompts import MAX_OUTFITS
+from .. import budget, persona as persona_mod
+from ..models import OutfitIn, PersonaAgent, PersonaGen, PersonaIn, PersonaRoute
+from ..prompts import MAX_OUTFITS
 
 log = logging.getLogger("simp_server")
 
