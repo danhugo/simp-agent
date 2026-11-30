@@ -30,6 +30,7 @@ from simp_agent.coding import FUSE_HINT, SANDBOX_HINT
 from . import toolset
 from simp_server import workspace
 from simp_server.sandboxes import Compute, SandboxLimit, gib, user_root, valid_id
+from simp_server.sandboxes import common
 from simp_server.sandboxes.repos import mirror_locked, remirror_if_failed, restore_repos
 from simp_server.sandboxes.wsync import WorkSync
 
@@ -40,7 +41,6 @@ DOCKERFILE_DIR = Path(__file__).resolve().parents[3] / "sandboxes"
 REPOS, MIRRORS = "/home/user/repos", "/work/.simp/repos"
 USER = ("-u", "1000:1000")  # every exec: in fuse mode the container's root holds CAP_SYS_ADMIN
 GONE = ("No such container", "is not running")
-DENIED = ("Transport endpoint is not connected", "AccessDenied", "403 Forbidden")
 CREDS_MARGIN_S = 300
 # fuse stop (review M10): SIGTERM the user's processes, wait briefly, then unmount as root so s3fs flushes
 FUSE_STOP = "pkill -TERM -u 1000; sleep 2; pkill -KILL -u 1000; sync; umount /work 2>/dev/null || umount -l /work"
@@ -449,10 +449,7 @@ class DockerSandbox:
                 await self.meter(box)
 
     def check_denied(self, box: _Box, out: str) -> None:
-        if any(m in out for m in DENIED):
-            left = box.creds_until - time.monotonic() if box.creds_until else None
-            log.error("WORKSPACE MOUNT DENIED (s3fs 403 / dead mount) for user %s; credential expires in %s s",
-                      box.user_id, None if left is None else round(left), extra={"user": box.user_id})
+        common.check_denied(box, out)
 
     async def fresh_creds(self, box: _Box, need_s: float | None) -> None:
         """Fuse (review M2): never start a call that would outlive the mount credential: if it expires within the

@@ -33,6 +33,7 @@ from simp_agent.coding import FUSE_HINT, SANDBOX_HINT
 from simp_server import policy, workspace
 from simp_server.sandboxes import Compute, toolset, SandboxLimit, valid_id
 from simp_server.sandboxes.docker import S3FS
+from simp_server.sandboxes import common
 from simp_server.sandboxes.repos import mirror_locked, remirror_if_failed, restore_repos
 from simp_server.sandboxes.wsync import WorkSync
 
@@ -44,7 +45,6 @@ SANDBOX_DIRS = ("/work", "/home/user", "/tmp")
 # home snapshots are gone (fixed toolset): delete old ones, which count toward the workspace quota
 CLEAN_SNAPSHOT_SH = f"rm -f {SNAPSHOT} {SNAPSHOT}.tmp"
 SUDO_CHECK = "sudo -n true 2>/dev/null && echo SIMP_SUDO_OK; true"  # the template must not give `user` root
-DENIED = ("Transport endpoint is not connected", "AccessDenied", "403 Forbidden")
 CREDS_MARGIN_S = 300
 # file contents cached on the sandbox disk, re-checked against s3fs's 5 s stat cache (a web upload still shows up).
 # Measured on E2B + R2 (2026-11-22): repeated reads ~3-4x faster; writes unchanged (~1.7 s per small file).
@@ -546,10 +546,7 @@ class E2BSandbox:
         box.metered = now if box.state == "running" else 0.0
 
     def check_denied(self, box: _Box, out: str) -> None:
-        if any(m in out for m in DENIED):
-            left = box.creds_until - time.monotonic() if box.creds_until else None
-            log.error("WORKSPACE MOUNT DENIED (s3fs 403 / dead mount) for user %s; credential expires in %s s",
-                      box.user_id, None if left is None else round(left), extra={"user": box.user_id})
+        common.check_denied(box, out)
 
     async def fresh_creds(self, box: _Box, need_s: float | None) -> None:
         """Review M2: never start a call that would outlive the mount credential (STS: at most the role's max
