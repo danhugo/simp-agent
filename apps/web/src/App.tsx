@@ -61,6 +61,66 @@ const SUGGESTIONS = [
 const isConnHash = () => /^#(crafts|apps|connections)\b/.test(location.hash);  // #connections: older OAuth return
 const hashSid = () => (isConnHash() ? "" : location.hash.slice(1));
 
+function Sidebar({ rail, toggleCollapsed, sid, page, pick, open, setPreview, sessions, loaded, confirm, setConfirm, remove, theme, onTheme, onLogout }: {
+  rail: boolean; toggleCollapsed: () => void; sid: string; page: "" | "memory" | "files" | "apps" | "persona" | "admin";
+  pick: (id: string) => void; open: (p: "memory" | "files" | "apps" | "persona" | "admin") => void; setPreview: (p: string | undefined) => void;
+  sessions: SessionInfo[]; loaded: boolean; confirm: string; setConfirm: (id: string) => void; remove: (id: string) => void;
+  theme: string; onTheme: () => void; onLogout: () => void;
+}) {
+  return (
+
+    <aside className="sidebar" id="sidebar">
+      <div className="side-top">
+        <span className="brand">
+          {rail ? (
+            <button className="brand-mark expand" aria-label="Expand sidebar" title="Expand sidebar" onClick={toggleCollapsed}>
+              <span className="face"><PixelAgent size={22} /></span><span className="toggle"><IconSidebar /></span>
+            </button>
+          ) : <span className="brand-mark"><PixelAgent size={22} /></span>}
+          <span className="brand-name">Simp</span>
+        </span>
+        <button className="ghost icon only-desktop collapse" aria-label="Collapse sidebar" title="Collapse sidebar"
+          onClick={toggleCollapsed}><IconSidebar /></button>
+      </div>
+      <button className={`ghost item new ${sid || page ? "" : "active"}`} onClick={() => pick("")} aria-current={sid || page ? undefined : "page"}
+        aria-label={rail ? "New session" : undefined} title={rail ? "New session" : undefined}><IconCompose /><span className="label">New session</span></button>
+      <button className={`ghost item new ${page === "memory" && !sid ? "active" : ""}`} onClick={() => open("memory")}
+        aria-current={page === "memory" && !sid ? "page" : undefined} aria-label={rail ? "Memory" : undefined} title={rail ? "Memory" : undefined}>
+        <IconMemory /><span className="label">Memory</span></button>
+      <button className={`ghost item new ${page === "files" && !sid ? "active" : ""}`} onClick={() => { setPreview(undefined); open("files"); }}
+        aria-current={page === "files" && !sid ? "page" : undefined} aria-label={rail ? "Files" : undefined} title={rail ? "Files" : undefined}>
+        <IconFolder /><span className="label">Files</span></button>
+      <button className={`ghost item new ${page === "apps" && !sid ? "active" : ""}`} onClick={() => open("apps")}
+        aria-current={page === "apps" && !sid ? "page" : undefined} aria-label={rail ? "Crafts" : undefined} title={rail ? "Crafts" : undefined}>
+        <IconApps /><span className="label">Crafts</span></button>
+      <button className={`ghost item new ${page === "persona" && !sid ? "active" : ""}`} onClick={() => open("persona")}
+        aria-current={page === "persona" && !sid ? "page" : undefined} aria-label={rail ? "Persona" : undefined} title={rail ? "Persona" : undefined}>
+        <IconPersona /><span className="label">Persona</span></button>
+      <nav aria-label="Sessions">
+        <h2 className="section-label">Recent</h2>
+        {sessions.map((s) => (
+          <div key={s.id} className={`session-row ${s.id === sid ? "active" : ""}`}>
+            <button className={`session ${s.id === sid ? "active" : ""}`} onClick={() => pick(s.id)}
+              aria-current={s.id === sid ? "page" : undefined}>
+              <span className="title">{chatName(s)}</span>
+              {s.run_state !== "idle" && <Badge state={s.run_state} />}
+            </button>
+            <button className={`ghost del ${confirm === s.id ? "confirm" : "icon"}`} aria-label="Delete session"
+              title="Delete session" onClick={() => remove(s.id)} onBlur={() => setConfirm("")}>
+              {confirm === s.id ? "Delete?" : <IconTrash size={16} />}
+            </button>
+          </div>
+        ))}
+        {!loaded ? <p className="muted small pad">Loading…</p>
+          : sessions.length === 0 && <p className="muted small pad">No sessions yet.</p>}
+      </nav>
+      <div className="foot">
+        <AccountMenu theme={theme} onTheme={onTheme} onLogout={onLogout} onAdmin={() => open("admin")} />
+      </div>
+    </aside>
+  );
+}
+
 function Main({ onLogout, onTheme, theme }: { onLogout: () => void; onTheme: () => void; theme: string }) {
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [loaded, setLoaded] = useState(false);  // first sessions fetch finished (ok or not)
@@ -216,55 +276,8 @@ function Main({ onLogout, onTheme, theme }: { onLogout: () => void; onTheme: () 
       {(drawer || (sid && showFiles)) && (
         <div className="backdrop" aria-hidden="true" onClick={() => (drawer ? setDrawer(false) : setShowFiles(false))} />
       )}
-      <aside className="sidebar" id="sidebar">
-        <div className="side-top">
-          <span className="brand">
-            {rail ? (
-              <button className="brand-mark expand" aria-label="Expand sidebar" title="Expand sidebar" onClick={toggleCollapsed}>
-                <span className="face"><PixelAgent size={22} /></span><span className="toggle"><IconSidebar /></span>
-              </button>
-            ) : <span className="brand-mark"><PixelAgent size={22} /></span>}
-            <span className="brand-name">Simp</span>
-          </span>
-          <button className="ghost icon only-desktop collapse" aria-label="Collapse sidebar" title="Collapse sidebar"
-            onClick={toggleCollapsed}><IconSidebar /></button>
-        </div>
-        <button className={`ghost item new ${sid || page ? "" : "active"}`} onClick={() => pick("")} aria-current={sid || page ? undefined : "page"}
-          aria-label={rail ? "New session" : undefined} title={rail ? "New session" : undefined}><IconCompose /><span className="label">New session</span></button>
-        <button className={`ghost item new ${page === "memory" && !sid ? "active" : ""}`} onClick={() => open("memory")}
-          aria-current={page === "memory" && !sid ? "page" : undefined} aria-label={rail ? "Memory" : undefined} title={rail ? "Memory" : undefined}>
-          <IconMemory /><span className="label">Memory</span></button>
-        <button className={`ghost item new ${page === "files" && !sid ? "active" : ""}`} onClick={() => { setPreview(undefined); open("files"); }}
-          aria-current={page === "files" && !sid ? "page" : undefined} aria-label={rail ? "Files" : undefined} title={rail ? "Files" : undefined}>
-          <IconFolder /><span className="label">Files</span></button>
-        <button className={`ghost item new ${page === "apps" && !sid ? "active" : ""}`} onClick={() => open("apps")}
-          aria-current={page === "apps" && !sid ? "page" : undefined} aria-label={rail ? "Crafts" : undefined} title={rail ? "Crafts" : undefined}>
-          <IconApps /><span className="label">Crafts</span></button>
-        <button className={`ghost item new ${page === "persona" && !sid ? "active" : ""}`} onClick={() => open("persona")}
-          aria-current={page === "persona" && !sid ? "page" : undefined} aria-label={rail ? "Persona" : undefined} title={rail ? "Persona" : undefined}>
-          <IconPersona /><span className="label">Persona</span></button>
-        <nav aria-label="Sessions">
-          <h2 className="section-label">Recent</h2>
-          {sessions.map((s) => (
-            <div key={s.id} className={`session-row ${s.id === sid ? "active" : ""}`}>
-              <button className={`session ${s.id === sid ? "active" : ""}`} onClick={() => pick(s.id)}
-                aria-current={s.id === sid ? "page" : undefined}>
-                <span className="title">{chatName(s)}</span>
-                {s.run_state !== "idle" && <Badge state={s.run_state} />}
-              </button>
-              <button className={`ghost del ${confirm === s.id ? "confirm" : "icon"}`} aria-label="Delete session"
-                title="Delete session" onClick={() => remove(s.id)} onBlur={() => setConfirm("")}>
-                {confirm === s.id ? "Delete?" : <IconTrash size={16} />}
-              </button>
-            </div>
-          ))}
-          {!loaded ? <p className="muted small pad">Loading…</p>
-            : sessions.length === 0 && <p className="muted small pad">No sessions yet.</p>}
-        </nav>
-        <div className="foot">
-          <AccountMenu theme={theme} onTheme={onTheme} onLogout={onLogout} onAdmin={() => open("admin")} />
-        </div>
-      </aside>
+      <Sidebar rail={rail} toggleCollapsed={toggleCollapsed} sid={sid} page={page} pick={pick} open={open} setPreview={setPreview}
+        sessions={sessions} loaded={loaded} confirm={confirm} setConfirm={setConfirm} remove={remove} theme={theme} onTheme={onTheme} onLogout={onLogout} />
       {sid ? (
         <>
           <Chat sid={sid} created={sessions.find((x) => x.id === sid)?.created} state={state} conn={conn} onError={guard} onToggleFiles={() => { setFilesFocus(undefined); setShowFiles(!showFiles); }} filesOpen={showFiles}
