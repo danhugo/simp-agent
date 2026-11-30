@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { groupSummary } from "./Chat";
+import { groupSummary } from "./Tools";
 
 const c = (name: string) => ({ id: name + Math.random(), name, arguments: {} });
 test("groupSummary counts calls by kind in plain words", () => {
@@ -10,7 +10,7 @@ test("groupSummary counts calls by kind in plain words", () => {
 });
 
 test("parallelBatches groups 2+ read-only calls in a row of one message", async () => {
-  const { parallelBatches } = await import("./Chat");
+  const { parallelBatches } = await import("./Tools");
   const [r1, r2, b, r3, s1, s2] = [c("read"), c("read"), c("bash"), c("read"), c("web_search"), c("web_search")];
   const m = parallelBatches([[r1, r2, b, r3], [s1, s2]], new Set(["read", "web_search"]));
   expect(m.get(r1.id)).toBe(m.get(r2.id));
@@ -20,7 +20,7 @@ test("parallelBatches groups 2+ read-only calls in a row of one message", async 
 });
 
 test("parallelBatches follows the server's list: a tool it does not mark parallel is never grouped", async () => {
-  const { parallelBatches } = await import("./Chat");
+  const { parallelBatches } = await import("./Tools");
   const [d1, d2] = [c("web_download"), c("web_download")];
   expect(parallelBatches([[d1, d2]], new Set(["read"])).size).toBe(0);
   expect(parallelBatches([[d1, d2]], new Set(["web_download"])).get(d1.id)).toBe(1);

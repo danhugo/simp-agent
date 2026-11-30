@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCards } from "./Chat";
+import { parseCards } from "./Tools";
 
 describe("parseCards", () => {
   it("keeps http(s) cards and drops bad images", () => {

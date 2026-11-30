@@ -1,0 +1,291 @@
+import { useEffect, useRef } from "react";
+import { api } from "./api";
+import { IconCheck, IconChevron, IconClose, IconDownload, IconEye, IconFile, IconFolder } from "./icons";
+import type { PendingApproval, ToolCall } from "./protocol.gen";
+import type { ChatState } from "./state";
+import { fmtDuration, type Send, useNow } from "./Chat";
+
+/** Tools that write a file; their `path` argument names it (see simp_agent/coding/tools.py). */
+const FILE_TOOLS = new Set(["write", "edit"]);
+
+/** The file a tool call wrote, once its result came back without error; otherwise undefined. */
+export function writtenFile(call: ToolCall, result?: { is_error: boolean }): string | undefined {
+  const path = call.arguments.path;
+  // only /work is the user's (the Files panel and preview read it); /tmp etc. live in the sandbox alone: no card
+  const outside = typeof path === "string" && path.startsWith("/") && path !== "/work" && !path.startsWith("/work/");
+  return FILE_TOOLS.has(call.name) && result && !result.is_error && typeof path === "string" && path && !outside ? path : undefined;
+}
+
+export async function downloadFile(sid: string, path: string) {
+  const url = URL.createObjectURL(await api.download(sid, path));
+  Object.assign(document.createElement("a"), { href: url, download: path.split("/").pop() || path }).click();
+  URL.revokeObjectURL(url);
+}
+
+function FileCard({ path, sid, onOpen, onPreview, onError }: { path: string; sid: string; onOpen?: (p: string) => void; onPreview?: (p: string) => void; onError: (e: unknown) => void }) {
+  return (
+    <div className="file-card">
+      <IconFile size={16} />
+      <span className="file-path" title={path}>{path}</span>
+      {onPreview && <button type="button" className="hbtn" aria-label={`Preview ${path}`} onClick={() => onPreview(path)}>
+        <IconEye size={16} /><span>Preview</span></button>}
+      {onOpen && <button type="button" className="hbtn" aria-label={`Open ${path} in Files`} onClick={() => onOpen(path)}>
+        <IconFolder size={16} /><span>Open</span></button>}
+      <button type="button" className="hbtn" aria-label={`Download ${path}`}
+        onClick={() => downloadFile(sid, path).catch(onError)}><IconDownload size={16} /><span>Download</span></button>
+    </div>
+  );
+}
+
+type ToolProps = { state: ChatState; send: Send; sid: string; onOpenFile?: (p: string) => void; onPreviewFile?: (p: string) => void; onError: (e: unknown) => void };
+
+/** A few calls show as rows; more fold into one summary line. Calls still running or waiting for you stay visible. */
+// Tools the agent runs at once when they sit next to each other in one message (AgentTool.parallel=True).
+/** call id -> batch number, for runs of 2+ calls of one message that ran at the same time. parallel: the session's
+ * read-only tools (from the server's snapshot); the agent runs calls of them that sit next to each other at once. */
+export function parallelBatches(messages: ToolCall[][], parallel: Set<string>): Map<string, number> {
+  const out = new Map<string, number>();
+  let n = 0;
+  for (const calls of messages) {
+    let run: ToolCall[] = [];
+    const flush = () => { if (run.length > 1) { n++; for (const c of run) out.set(c.id, n); } run = []; };
+    for (const c of calls) { if (parallel.has(c.name)) run.push(c); else flush(); }
+    flush();
+  }
+  return out;
+}
+
+/** Rows; calls that ran at the same time sit together in one box. */
+function Rows({ calls, batches, ...p }: ToolProps & { calls: ToolCall[]; batches: Map<string, number> }) {
+  const chunks: ToolCall[][] = [];
+  for (const c of calls) {
+    const last = chunks[chunks.length - 1], b = batches.get(c.id);
+    if (last && b !== undefined && batches.get(last[0].id) === b) last.push(c); else chunks.push([c]);
+  }
+  return <>{chunks.map((ch) => ch.length === 1 ? <Tool key={ch[0].id} call={ch[0]} {...p} />
+    : <div key={ch[0].id} className="tool-parallel" aria-label={`${ch.length} at once`}>
+        <span className="tool-parallel-label small muted">{ch.length} at once</span>
+        {ch.map((c) => <Tool key={c.id} call={c} {...p} />)}
+      </div>)}</>;
+}
+
+export function ToolGroup({ calls: all, batches, ...p }: ToolProps & { calls: ToolCall[]; batches: Map<string, number> }) {
+  // link cards are part of the answer: never folded into the summary line
+  const cards = all.filter((c) => c.name === "show_cards"), calls = all.filter((c) => c.name !== "show_cards");
+  const cardEls = cards.map((c) => <Tool key={c.id} call={c} {...p} />);
+  if (!calls.length) return <>{cardEls}</>;
+  const finished = calls.filter((c) => p.state.results[c.id]);
+  const active = calls.filter((c) => !p.state.results[c.id]);
+  if (calls.length <= 3 || finished.length <= 1) return <><Rows calls={calls} batches={batches} {...p} />{cardEls}</>;
+  const failed = finished.filter((c) => p.state.results[c.id].is_error).length;
+  return (
+    <>
+      <details className="tool tool-group">
+        <summary>
+          <span className={`tstat ${failed ? "error" : "done"}`} role="img" aria-label={failed ? `${failed} failed` : "done"}>
+            {failed ? <IconClose size={14} strokeWidth={2.5} /> : <IconCheck size={14} strokeWidth={2.5} />}
+          </span>
+          <span className="tool-label">{groupSummary(finished)}{failed > 0 && `, ${failed} failed`}</span>
+          <IconChevron size={16} className="chev" />
+        </summary>
+        <div className="tool-group-body">{finished.map((c) => <Tool key={c.id} call={c} {...p} />)}</div>
+      </details>
+      <Rows calls={active} batches={batches} {...p} />
+      {cardEls}
+    </>
+  );
+}
+
+/** "Searched the web 2 times, opened 18 pages" */
+export function groupSummary(calls: ToolCall[]): string {
+  const n = new Map<string, number>();
+  for (const c of calls) { const k = mcpLabel(c.name) ? `app:${mcpLabel(c.name)!.split(" · ")[0]}` : c.name; n.set(k, (n.get(k) ?? 0) + 1); }
+  const pl = (k: number, one: string, many = one + "s") => `${k} ${k === 1 ? one : many}`;
+  const parts = [...n].map(([name, k]) => {
+    const app = name.startsWith("app:") ? name.slice(4) : undefined;
+    if (app) return `used ${app} ${k === 1 ? "once" : `${k} times`}`;
+    switch (name) {
+      case "web_search": return k === 1 ? "searched the web" : `searched the web ${k} times`;
+      case "web_fetch": return `opened ${pl(k, "page")}`;
+      case "read": return `read ${pl(k, "file")}`;
+      case "write": return `wrote ${pl(k, "file")}`;
+      case "edit": return `edited ${pl(k, "file")}`;
+      case "bash": return `ran ${pl(k, "command")}`;
+      case "grep": case "find": case "ls": return `looked through files ${k === 1 ? "once" : `${k} times`}`;
+      default: return `used ${name.replace(/[_-]+/g, " ")} ${k === 1 ? "once" : `${k} times`}`;
+    }
+  });
+  const out = parts.join(", ");
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+
+function Tool({ call, state, send, sid, onOpenFile, onPreviewFile, onError }: {
+  call: ToolCall; state: ChatState; send: Send; sid: string; onOpenFile?: (p: string) => void; onPreviewFile?: (p: string) => void; onError: (e: unknown) => void;
+}) {
+  const result = state.results[call.id];
+  const output = result?.content ?? state.toolOutputs[call.id];
+  const decision = state.decisions[call.id];
+  const file = writtenFile(call, result);
+  const status = result ? (result.is_error ? "error" : "done") : state.pending?.call_id === call.id ? "approval" : "running";
+  const ms = useToolTimer(call.id, !result);
+  const cards = call.name === "show_cards" && result && !result.is_error ? parseCards(result.content) : [];
+  if (cards.length) return <LinkCards cards={cards} />;
+  return (
+    <>
+    <details className={`tool ${status}`}>
+      <summary>
+        <span className={`tstat ${status}`} title={dotLabel[status]} role="img" aria-label={dotLabel[status]}>
+          {status === "done" ? <IconCheck size={14} strokeWidth={2.5} /> : status === "error" ? <IconClose size={14} strokeWidth={2.5} /> : status === "approval" ? "?" : null}
+        </span>
+        <span className="tool-label">{withCode(toolLabel(call, status !== "running" && status !== "approval"))}</span>
+        {ms !== null && ms >= 1000 && <span className="tool-time" aria-label={`ran for ${fmtDuration(ms)}`}>{fmtDuration(ms)}</span>}
+        <IconChevron size={16} className="chev" />
+      </summary>
+      <div className="tool-body">
+        {decision && decision !== "allow" && <p className="small muted">Decision: {decision}</p>}
+        {output && <pre className={`output ${result?.is_error ? "err" : ""}`}>{output}</pre>}
+      </div>
+    </details>
+    {/* the question stands on its own under the row, not nested in the tool's output */}
+    {state.pending?.call_id === call.id && <Approval p={state.pending} send={send} />}
+    {result?.is_error && output && <p className="tool-err small">{oneLine(output)}</p>}
+    {file && <FileCard path={file} sid={sid} onOpen={onOpenFile} onPreview={onPreviewFile} onError={onError} />}
+    </>
+  );
+}
+
+export type LinkCard = { url: string; title: string; snippet: string; image: string };
+
+/** show_cards result (JSON {"cards": [...]}) -> cards with http(s) links; [] if it is not that. */
+export function parseCards(content: string): LinkCard[] {
+  try {
+    const raw = JSON.parse(content)?.cards;
+    const http = (u: unknown) => (typeof u === "string" && /^https?:\/\//.test(u) ? u : "");
+    return Array.isArray(raw) ? raw.filter((c) => http(c?.url)).map((c) => ({
+      url: c.url, title: String(c.title ?? ""), snippet: String(c.snippet ?? ""), image: http(c.image),
+    })) : [];
+  } catch { return []; }
+}
+
+const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+
+function LinkCards({ cards }: { cards: LinkCard[] }) {
+  return (
+    <div className="link-cards">
+      {cards.map((c, i) => (
+        <a key={i} className="link-card" href={c.url} target="_blank" rel="noopener noreferrer" title={c.title}>
+          {c.image && <img className="link-card-img" src={c.image} alt="" loading="lazy" referrerPolicy="no-referrer"
+            onError={(e) => e.currentTarget.remove()} />}
+          <span className="link-card-title">{c.title || host(c.url)}</span>
+          {c.snippet && <span className="link-card-snippet">{c.snippet}</span>}
+          <span className="link-card-host">
+            <img src={`https://www.google.com/s2/favicons?domain=${host(c.url)}&sz=32`} alt="" width={14} height={14} loading="lazy" />
+            {host(c.url)}
+          </span>
+        </a>
+      ))}
+    </div>
+  );
+}
+
+/** "Ran `npm test`" -> Ran <code>npm test</code> (the label marks commands with backticks). */
+const withCode = (label: string) =>
+  label.split(/`([^`]*)`/).map((part, i) => (i % 2 ? <code key={i} className="tool-code">{part}</code> : part));
+
+const dotLabel = { running: "running", done: "done", error: "error", approval: "needs approval" } as const;
+
+const oneLine = (s: string, max = 80) => {
+  const l = s.trim().split("\n")[0];
+  return l.length > max ? l.slice(0, max - 1) + "…" : l;
+};
+
+/** One plain line for a tool call, e.g. "Read src/app.py" or "Ran `npm test`"; never the raw arguments. */
+export function toolLabel(call: ToolCall, finished: boolean): string {
+  if (mcpLabel(call.name)) return mcpLabel(call.name)!;
+  const a = call.arguments;
+  const str = (k: string) => (typeof a[k] === "string" ? oneLine(a[k] as string) : "");
+  const verb = (done: string, ing: string) => (finished ? done : ing);
+  switch (call.name) {
+    case "read": return `${verb("Read", "Reading")} ${str("path")}`;
+    case "write": return `${verb("Wrote", "Writing")} ${str("path")}`;
+    case "edit": return `${verb("Edited", "Editing")} ${str("path")}`;
+    case "bash": return `${verb("Ran", "Running")} \`${str("command")}\``;
+    case "grep": return `${verb("Searched", "Searching")} for ${str("pattern")}`;
+    case "find": return `${verb("Found", "Finding")} files ${str("pattern")}`;
+    case "ls": return `${verb("Listed", "Listing")} ${str("path") || "files"}`;
+    case "web_search": return `${verb("Searched", "Searching")} the web: ${str("query") || str("q")}`;
+    case "web_fetch": {
+      try { return `${verb("Opened", "Opening")} ${new URL(str("url")).hostname}`; } catch { return verb("Opened a page", "Opening a page"); }
+    }
+    default: { const n = call.name.replace(/[_-]+/g, " "); return n.charAt(0).toUpperCase() + n.slice(1); }
+  }
+}
+
+const APP_NAMES: Record<string, string> = { gmail: "Gmail", drive: "Drive", calendar: "Calendar", github: "GitHub", linear: "Linear", notion: "Notion", sentry: "Sentry", atlassian: "Atlassian", canva: "Canva", deepwiki: "DeepWiki", context7: "Context7",
+  mslearn: "Microsoft Learn", cfdocs: "Cloudflare Docs", awsknowledge: "AWS Knowledge" };
+const words = (s: string) => s.replace(/[_-]+/g, " ").trim();
+/** MCP tools are named "<server>__<tool>": "gmail__create_draft" -> "Gmail · create draft". Undefined for built-in tools. */
+export function mcpLabel(name: string): string | undefined {
+  const i = name.indexOf("__");
+  if (i <= 0) return;
+  const app = name.slice(0, i).toLowerCase();
+  const n = APP_NAMES[app] ?? words(app).replace(/^./, (c) => c.toUpperCase());
+  return `${n} · ${words(name.slice(i + 2))}`;
+}
+/** What the approval box asks, in plain words: the command or file instead of raw JSON arguments. */
+export function approvalAsk(tool: string, args: Record<string, unknown>): { question: string; code?: string; lines: string[] } {
+  const str = (k: string) => (typeof args[k] === "string" ? (args[k] as string) : "");
+  const mcp = mcpLabel(tool);
+  if (mcp) return { question: `Allow ${mcp}?`, lines: argLines(args) };
+  switch (tool) {
+    case "bash": return { question: "Run this command?", code: str("command"), lines: [] };
+    case "write": return { question: `Write ${str("path")}?`, code: str("content").slice(0, 2000), lines: [] };
+    case "edit": return { question: `Edit ${str("path")}?`, lines: [] };
+    case "read": return { question: `Read ${str("path")}?`, lines: [] };
+    default: return { question: `Allow ${tool}?`, lines: argLines(args) };
+  }
+}
+
+/** Args as short "key: value" lines (long values cut) instead of raw JSON. */
+export const argLines = (args: Record<string, unknown>) => Object.entries(args).map(([k, v]) =>
+  `${words(k)}: ${oneLine(typeof v === "string" ? v : JSON.stringify(v), 120)}`);
+
+export function Approval({ p, send }: { p: PendingApproval; send: Send }) {
+  const answer = (decision: "allow" | "deny" | "always") => send({ type: "approve", call_id: p.call_id, decision });
+  // No autoFocus on Allow: an Enter meant for the composer would approve the tool. We focus the card itself (a
+  // non-actionable element, so a stray Enter does nothing) and only when the user isn't typing somewhere.
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const a = document.activeElement;
+    if (!(a instanceof HTMLTextAreaElement || a instanceof HTMLInputElement)) card.current?.focus({ preventScroll: true });
+  }, [p.call_id]);
+  return (
+    <div ref={card} tabIndex={-1} className="approval-card" role="alertdialog" aria-label="Approval needed">
+      {(() => {
+        const ask = approvalAsk(p.tool, p.args);
+        return <>
+          <p className="ask">{ask.question}</p>
+          {ask.code !== undefined && <pre className="args">{ask.code}</pre>}
+          {ask.lines.length > 0 && <ul className="args-list">{ask.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>}
+        </>;
+      })()}
+      <div className="row">
+        <button className="primary" onClick={() => answer("allow")}>Allow</button>
+        <button onClick={() => answer("always")}>Always allow {mcpLabel(p.tool)?.split(" · ")[0] ?? p.tool}</button>
+        <button className="danger" onClick={() => answer("deny")}>Deny</button>
+      </div>
+    </div>
+  );
+}
+
+// When each tool call was first seen running and when its result arrived (client clock; survives re-renders).
+const toolTimes = new Map<string, { start: number; end?: number }>();
+/** Elapsed ms for a tool call: live while running, frozen when done; null if it was already done when first seen. */
+function useToolTimer(id: string, running: boolean): number | null {
+  const now = useNow(running);
+  let t = toolTimes.get(id);
+  if (!t) { t = running ? { start: now } : { start: now, end: now }; toolTimes.set(id, t); if (!running) return null; }
+  if (!running && t.end === undefined) t.end = now;
+  if (t.end !== undefined && t.end === t.start) return null;
+  return (t.end ?? now) - t.start;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileRef } from "./Chat";
+import { fileRef } from "./Markdown";
 
 describe("fileRef", () => {
   it("takes workspace file names", () => {

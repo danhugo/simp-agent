@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { admin, api, AuthError, type ConnStatus, getToken, setToken, subscribe } from "./api";
-import { Chat, Composer, type Send, writtenFile } from "./Chat";
+import { Chat, Composer, type Send } from "./Chat";
+import { writtenFile } from "./Tools";
 import { Badge, chatName, greeting, ModelPicker } from "./ui";
 import { IconCalendar, IconChart, IconCheck, IconCompose, IconFile, IconFolder, IconSearch, IconApps, IconLogout, IconMemory, IconMenu, IconPersona, IconMoon, IconSidebar, IconSun, IconTrash } from "./icons";
 import { PixelAgent } from "./PixelAgent";

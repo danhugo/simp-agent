@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toolLabel, writtenFile } from "./Chat";
+import { toolLabel, writtenFile } from "./Tools";
 
 const call = (name: string, args: Record<string, unknown>) => ({ id: "c1", name, arguments: args });
 const ok = { is_error: false }, err = { is_error: true };
@@ -34,7 +34,7 @@ it("toolLabel: short plain line, no raw args", () => {
 });
 
 it("mcp tools: app + action, args as short lines", async () => {
-  const { mcpLabel, argLines } = await import("./Chat");
+  const { mcpLabel, argLines } = await import("./Tools");
   expect(toolLabel(call("gmail__search_messages", { q: "x" }), true)).toBe("Gmail · search messages");
   expect(mcpLabel("read")).toBeUndefined();
   expect(argLines({ to: "a@b.c", body: "x".repeat(200) })[1]).toHaveLength(126);
