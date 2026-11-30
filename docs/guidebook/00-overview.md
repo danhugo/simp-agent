@@ -114,7 +114,7 @@ If you add `from ..session import AgentSession` inside `agent/`, this test fails
 The apps use the library; they are never used by it.
 
 - **CLI** (`apps/cli/`, package `simp_cli`): a terminal app. It uses only `AgentSession`. Chapter 24.
-- **Server** (`apps/server/`, package `simp_server`): runs sessions for many users over HTTP. Key classes in `server.py`: `Run`, `SessionManager`, the `Sandbox`, `Store` and `Auth` protocols. Chapters 25–29.
+- **Server** (`apps/server/`, package `simp_server`): runs sessions for many users over HTTP. Key classes: `Run`, `SessionManager` (in `run.py`), the `Sandbox`, `Store` and `Auth` protocols (in `server.py`). Chapters 25–29.
 - **Web client** (`apps/web/`): a TypeScript browser app. It talks to the server through the protocol; its types are generated into `protocol.gen.ts`. Chapter 30.
 
 ```mermaid

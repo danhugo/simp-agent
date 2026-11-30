@@ -20,7 +20,7 @@ Big picture of Part 5: [part-5-system](23-part-5-system.md).
 Code in this chapter (commit `2fc2776`):
 
 - `apps/server/src/simp_server/budget.py` — `Limits`, `limits`, `cost`, `day_start`, `guard`
-- `apps/server/src/simp_server/server.py` — `Run.guarded_stream`, `Run.over_budget`, `Run.start`, `SessionManager` (`paused`, `evict`, `evictable`, `evict_idle`, `evict_loop`), the `pause` and `resume` commands
+- `apps/server/src/simp_server/run.py` — `Run.guarded_stream`, `Run.over_budget`, `Run.start`, `SessionManager` (`paused`, `evict`, `evictable`, `evict_idle`, `evict_loop`), the `pause` and `resume` commands
 - `apps/server/tests/test_budget.py`, `apps/server/tests/test_lifecycle.py` — the limits tests
 
 ## Problem
@@ -82,7 +82,7 @@ Note `error_kind="budget"`. Retry ([19](19-retry.md)) never retries `"fatal" | "
 
 The `Run` builds the guard and gives it to its session:
 
-Real code: [server.py](../../apps/server/src/simp_server/server.py) — `Run.guarded_stream`
+Real code: [run.py](../../apps/server/src/simp_server/run.py) — `Run.guarded_stream`
 
 ```text
 PROPERTY guarded_stream:
@@ -95,7 +95,7 @@ PROPERTY guarded_stream:
 
 The `Run` writes a usage row each time an assistant message ends:
 
-Real code: [server.py](../../apps/server/src/simp_server/server.py) — `Run.on_event`
+Real code: [run.py](../../apps/server/src/simp_server/run.py) — `Run.on_event`
 
 ```text
 u = {input: m.usage.get("input", 0), output: m.usage.get("output", 0)}
@@ -141,7 +141,7 @@ FUNCTION spent(user_id, since, session_id = none):
 
 Now the guard has what it needs. Before each model call it runs `over_budget`:
 
-Real code: [server.py](../../apps/server/src/simp_server/server.py) — `Run.over_budget`
+Real code: [run.py](../../apps/server/src/simp_server/run.py) — `Run.over_budget`
 
 ```text
 FUNCTION over_budget():
@@ -177,7 +177,7 @@ The check is `>=` on money **already spent**. It does not guess the next cost. S
 
 What is a "run" here? `run_start` is set in `Run.start`:
 
-Real code: [server.py](../../apps/server/src/simp_server/server.py) — `Run.start`
+Real code: [run.py](../../apps/server/src/simp_server/run.py) — `Run.start`
 
 ```text
 FUNCTION start(text, fresh = true):   // text: a prompt, or a function to run (continue, compact)
@@ -199,7 +199,7 @@ So Ana's runaway loop now stops: the call that comes after the spend reaches $0.
 
 How does the admin pause the server? The **[kill switch](glossary.md#kill-switch)** that `over_budget` checks first is a file named `PAUSED` in the data directory:
 
-Real code: [server.py](../../apps/server/src/simp_server/server.py) — `SessionManager.paused`
+Real code: [run.py](../../apps/server/src/simp_server/run.py) — `SessionManager.paused`
 
 ```text
 FUNCTION paused():
@@ -226,7 +226,7 @@ Pause does not kill tools that are already running. It only refuses the next mod
 
 After a refusal Ana will ask: how much did I spend today, and is the server paused? The server answers at `/api/usage`, and the web client ([30](30-web-client.md)) shows it:
 
-Real code: [server.py](../../apps/server/src/simp_server/server.py) — `create_app.usage`
+Real code: [routes_memory.py](../../apps/server/src/simp_server/routes_memory.py) — `mount.usage`
 
 ```text
 GET /api/usage (logged-in user u):
@@ -238,7 +238,7 @@ GET /api/usage (logged-in user u):
 
 Now memory and containers. The `SessionManager` keeps loaded runs in `self.runs`, and the last time each was used in `self.last_used`:
 
-Real code: [server.py](../../apps/server/src/simp_server/server.py) — `SessionManager.__init__`
+Real code: [run.py](../../apps/server/src/simp_server/run.py) — `SessionManager.__init__`
 
 ```text
 idle_s = settings.idle_minutes (default 15) * 60
@@ -247,7 +247,7 @@ cap = settings.max_open_sessions (default 8)
 
 To **[evict](glossary.md#eviction)** a run means: remove it from memory and close its sandbox. Its files and its event log stay in the store.
 
-Real code: [server.py](../../apps/server/src/simp_server/server.py) — `SessionManager.evict`
+Real code: [run.py](../../apps/server/src/simp_server/run.py) — `SessionManager.evict`
 
 ```text
 FUNCTION evict(sid):
@@ -259,7 +259,7 @@ FUNCTION evict(sid):
 
 But we must never evict a run that is in use:
 
-Real code: [server.py](../../apps/server/src/simp_server/server.py) — `SessionManager.evictable`
+Real code: [run.py](../../apps/server/src/simp_server/run.py) — `SessionManager.evictable`
 
 ```text
 FUNCTION evictable(run):
@@ -273,7 +273,7 @@ A run is safe to evict only if it is not busy, no client is subscribed to its st
 
 `evict_idle` evicts every evictable run that was not used for `idle_s` seconds:
 
-Real code: [server.py](../../apps/server/src/simp_server/server.py) — `SessionManager.evict_idle`
+Real code: [run.py](../../apps/server/src/simp_server/run.py) — `SessionManager.evict_idle`
 
 ```text
 FUNCTION evict_idle():

@@ -86,7 +86,7 @@ Three more lines give every server session the same extras, whatever the profile
 
 **Who finds the Run.** Every route for a session asks `SessionManager.get(user, sid)`. It checks that Ana owns the session, and returns her open `Run`, or opens it from the saved log. The `Run` lives on after the request that made it.
 
-Real code: [server.py](../../apps/server/src/simp_server/server.py).
+Real code: [run.py](../../apps/server/src/simp_server/run.py).
 
 <a id="protocol-models"></a>
 
@@ -108,7 +108,7 @@ If something is wrong, for example `"txt"` instead of `"text"`, the server answe
 
 In Python, each form is a Pydantic class in `protocol.py`, and the `type` field picks the class (Pydantic calls it a **[discriminator](glossary.md#discriminator)**).
 
-Real code: [protocol.py](../../apps/server/src/simp_server/protocol.py) (the command forms) and [server.py](../../apps/server/src/simp_server/server.py).
+Real code: [protocol.py](../../apps/server/src/simp_server/protocol.py) (the command forms) and [routes_sessions.py](../../apps/server/src/simp_server/routes_sessions.py).
 
 ## Start the agent, reply "got it" right away
 
@@ -127,7 +127,7 @@ POST answers {"ok": true}       (the agent still works)
 the agent's run ends well  -> running -> idle (saved)
 ```
 
-Real code: `Run.start` and `Run.on_event` in [server.py](../../apps/server/src/simp_server/server.py).
+Real code: `Run.start` and `Run.on_event` in [run.py](../../apps/server/src/simp_server/run.py).
 
 <a id="the-title-call"></a>
 
@@ -145,7 +145,7 @@ The agent now works in the background, and the input in Ana's tab stays open. So
 
 So while the agent works, a new line is queued, never a second loop. How the queue looks on the wire is [26 · The command queue](26-transport.md#the-command-queue).
 
-Real code: `Run.command` in [server.py](../../apps/server/src/simp_server/server.py).
+Real code: `Run.command` in [run.py](../../apps/server/src/simp_server/run.py).
 
 <a id="run-state-machine"></a>
 
@@ -187,7 +187,7 @@ Every change goes through one method (`set_state`), which does three things:
 2. Store the new state.
 3. Save it as a durable `RunState` event. So a tab that comes back reads the current state from the log.
 
-Real code: `TRANSITIONS`, `check_transition` in [protocol.py](../../apps/server/src/simp_server/protocol.py); `Run.set_state` in [server.py](../../apps/server/src/simp_server/server.py).
+Real code: `TRANSITIONS`, `check_transition` in [protocol.py](../../apps/server/src/simp_server/protocol.py); `Run.set_state` in [run.py](../../apps/server/src/simp_server/run.py).
 
 <a id="gen_protocol--protocolgents"></a>
 
