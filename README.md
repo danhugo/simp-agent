@@ -27,25 +27,15 @@ Your own AI assistant — one that knows you, works the way you do, and feels li
 - **Shows how it's doing.** One look at its face tells you if it's thinking, waiting for you, done or stuck.
 - **Remembers you.** What you tell it and what it learns from your tasks carry over to next time.
 
+## See it work
+
+Ask a question and get a chart. Hand it your photos and get a deck you can present. ([with sound](docs/assets/teaser-film.mp4))
+
+<a href="docs/assets/teaser-film.mp4"><img src="docs/assets/teaser-film.gif" width="820" alt="Simp answers with a live chart, turns photos from Files into kyoto.pptx, opens the preview and presents the slides"></a>
+
 ## Make it yours
 
 <a href="docs/assets/persona-film.mp4"><img src="docs/assets/persona-film.gif" width="720" alt="A grey Simp gets a name, a voice and a wizard outfit"></a>
-
-Or just tell it what to wear, and keep chatting until it looks right.
-
-<a href="docs/assets/skin-chat-film.mp4"><img src="docs/assets/skin-chat-film.gif" width="720" alt="Typing an outfit in the outfit chat dresses Simp in a sun hat and scarf, then a follow-up turns the scarf blue"></a>
-
-## Decks, sheets and docs
-
-Ask for a deck, a spreadsheet or a document. Simp builds the file and you see it right away.
-
-<a href="docs/assets/office-film.mp4"><img src="docs/assets/office-film.gif" width="720" alt="Simp makes a 5-slide deck on healthy morning habits and opens it in the preview"></a>
-
-## Answers you can see
-
-Formulas, charts and diagrams show up right in the chat.
-
-<a href="docs/assets/chat-film.mp4"><img src="docs/assets/chat-film.gif" width="720" alt="Simp explains compound interest with the formula, a 10-year chart and a step diagram"></a>
 
 ## It remembers
 
@@ -54,10 +44,6 @@ Formulas, charts and diagrams show up right in the chat.
 ## Plug in any MCP, teach it any skill
 
 <a href="docs/assets/crafts-film.mp4"><img src="docs/assets/crafts-film.gif" width="720" alt="MCP portals pour tools into Simp's bag, skill cards show how to use them, and Simp writes a skill of its own"></a>
-
-In the app: switch on a portal, look through the skills, and Simp uses them in the next chat.
-
-<a href="docs/assets/portals-film.mp4"><img src="docs/assets/portals-film.gif" width="720" alt="Turning on the Context7 portal, browsing skills, then Simp answers a Tailwind question with Context7 docs"></a>
 
 ## One look and you know how it's doing
 
