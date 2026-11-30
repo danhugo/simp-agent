@@ -7,7 +7,7 @@ import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { ext, kindOf } from "./fileKind";
 import { fileIcon } from "./icons";
-import { CopyButton, ImageStrip, PicsCtx, type Pic } from "./Chat";
+import { CopyButton, ImageStrip, PicsCtx, type Pic } from "./ui";
 
 function CodeBlock({ children }: { children?: ReactNode }) {
   const pre = useRef<HTMLPreElement>(null);

@@ -7,6 +7,7 @@ import dataclasses
 import functools
 import hashlib
 import logging
+import os
 import time
 import uuid
 from pathlib import Path
@@ -29,7 +30,7 @@ from . import budget, persona as persona_mod, skills as skills_mod
 from . import protocol as p
 from .user_skills import UserSkills
 from .sandboxes.toolset import DECK_DIR, OFFICE_REFERENCE_DOCX
-from .connections import Connections, UserMcp
+from .connections import Connections, UserMcp, providers
 from . import web_tools
 from .web_tools import Web
 from .prompts import DIAGRAM_HINT, EXTRACT_PROMPT, MAX_QUEUED, PREVIEW_HINT, QUEUE_MAX, TITLE_PROMPT
@@ -434,7 +435,7 @@ class Run:
 class SessionManager:
     def __init__(self, settings: dict, store, sandbox, stream_fn):
         self.settings, self.store, self.sandbox, self.stream_fn = settings, store, sandbox, stream_fn
-        self.keys = server.take_keys(settings)
+        self.keys = take_keys(settings)
         # not a secret to mask in chats, and never editable at runtime: only from <data_dir>/.env or the env
         self.admin_emails = {e.strip().lower() for e in self.keys.pop("ADMIN_EMAILS", "").split(",") if e.strip()}
         self.conns = Connections(settings, store, self.keys)
@@ -539,4 +540,19 @@ class SessionManager:
         return p.SessionInfo(id=row["id"], title=row["title"] or "", created=row["created"] or 0, run_state=r.state if r else "idle")
 
 
-from . import server  # noqa: E402  last: server imports this module (take_keys lives there)
+def take_keys(settings: dict) -> dict:
+    """Model keys from <data_dir>/.env and the process env. Removed from os.environ so sandboxed commands never see them."""
+    names = ({pr.get("api_key_env") for pr in settings["profiles"].values()} | {"OPENAI_API_KEY", "ANTHROPIC_API_KEY",
+             "SIMP_SECRET_KEY", "E2B_API_KEY", "TAVILY_API_KEY", "ADMIN_EMAILS"} | {settings.get("workspace", dict()).get(k, d) for k, d in (
+             ("access_key_env", "S3_ACCESS_KEY_ID"), ("secret_key_env", "S3_SECRET_ACCESS_KEY"))} | {a.get(k) for a in providers(settings).values() for k in ("client_id_env", "client_secret_env")})
+    keys = dict()
+    f = Path(settings["data_dir"]) / ".env"
+    if f.exists():
+        for line in f.read_text().splitlines():
+            k, sep, v = line.partition("=")
+            if sep and not line.lstrip().startswith("#"):
+                keys[k.strip()] = v.strip().strip("'\"")
+    for n in names - {None}:
+        if n in os.environ:
+            keys.setdefault(n, os.environ.pop(n))
+    return {k: v for k, v in keys.items() if v}  # an empty value is no key
