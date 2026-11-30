@@ -43,6 +43,7 @@ h1{font:900 clamp(40px,5.6vw,68px)/1.02 var(--display);letter-spacing:-.025em;ma
 .lede{margin:0 0 26px;color:var(--mute);font-size:19px;max-width:30em}
 .actions{display:flex;flex-wrap:wrap;gap:12px}
 .btn{font:800 16px var(--display);text-decoration:none;padding:12px 22px;border-radius:999px;background:var(--ink);color:var(--paper);border:0;cursor:pointer}
+.btn.alt{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
 
 /* films: one per row, the picture is the content */
 .film{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:40px;align-items:center;padding:40px 0}
@@ -78,7 +79,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--mute);fo
 <div class="wrap">
   <header>
     <a class="brand" href="#top"><img src="assets/mascot.svg" alt="">Simp</a>
-    <a class="gh" href="https://github.com/danhugo/simp-agent">GitHub</a>
+    <span><a class="gh" href="https://simpagent.app">Open the app</a> <a class="gh" href="https://github.com/danhugo/simp-agent">GitHub</a></span>
   </header>
 
   <main id="top">
@@ -88,7 +89,8 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--mute);fo
         <h1>Your own AI assistant.</h1>
         <p class="lede">One that knows you, works the way you do, and feels like yours. Plug in any tool, teach it any skill, and it asks before doing anything big.</p>
         <div class="actions">
-          <a class="btn" href="https://github.com/danhugo/simp-agent">Star on GitHub</a>
+          <a class="btn" href="https://simpagent.app">Try it at simpagent.app</a>
+          <a class="btn alt" href="https://github.com/danhugo/simp-agent">Star on GitHub</a>
         </div>
       </div>
     </section>
