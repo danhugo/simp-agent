@@ -152,6 +152,12 @@ export const fileRef = (t: string) => {
   const known = kindOf(p) !== "info" || OTHER_FILES.has(ext(p));  // `os.path`, `np.array` are code, not files
   return known && /^[^\s/][^\n<>|*?"]*\.[A-Za-z][A-Za-z0-9]{0,4}$/.test(p) && !/^[a-z]+:\/\//i.test(p) && !p.split("/").includes("..") ? p : undefined;
 };
+// "$70 … $128.69" is money, not inline math: escape a $ that comes right before a digit (code spans and fences untouched).
+// $x^2$ and $$…$$ still render as math.
+export function escapeCurrency(md: string): string {
+  return md.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((part, i) => i % 2 ? part : part.replace(/(^|[^\\$])\$(?=\d)/g, "$1\\$")).join("");
+}
+
 export const Md = ({ text, onFile, images }: { text: string; onFile?: (path: string) => void; images?: Record<string, Pic[]> }) => {
   // with onFile, inline code that names a file becomes a button that opens the preview (a missing file says so there)
   const components = useMemo<Components>(() => !onFile ? mdComponents : {
@@ -162,5 +168,5 @@ export const Md = ({ text, onFile, images }: { text: string; onFile?: (path: str
         : <code className={className}>{children}</code>;
     },
   }, [onFile]);
-  return <PicsCtx.Provider value={images}><div className="md"><Markdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false }]]} components={components}>{text}</Markdown></div></PicsCtx.Provider>;
+  return <PicsCtx.Provider value={images}><div className="md"><Markdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false }]]} components={components}>{escapeCurrency(text)}</Markdown></div></PicsCtx.Provider>;
 };
