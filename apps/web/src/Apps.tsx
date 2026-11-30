@@ -6,8 +6,8 @@ import {
   LayoutTemplate, Lightbulb, ListChecks, ListOrdered, Mail, Megaphone, NotebookPen, Palette, Plug, ScanText, ScrollText, ShieldCheck,
   PaintRoller, Sigma, SwatchBook, TableProperties, Telescope,
 } from "lucide-react";
-import { api, AuthError, type AppDetail, type AppItem, type LibrarySkill, type SkillInside, type SkillItem } from "./api";
-import { errorText, Md } from "./Chat";
+import { api, AuthError, errorText, type AppDetail, type AppItem, type LibrarySkill, type SkillInside, type SkillItem } from "./api";
+import { Md } from "./Chat";
 
 /** "#crafts?error=..." (or older "#apps" / "#connections") from the OAuth callback -> an error message; success shows in the card. */
 function oauthResult(): { ok: boolean; text: string } | null {

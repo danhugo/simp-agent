@@ -8,8 +8,8 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { createPortal } from "react-dom";
-import { api, AuthError, type ConnStatus, type SkillItem } from "./api";
-import { Badge, chatName, ModelPicker } from "./App";
+import { api, AuthError, errorText, type ConnStatus, type SkillItem } from "./api";
+import { Badge, chatName, ModelPicker } from "./ui";
 import {
   IconArrowDown, IconArrowUp, IconBell, IconCheck, IconChevron, IconClose, IconCompact, IconCopy, IconDownload, IconEye, IconFile, IconFolder, IconMore, IconPlus, IconRefresh,
   IconStop, IconWand, IconX, fileIcon,
@@ -762,17 +762,6 @@ const withCode = (label: string) =>
 
 const dotLabel = { running: "running", done: "done", error: "error", approval: "needs approval" } as const;
 
-/** "409 {\"detail\":\"...\"}" (from api.call) -> the server's detail text when there is one. */
-export function errorText(e: unknown): string {
-  const m = e instanceof Error ? e.message : String(e);
-  const i = m.indexOf(" ");
-  try {
-    const d = JSON.parse(m.slice(i + 1)).detail;
-    if (typeof d === "string") return d;
-  } catch { /* not JSON */ }
-  return m;
-}
-
 const oneLine = (s: string, max = 80) => {
   const l = s.trim().split("\n")[0];
   return l.length > max ? l.slice(0, max - 1) + "…" : l;
@@ -811,7 +800,6 @@ export function mcpLabel(name: string): string | undefined {
   const n = APP_NAMES[app] ?? words(app).replace(/^./, (c) => c.toUpperCase());
   return `${n} · ${words(name.slice(i + 2))}`;
 }
-/** Args as short "key: value" lines (long values cut) instead of raw JSON. */
 /** What the approval box asks, in plain words: the command or file instead of raw JSON arguments. */
 export function approvalAsk(tool: string, args: Record<string, unknown>): { question: string; code?: string; lines: string[] } {
   const str = (k: string) => (typeof args[k] === "string" ? (args[k] as string) : "");
@@ -826,6 +814,7 @@ export function approvalAsk(tool: string, args: Record<string, unknown>): { ques
   }
 }
 
+/** Args as short "key: value" lines (long values cut) instead of raw JSON. */
 export const argLines = (args: Record<string, unknown>) => Object.entries(args).map(([k, v]) =>
   `${words(k)}: ${oneLine(typeof v === "string" ? v : JSON.stringify(v), 120)}`);
 
@@ -1011,7 +1000,6 @@ export function Composer({ busy, send, variant, disabled, tools, sid, onError, o
 }
 
 
-/** "20s", "1m 20s", "1h 2m": compact elapsed time. */
 export type Effort = "low" | "medium" | "high";
 function savedEffort(): Effort {
   try { const v = localStorage.getItem("simp.effort"); return v === "medium" || v === "high" ? v : "low"; } catch { return "low"; }
@@ -1040,6 +1028,7 @@ export function EffortSwitch() {
   );
 }
 
+/** "20s", "1m 20s", "1h 2m": compact elapsed time. */
 export function fmtDuration(ms: number): string {
   const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
   return h ? `${h}h ${m}m` : m ? `${m}m ${sec}s` : `${sec}s`;

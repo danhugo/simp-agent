@@ -206,3 +206,14 @@ export function subscribe(
   })();
   return () => ctl.abort();
 }
+
+/** "409 {\"detail\":\"...\"}" (from api.call) -> the server's detail text when there is one. */
+export function errorText(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e);
+  const i = m.indexOf(" ");
+  try {
+    const d = JSON.parse(m.slice(i + 1)).detail;
+    if (typeof d === "string") return d;
+  } catch { /* not JSON */ }
+  return m;
+}

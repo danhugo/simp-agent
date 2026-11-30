@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, AuthError, type Outfit, type Persona as P } from "./api";
-import { ModelPicker } from "./App";
-import { errorText } from "./Chat";
+import { api, AuthError, errorText, type Outfit, type Persona as P } from "./api";
+import { ModelPicker } from "./ui";
 import { IconBookmark, IconBookmarked, IconCheck, IconCompact, IconExpand, IconChevron, IconPlus, IconRedo, IconStop, IconTrash, IconWand, IconX } from "./icons";
 import { Mascot3D, readPal, render, SKIN_VIEW } from "./Mascot3D";
 import { combine, compilePaint, compileSkin, faceThroughTop, getPaint, getSkin, item, setSkin, type Paint, type Slot, type Wear } from "./skin";

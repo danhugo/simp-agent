@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, AuthError, type FileEntry } from "./api";
-import { downloadFile, errorText, Md } from "./Chat";
+import { api, AuthError, errorText, type FileEntry } from "./api";
+import { downloadFile, Md } from "./Chat";
 import { fmt } from "./Files";
 import { IconClose, IconDownload, IconFolder, IconRefresh } from "./icons";
 import { Maximize2, Minimize2 } from "lucide-react";
