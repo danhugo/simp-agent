@@ -39,7 +39,7 @@ export const IconBookmarked = wrap(Bookmark, { fill: "currentColor" });
 export const IconFolder = wrap(Folder);
 export const IconFile = wrap(FileText);
 // one icon per preview kind (fileKind.ts)
-export const KindIcons = {
+const KindIcons = {
   code: wrap(FileCode), markdown: wrap(FileText), image: wrap(FileImage), sheet: wrap(FileSpreadsheet),
   office: wrap(FileType), slides: wrap(Presentation), html: wrap(Globe), pdf: wrap(FileText), info: wrap(File),
 };

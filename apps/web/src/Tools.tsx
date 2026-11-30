@@ -234,7 +234,7 @@ export function mcpLabel(name: string): string | undefined {
   return `${n} · ${words(name.slice(i + 2))}`;
 }
 /** What the approval box asks, in plain words: the command or file instead of raw JSON arguments. */
-export function approvalAsk(tool: string, args: Record<string, unknown>): { question: string; code?: string; lines: string[] } {
+function approvalAsk(tool: string, args: Record<string, unknown>): { question: string; code?: string; lines: string[] } {
   const str = (k: string) => (typeof args[k] === "string" ? (args[k] as string) : "");
   const mcp = mcpLabel(tool);
   if (mcp) return { question: `Allow ${mcp}?`, lines: argLines(args) };

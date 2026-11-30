@@ -26,7 +26,7 @@ without rewrites.
 
 ## Stage 3 – daily use on one machine (decided 2026-10-12)
 
-Plan: `docs/superpowers/plans/2026-10-12-stage3-daily-use.md`. Stage 2 leftovers
+Plan: `docs/superpowers/plans/2026-10-12-stage3-daily-use.md` (`archive` branch). Stage 2 leftovers
 (run budget across follow-ups, one workspace dir); idle sessions release their
 container and memory, cap on open sessions; accounts with invite-code sign-up and
 password login; LLM-named sessions; web parity (compact, plan mode); Continue after

@@ -4,8 +4,8 @@
  * pixel grid, 4-tone palette and outline as the head. The code is the model's, run in this page: the user accepted
  * that risk; we only hide the obvious globals and check the result's shape before using it.
  */
-export type Part = [number, string] | null;
-export type Box = { lo: number[]; hi: number[] };
+type Part = [number, string] | null;
+type Box = { lo: number[]; hi: number[] };
 /** An outfit; `boxes` (head space) hold all of it, one per slot, so the renderer marches only where a ray is inside one. */
 export type Wear = ((p: number[]) => Part) & { boxes?: Box[]; grid?: number[]; solid?: { lo: number[]; n: number[]; dist: Float32Array } };
 type V = number[];
@@ -86,7 +86,7 @@ export type Slot = "hat" | "bottom";
 export type Paint = (lon: number, lat: number) => string | null;
 
 /** What a slot's code actually draws, measured by sampling: what the model gets back to "see" its work. */
-export interface Report { bbox: [number[], number[]]; colors: string[]; touchesHead: boolean; volume: number }
+interface Report { bbox: [number[], number[]]; colors: string[]; touchesHead: boolean; volume: number }
 
 /** Compile and check one slot's code. Throws a message the model can act on (with the measured report). */
 export function compileSkin(code: string, slot?: Slot): Wear {
@@ -252,7 +252,7 @@ const CELL = 0.05;  // grid spacing in head units; a screen pixel is ~0.036 at t
  * sample's color. The model's code can be slow (it is called ~30k times a frame otherwise): this makes the cost
  * one-off (~100k calls when the outfit changes) and each frame cheap.
  */
-export function bake(w: Wear): Wear {
+function bake(w: Wear): Wear {
   const boxes = w.boxes!;
   const lo = [0, 1, 2].map((k) => Math.max(-2, Math.min(...boxes.map((b) => b.lo[k]))));
   const hi = [0, 1, 2].map((k) => Math.min(2.1, Math.max(...boxes.map((b) => b.hi[k]))));

@@ -5,7 +5,7 @@ const KEY = "simp.location";
 /** Round to 1 decimal (~10 km) so only an approximate position ever leaves the browser. */
 export const approx = (lat: number, lon: number): Loc => ({ lat: Math.round(lat * 10) / 10, lon: Math.round(lon * 10) / 10 });
 
-export function savedLocation(): Loc | null {
+function savedLocation(): Loc | null {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "null");
     return v && typeof v.lat === "number" && typeof v.lon === "number" ? approx(v.lat, v.lon) : null;
