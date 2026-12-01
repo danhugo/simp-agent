@@ -9,8 +9,9 @@ Your own AI assistant — one that knows you, works the way you do, and feels li
 [![Tests](https://github.com/danhugo/simp-agent/actions/workflows/test.yml/badge.svg)](https://github.com/danhugo/simp-agent/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/danhugo/simp-agent?style=flat)](https://github.com/danhugo/simp-agent/stargazers)
+[![Discord](https://img.shields.io/badge/Discord-Simp%20Camp-5865F2?logo=discord&logoColor=white)](https://discord.gg/7U56bpet9)
 
-**[Join the waitlist at simpagent.app](https://simpagent.app)** · [Website](https://danhugo.github.io/simp-agent/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Self-host](#self-host) · [Contributing](CONTRIBUTING.md)
+**[Join the waitlist at simpagent.app](https://simpagent.app)** · [Website](https://danhugo.github.io/simp-agent/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Self-host](#self-host) · [Contributing](CONTRIBUTING.md) · [Discord](https://discord.gg/7U56bpet9)
 
 <br>
 
@@ -108,7 +109,7 @@ Sandbox, storage, backups and admin commands: [docs/operations.md](docs/operatio
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and come say hi in [Simp Camp on Discord](https://discord.gg/7U56bpet9).
 
 ## License
 
