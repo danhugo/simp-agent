@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { admin, api, AuthError, type ConnStatus, getToken, setToken, subscribe } from "./api";
+import { admin, api, AuthError, type ConnStatus, getToken, joinWaitlist, setToken, subscribe } from "./api";
 import { Chat, Composer, type Send } from "./Chat";
 import { writtenFile } from "./Tools";
 import { Badge, chatName, greeting, ModelPicker } from "./ui";
@@ -37,16 +37,75 @@ export default function App() {
   return token ? <Main onLogout={logout} onTheme={toggle} theme={theme} /> : <Login />;
 }
 
+/** The first page a stranger sees: what Simp is, the waitlist first, sign-in for people with an invite. */
 function Login() {
+  // #waitlist: Google sign-in worked but this email has no invite yet; the server leaves the email in a short cookie
+  const [fromGoogle] = useState(() => location.hash === "#waitlist");
+  const [email, setEmail] = useState(() => {
+    const m = document.cookie.match(/(?:^|; )simp_waitlist=([^;]*)/);
+    if (m) document.cookie = "simp_waitlist=; Max-Age=0; path=/";
+    return m ? decodeURIComponent(m[1]) : "";
+  });
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [joined, setJoined] = useState(false);
+  const join = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setError("");
+    try { await joinWaitlist(email, note); setJoined(true); history.replaceState(null, "", location.pathname); }
+    catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    setBusy(false);
+  };
   return (
-    <div className="login-page">
-    <form className="login" action="/api/auth/google/start" method="get">
-      <PixelAgent size={56} className="logo" />
-      <h1>Simp</h1>
-      <p className="muted sub">Welcome.</p>
-      <button className="primary">Sign in with Google</button>
-    </form>
+    <div className="welcome">
+      <main className="welcome-main">
+        <Mascot3D size={168} pixels={56} skin={null} paint={null} mood={joined ? "done" : "idle"} className="welcome-simp" />
+        {joined ? <>
+          <h1>You're on the list</h1>
+          <p className="welcome-lede">We'll email {email} when your invite is ready. Until then, you can run Simp yourself.</p>
+          <p className="welcome-next">
+            <a className="btn-link" href="https://github.com/danhugo/simp-agent">Star it on GitHub</a>
+            <a className="btn-link" href="https://danhugo.github.io/simp-agent/">Watch the demo</a>
+          </p>
+        </> : <>
+          <h1>Meet Simp</h1>
+          <p className="welcome-lede">Your own AI assistant — one that knows you, works the way you do, and feels like yours.</p>
+          {fromGoogle && <p className="welcome-note" role="status">Simp is invite-only for now. Join the waitlist and we'll send you an invite.</p>}
+          <form className="welcome-form" onSubmit={join}>
+            <label className="welcome-field">
+              <span>Email</span>
+              <input type="email" required autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label className="welcome-field">
+              <span>What would you use it for? <em>Optional</em></span>
+              <textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+            </label>
+            {error && <p className="error" role="alert">{error}</p>}
+            <button className="primary" disabled={busy}>{busy ? "Joining…" : "Join the waitlist"}</button>
+            <p className="welcome-fine">We'll only use your email to send your invite.</p>
+          </form>
+          <form className="welcome-signin" action="/api/auth/google/start" method="get">
+            <span>Have an invite?</span>
+            <button className="google"><GoogleG /> Sign in with Google</button>
+          </form>
+        </>}
+      </main>
+      <footer className="welcome-foot">
+        <a href="https://github.com/danhugo/simp-agent">GitHub</a>
+        <a href="https://github.com/danhugo/simp-agent#self-host">Self-host</a>
+      </footer>
     </div>
+  );
+}
+
+function GoogleG() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 48 48" aria-hidden>
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 7l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z" />
+      <path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z" />
+    </svg>
   );
 }
 

@@ -69,7 +69,16 @@ export interface AdminHistory { id: number; key: string; old: unknown; new: unkn
 /** Workspace storage: bytes used of the quota (0 = no quota). full = /work is read-only for the agent. */
 export type WorkspaceUsage = { used: number; quota: number; state: "off" | "ok" | "warn" | "full" };
 
+export interface WaitlistEntry { email: string; note: string; created: number }
+
+/** No token needed: someone without an invite asks for one. */
+export async function joinWaitlist(email: string, note: string): Promise<void> {
+  const r = await fetch("/api/waitlist", json({ email, note }));
+  if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail ?? "Something went wrong. Try again.");
+}
+
 export const admin = {
+  waitlist: async (): Promise<WaitlistEntry[]> => (await call("/api/admin/waitlist")).json(),
   me: async (): Promise<boolean> => { try { await call("/api/admin/me"); return true; } catch (e) { if (e instanceof AuthError) throw e; return false; } },
   users: async (q: string, offset = 0): Promise<{ users: AdminUser[]; total: number }> =>
     (await call(`/api/admin/users?q=${encodeURIComponent(q)}&limit=50&offset=${offset}`)).json(),

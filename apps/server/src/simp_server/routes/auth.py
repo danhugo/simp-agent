@@ -6,16 +6,25 @@ import asyncio
 import hmac
 import html
 import logging
+import re
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel, Field
 
 from .. import protocol as p
 from .. import web_tools
 from ..connections import STATE_TTL
 from ..preview import image_sig, shrink_picture
 from ..prompts import OAUTH_COOKIE
+
+EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}")
+
+
+class WaitlistIn(BaseModel):
+    email: str = Field(max_length=254)
+    note: str = Field("", max_length=500)
 
 log = logging.getLogger("simp_server")
 
@@ -53,8 +62,11 @@ def mount(app: FastAPI, settings: dict, mgr, store, user, ready, check_sandbox) 
             log.warning("google sign-in failed: %s", type(e).__name__ if isinstance(e, httpx.HTTPError) else e)
             return HTMLResponse("Google sign-in failed. Please try again.", status_code=400)
         if email.lower() not in {e.lower() for e in settings.get("allowed_emails", [])}:
-            return HTMLResponse(f"{html.escape(email)} is not allowed to use this server. "
-                                "Ask the admin to add it to allowed_emails.", status_code=403)
+            # no invite yet: back to the app, which shows the waitlist form
+            r = RedirectResponse(f"{settings.get('web_url', 'http://localhost:5173/')}#waitlist", 302)
+            r.set_cookie("simp_waitlist", email.lower(), max_age=300, samesite="lax", path="/",  # prefills the form
+                         secure=settings.get("public_url", "").startswith("https"))
+            return r
         if not await store.name_taken(email.lower()) and (err := check_sandbox(settings, await store.count_users() + 1)):
             return HTMLResponse(html.escape(err), status_code=409)
         if (token := await store.google_login(email.lower())) is None:
@@ -62,6 +74,14 @@ def mount(app: FastAPI, settings: dict, mgr, store, user, ready, check_sandbox) 
         r = RedirectResponse(f"{settings.get('web_url', 'http://localhost:5173/')}#login={token}", 302)
         r.delete_cookie(OAUTH_COOKIE, path="/api/auth/google")
         return r
+
+    @app.post("/api/waitlist")  # no auth: anyone without an invite can ask for one
+    async def waitlist(body: WaitlistIn):
+        if not EMAIL.fullmatch(body.email.strip()):
+            raise HTTPException(422, "Enter a valid email.")
+        if not await store.join_waitlist(body.email.strip(), body.note.strip()):
+            raise HTTPException(503, "The waitlist is full for now.")
+        return {"ok": True}
 
     @app.post("/api/logout")
     async def logout(request: Request, u=Depends(user)):

@@ -10,7 +10,7 @@ Your own AI assistant — one that knows you, works the way you do, and feels li
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/danhugo/simp-agent?style=flat)](https://github.com/danhugo/simp-agent/stargazers)
 
-**[Try it at simpagent.app](https://simpagent.app)** · [Website](https://danhugo.github.io/simp-agent/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Self-host](#self-host) · [Contributing](CONTRIBUTING.md)
+**[Join the waitlist at simpagent.app](https://simpagent.app)** · [Website](https://danhugo.github.io/simp-agent/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Self-host](#self-host) · [Contributing](CONTRIBUTING.md)
 
 <br>
 

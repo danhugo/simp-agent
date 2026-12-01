@@ -184,6 +184,10 @@ def mount(app: FastAPI, settings: dict, mgr, user) -> None:
     async def me(u=Depends(admin_user)):
         return {"admin": True}
 
+    @app.get("/api/admin/waitlist")
+    async def waitlist(u=Depends(admin_user)):
+        return await store.list_waitlist()
+
     @app.get("/api/admin/users")
     async def users(q: str = "", limit: int = 50, offset: int = 0, u=Depends(admin_user)):
         limit, offset = max(1, min(limit, 200)), max(0, offset)
