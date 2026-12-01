@@ -80,6 +80,35 @@ pre { background: var(--code); border-radius: var(--radius-sm); padding: 10px va
 .login button { padding: 10px var(--sp-3); border-radius: var(--radius-sm); }
 .login button.primary { margin-top: var(--sp-1); font-weight: 600; }
 
+/* welcome: the first page a stranger sees; Simp is the one loud thing, everything else stays quiet */
+.welcome { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); }
+.welcome-main { flex: 1; width: 100%; max-width: 30rem; margin: 0 auto; padding: var(--sp-8) var(--sp-4) var(--sp-6);
+  display: flex; flex-direction: column; align-items: center; text-align: center; justify-content: center; }
+.welcome-simp { margin-bottom: var(--sp-4); animation: welcome-hop .9s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes welcome-hop { from { transform: translateY(24px) scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .welcome-simp { animation: none; } }
+.welcome h1 { margin: 0; font-size: clamp(1.75rem, 5vw, 2.25rem); line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+.welcome-lede { margin: var(--sp-3) 0 var(--sp-6); color: var(--muted); line-height: 1.5; text-wrap: pretty; }
+.welcome-note { margin: calc(-1 * var(--sp-3)) 0 var(--sp-4); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); background: var(--panel); }
+.welcome-form { width: 100%; display: flex; flex-direction: column; gap: var(--sp-3); text-align: left; }
+.welcome-field { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); font-weight: 600; }
+.welcome-field em { font-style: normal; font-weight: 400; color: var(--muted); }
+.welcome-field input, .welcome-field textarea { font: inherit; font-weight: 400; font-size: 1rem; }
+.welcome-field textarea { resize: vertical; }
+.welcome-form button.primary { padding: 12px var(--sp-3); border-radius: var(--radius-sm); font-weight: 600; font-size: 1rem; }
+.welcome-fine { margin: 0; text-align: center; font-size: var(--fs-sm); color: var(--muted); }
+.welcome-signin { margin-top: var(--sp-6); display: flex; align-items: center; justify-content: center; gap: 6px;
+  flex-wrap: wrap; color: var(--muted); font-size: var(--fs-sm); }
+.welcome-signin button.google { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px; min-height: 0;
+  border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.welcome-signin button.google:hover { background: var(--panel); }
+.welcome-next { display: flex; gap: var(--sp-3); flex-wrap: wrap; justify-content: center; margin: 0; }
+.btn-link { padding: 10px var(--sp-4); border-radius: var(--radius-sm); border: 1px solid var(--border); color: var(--text); text-decoration: none; font-weight: 600; }
+.btn-link:first-child { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.welcome-foot { display: flex; gap: var(--sp-4); justify-content: center; flex-wrap: wrap; padding: var(--sp-4); font-size: var(--fs-sm); }
+.welcome-foot a { color: var(--muted); text-decoration: none; }
+.welcome-foot a:hover { color: var(--text); }
+
 /* shell */
 .app { display: flex; height: 100vh; height: 100dvh; }
 .backdrop { display: none; }
@@ -312,7 +341,6 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
   .session-row .del { opacity: 1; }
   .login button.reveal { width: 44px; height: 44px; right: 0; }
   .login .pw input { padding-right: 48px; }
-  .login button.link { padding: 0 var(--sp-2); }
   input[type="checkbox"] { width: 20px; height: 20px; }
   /* keep the switch small; an invisible 44px box takes the tap */
   .switch { position: relative; min-width: 0; min-height: 0; }

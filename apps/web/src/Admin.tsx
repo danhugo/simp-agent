@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { admin, AuthError, errorText, type AdminAudit, type AdminHistory, type AdminSetting, type AdminSystem, type AdminUser, type AdminUserDetail } from "./api";
+import { admin, AuthError, errorText, type AdminAudit, type AdminHistory, type AdminSetting, type AdminSystem, type AdminUser, type AdminUserDetail, type WaitlistEntry } from "./api";
 import { ago } from "./Memory";
 import { fmt as bytes } from "./Files";
 
@@ -37,7 +37,7 @@ function ReasonForm({ label, danger, onSubmit, onCancel, children }: {
   );
 }
 
-type Tab = "overview" | "users" | "audit" | "settings";
+type Tab = "overview" | "users" | "waitlist" | "audit" | "settings";
 
 /** Admin console: system status and kill switch, users and points, audit log, runtime settings. */
 export function Admin({ onError, menuButton }: { onError: (e: unknown) => void; menuButton: React.ReactNode }) {
@@ -52,14 +52,14 @@ export function Admin({ onError, menuButton }: { onError: (e: unknown) => void; 
         <div className="page-head"><h1 className="page-title">Admin</h1></div>
         <div className="mem-toolbar">
           <div className="tabs" role="tablist">
-            {([["overview", "Overview"], ["users", "Users"], ["audit", "Audit log"], ["settings", "Settings"]] as const).map(([v, label]) => (
+            {([["overview", "Overview"], ["users", "Users"], ["waitlist", "Waitlist"], ["audit", "Audit log"], ["settings", "Settings"]] as const).map(([v, label]) => (
               <button key={v} role="tab" aria-selected={tab === v} className="tab" onClick={() => { setTab(v); ok(); }}>{label}</button>
             ))}
           </div>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         {tab === "overview" ? <Overview fail={fail} ok={ok} /> : tab === "users" ? <Users fail={fail} ok={ok} />
-          : tab === "audit" ? <Audit fail={fail} /> : <Settings fail={fail} ok={ok} />}
+          : tab === "waitlist" ? <Waitlist fail={fail} /> : tab === "audit" ? <Audit fail={fail} /> : <Settings fail={fail} ok={ok} />}
       </div>
     </main>
   );
@@ -180,6 +180,22 @@ function UserPanel({ id, fail, ok, onChange, onClose }: P & { id: string; onChan
       )}
     </aside>
   );
+}
+
+function Waitlist({ fail }: { fail: (e: unknown) => void }) {
+  const [rows, setRows] = useState<WaitlistEntry[] | null>(null);
+  useEffect(() => { admin.waitlist().then(setRows, fail); }, [fail]);
+  if (!rows) return <p className="muted">Loading…</p>;
+  if (!rows.length) return <p className="muted">Nobody on the waitlist yet.</p>;
+  return (<>
+    <p className="muted small mem-about">{rows.length} waiting. To invite someone, add their email to the Google OAuth test users and to allowed_emails, then grant points.</p>
+    <div className="admin-table-wrap"><table className="admin-table">
+      <thead><tr><th>When</th><th>Email</th><th>Wants it for</th></tr></thead>
+      <tbody>{rows.map((w) => (
+        <tr key={w.email}><td title={new Date(w.created * 1000).toLocaleString()}>{ago(w.created)}</td><td>{w.email}</td><td className="admin-detail">{w.note}</td></tr>
+      ))}</tbody>
+    </table></div>
+  </>);
 }
 
 function Audit({ fail }: { fail: (e: unknown) => void }) {

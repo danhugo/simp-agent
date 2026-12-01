@@ -63,7 +63,9 @@ async def test_google_other_email_rejected(tmp_path):
     try:
         async with client(app) as c:
             r = await google_signin(c, mgr, "eve@gmail.com")
-            assert r.status_code == 403 and "eve@gmail.com is not allowed" in r.text
+            # no invite: back to the app's waitlist form, the email left in a short cookie to prefill it
+            assert r.status_code == 302 and r.headers["location"].endswith("#waitlist")
+            assert "simp_waitlist=eve%40gmail.com;" in r.headers["set-cookie"]
             assert await mgr.store.list_users() == []
     finally:
         await mgr.store.close()

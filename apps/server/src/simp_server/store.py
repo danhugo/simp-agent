@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS settings_history(id INTEGER PRIMARY KEY AUTOINCREMENT
     actor TEXT, reason TEXT, created REAL);
 CREATE TABLE IF NOT EXISTS workspace_usage(user_id TEXT PRIMARY KEY, bytes INTEGER NOT NULL DEFAULT 0, counted REAL,
     quota_mb REAL);
+CREATE TABLE IF NOT EXISTS waitlist(email TEXT PRIMARY KEY, note TEXT, created REAL);
 CREATE INDEX IF NOT EXISTS usage_user_at ON usage(user_id, at);
 CREATE INDEX IF NOT EXISTS credit_ledger_user ON credit_ledger(user_id);
 """
@@ -281,6 +282,18 @@ class SqliteStore:
 
     async def list_users(self) -> list[dict]:
         return await self._all("SELECT id, name, NOT disabled AS active FROM users ORDER BY name")
+
+    WAITLIST_MAX = 10_000  # a full list stops taking sign-ups instead of growing without bound
+
+    async def join_waitlist(self, email: str, note: str = "") -> bool:
+        """Add `email` to the waitlist; False if the list is full. Joining twice keeps the first entry."""
+        if (await self._all("SELECT COUNT(*) AS n FROM waitlist"))[0]["n"] >= self.WAITLIST_MAX:
+            return False
+        await self._do("INSERT OR IGNORE INTO waitlist VALUES(?,?,?)", email.lower(), note, time.time())
+        return True
+
+    async def list_waitlist(self) -> list[dict]:
+        return await self._all("SELECT email, note, created FROM waitlist ORDER BY created DESC")
 
     async def count_users(self) -> int:  # active users only: a revoked one cannot log in
         return sum(1 for u in await self.list_users() if u["active"])
