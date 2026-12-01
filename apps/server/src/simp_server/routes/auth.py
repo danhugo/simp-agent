@@ -7,6 +7,7 @@ import hmac
 import html
 import logging
 import re
+from urllib.parse import quote
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -64,7 +65,7 @@ def mount(app: FastAPI, settings: dict, mgr, store, user, ready, check_sandbox) 
         if email.lower() not in {e.lower() for e in settings.get("allowed_emails", [])}:
             # no invite yet: back to the app, which shows the waitlist form
             r = RedirectResponse(f"{settings.get('web_url', 'http://localhost:5173/')}#waitlist", 302)
-            r.set_cookie("simp_waitlist", email.lower(), max_age=300, samesite="lax", path="/",  # prefills the form
+            r.set_cookie("simp_waitlist", quote(email.lower()), max_age=300, samesite="lax", path="/",  # prefills the form
                          secure=settings.get("public_url", "").startswith("https"))
             return r
         if not await store.name_taken(email.lower()) and (err := check_sandbox(settings, await store.count_users() + 1)):
