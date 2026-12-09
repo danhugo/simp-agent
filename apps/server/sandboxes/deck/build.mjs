@@ -1,8 +1,9 @@
 // deck.jsx -> (React, then Chromium lays it out) -> officecli batch ops (JSON) + the rendered HTML.
-// Usage: node deck-build.mjs <deck.jsx> <ops.json> <deck.html>
+// Usage: node build.mjs <deck.jsx> <ops.json> <deck.html>
+// Pictures are cropped (object-fit: cover) or fitted (contain) and scaled to twice their shown size first, so the
+// .pptx and the preview stay small (a phone photo is several MB; on a slide it needs a few hundred KB).
 // The deck module: `export default function Deck() { return <>…<Slide>…</Slide>…</> }`, optional `export const css`.
 import { writeFileSync, mkdtempSync, existsSync, readFileSync } from "node:fs";
-import { extname } from "node:path";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -12,6 +13,7 @@ const NODE = (process.env.NODE_PATH || "/opt/simp/node/node_modules").split(":")
 const need = createRequire(join(NODE, "_"));
 const { build } = need("esbuild");
 const puppeteer = need("puppeteer-core");
+const sharp = need("sharp");
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const [src, opsOut, htmlOut] = process.argv.slice(2);
@@ -89,7 +91,8 @@ const slides = await page.evaluate(() => {
       const b = box(el), id = el.getAttribute("data-src-id") || "";
       if (el !== slide) {
         if (el.dataset.chart) { items.push({ kind: "chart", ...b, spec: JSON.parse(el.dataset.chart), id }); return; }
-        if (el.tagName === "IMG") { items.push({ kind: "picture", ...b, src: el.dataset.src || el.getAttribute("src"), id }); return; }
+        if (el.tagName === "IMG") { items.push({ kind: "picture", ...b, src: el.dataset.src || el.getAttribute("src"),
+                                                 fit: cs.objectFit, pos: cs.objectPosition, id }); return; }
         if (el.tagName.toLowerCase() === "svg") { items.push({ kind: "svg", ...b, svg: el.outerHTML, id }); return; }
         const fill = color(cs.backgroundColor), bw = parseFloat(cs.borderTopWidth) || 0;
         if (cs.backgroundImage !== "none") warn.push(`${el.tagName.toLowerCase()}.${el.className}: background-image is not carried over (use a solid colour, or an <Art> picture)`);
@@ -118,9 +121,33 @@ await browser.close();
 
 // 3. officecli batch ops (the same props office_build's XML path uses)
 const pt = (px) => `${Math.round(px * PT * 100) / 100}pt`;
+const localPath = (p) => ((p || "").startsWith("file://") ? decodeURIComponent(p.slice(7)) : p || "");
+const isSvg = (p) => /\.svg$/i.test(p);
+let pics = 0;
+// a raster picture as shown: cover = cropped to the box, otherwise fitted inside it (centred, aspect kept, as the
+// browser drew it; PowerPoint would stretch it to the box); scaled to at most twice its shown size
+async function picture(it) {
+  const path = localPath(it.src);
+  if (isSvg(path)) return { src: path, x: it.x, y: it.y, w: it.w, h: it.h };  // vector: as is
+  const cover = it.fit === "cover", W2 = Math.max(1, Math.round(it.w * 2)), H2 = Math.max(1, Math.round(it.h * 2));
+  const pos = /left/.test(it.pos) ? "left" : /right/.test(it.pos) ? "right" : /top/.test(it.pos) ? "top"
+    : /bottom/.test(it.pos) ? "bottom" : "centre";
+  const meta = await sharp(path).metadata();
+  const png = meta.hasAlpha || meta.format === "png" || meta.format === "gif";
+  let img = sharp(path).rotate();
+  img = it.fit === "fill" ? img.resize({ width: W2, height: H2, fit: "fill" })
+    : img.resize({ width: W2, height: H2, fit: cover ? "cover" : "inside", position: pos, withoutEnlargement: true });
+  const out = join(tmp, `pic-${++pics}.${png ? "png" : "jpg"}`);
+  const info = await (png ? img.png() : img.jpeg({ quality: 85, mozjpeg: true })).toFile(out);
+  if (cover || it.fit === "fill") return { src: out, x: it.x, y: it.y, w: it.w, h: it.h };
+  const k = Math.min(it.w / info.width, it.h / info.height), w = info.width * k, h = info.height * k;
+  return { src: out, x: it.x + (it.w - w) / 2, y: it.y + (it.h - h) / 2, w, h };
+}
 const ops = [{ command: "set", path: "/", props: { slideWidth: pt(W), slideHeight: pt(H) } }];
-const warnings = [], errors = [];
-slides.forEach((s, i) => {
+const problems = new Map(), errors = [];
+const warnings = { push: (m) => { const [, n, rest] = /^slide (\d+): ([\s\S]*)$/.exec(m) || [, 0, m];
+  if (!problems.has(+n)) problems.set(+n, []); problems.get(+n).push(rest); } };  // grouped per slide below
+for (const [i, s] of slides.entries()) {
   const n = i + 1, at = `/slide[${n}]`;
   ops.push({ command: "add", parent: "/", type: "slide", props: s.bg ? { background: "#" + s.bg } : {} });
   let k = 0;
@@ -139,11 +166,17 @@ slides.forEach((s, i) => {
       if (a < 1) props.opacity = String(Math.round(a * 100) / 100);
       ops.push({ command: "add", parent: at, type: "shape", props });
     } else if (it.kind === "picture") {
-      if (!it.src || (it.src.startsWith("/") && !existsSync(it.src))) {
+      if (!it.src || (localPath(it.src).startsWith("/") && !existsSync(localPath(it.src)))) {
         errors.push(`slide ${n}: picture not found: ${it.src || "(no src)"} (save it first, e.g. office.art(..., out=...))`);
         continue;
       }
-      ops.push({ command: "add", parent: at, type: "picture", props: { id: sid, name: `picture${k}`, ...geo, src: it.src } });
+      let p;
+      try { p = await picture(it); } catch (e) {
+        errors.push(`slide ${n}: picture ${it.src} could not be read (${e.message})`);
+        continue;
+      }
+      ops.push({ command: "add", parent: at, type: "picture", props: { id: sid, name: `picture${k}`, src: p.src,
+                 x: pt(p.x), y: pt(p.y), width: pt(p.w), height: pt(p.h) } });
     } else if (it.kind === "svg") {
       const f = join(tmp, `inline-${n}-${k}.svg`);
       writeFileSync(f, it.svg.includes("xmlns") ? it.svg : it.svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"'));
@@ -196,27 +229,35 @@ slides.forEach((s, i) => {
     }
   }
   if (s.notes) ops.push({ command: "add", parent: at, type: "notes", props: { text: s.notes } });
-});
+}
 // the whole slide: content that ends below the slide (the slide clips it) is the usual cause of "runs off the slide"
 slides.forEach((s, i) => {
   const bottom = Math.max(0, ...s.items.filter((x) => x.kind === "text").map((x) => x.y + x.h));
   if (bottom > H + 1) warnings.push(`slide ${i + 1}: its content is ${Math.round(bottom - H)}px taller than the slide `
     + `(ends at ${Math.round(bottom)}px of ${H}): cut text, shrink sizes or gaps, or split the slide`);
 });
+if (!slides.length) errors.push("the deck has no slides: Deck() must return <Slide> elements (check that every part returns its slides)");
 writeFileSync(opsOut, JSON.stringify(ops));
-writeFileSync(htmlOut, preview(html, slides.length));
-console.log(JSON.stringify({ slides: slides.length, ops: ops.length, warnings, errors }));
+writeFileSync(htmlOut, await preview(html, slides.length));
+const grouped = [...problems].sort((a, b) => a[0] - b[0]).map(([n, ws]) => `${n ? `slide ${n}: ` : ""}${[...new Set(ws)].join("; ")}`);
+console.log(JSON.stringify({ slides: slides.length, ops: ops.length, warnings: grouped, errors }));
 if (errors.length) process.exit(3);
 
 // ---- the preview: one file that shows anywhere (pictures inlined), with a small slide viewer ---------------------------
-function preview(html, count) {
-  const types = { ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-                  ".webp": "image/webp", ".gif": "image/gif" };
-  const inlined = html.replace(/src="file:\/\/([^"]+)"/g, (m, path) => {
-    const type = types[extname(path).toLowerCase()];
-    try { return type ? `src="data:${type};base64,${readFileSync(decodeURIComponent(path)).toString("base64")}"` : m; }
-    catch { return m; }
-  });
+async function preview(html, count) {
+  // pictures inlined, each scaled down once to at most 1600 px wide (the slide is 1280): a small page that opens fast
+  const seen = new Map();
+  for (const [, path] of html.matchAll(/src="file:\/\/([^"]+)"/g)) {
+    if (seen.has(path)) continue;
+    const p = decodeURIComponent(path);
+    try {
+      if (isSvg(p)) { seen.set(path, `data:image/svg+xml;base64,${readFileSync(p).toString("base64")}`); continue; }
+      const m = await sharp(p).metadata(), png = m.hasAlpha || m.format === "png" || m.format === "gif";
+      const img = sharp(p).rotate().resize({ width: 1600, withoutEnlargement: true });
+      seen.set(path, `data:image/${png ? "png" : "jpeg"};base64,${(await (png ? img.png() : img.jpeg({ quality: 82 })).toBuffer()).toString("base64")}`);
+    } catch { /* left as a file link */ }
+  }
+  const inlined = html.replace(/src="file:\/\/([^"]+)"/g, (m, path) => (seen.has(path) ? `src="${seen.get(path)}"` : m));
   const viewerCss = `<style>
 html,body{height:100%}body.deck-ui{background:#2a2b2e;display:flex;overflow:hidden;font-family:system-ui,sans-serif}
 .deck-thumbs{width:200px;flex:none;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;background:#1f2023}

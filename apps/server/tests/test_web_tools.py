@@ -320,3 +320,32 @@ async def test_resolve_images_signs_every_picture(monkeypatch):
     monkeypatch.setattr(web, "find_images", find)
     got = await web.resolve_images("```images\nA | a\nbad | b\n```", "k", lambda u: "signed:" + u)
     assert got == {"A": [{"src": "signed:https://p/A.jpg", "page": "https://site/"}], "bad": []}
+
+
+def test_photo_search_commons_and_pixabay():
+    import json as _j
+    from simp_server import web_tools as w
+    commons = {"query": {"pages": {"1": {"index": 1, "title": "File:Torii.jpg", "imageinfo": [{
+        "mime": "image/jpeg", "width": 4000, "thumburl": "https://upload.wikimedia.org/t/1600px-Torii.jpg",
+        "thumbwidth": 1600, "thumbheight": 1067, "descriptionurl": "https://commons.wikimedia.org/wiki/File:Torii.jpg",
+        "extmetadata": {"LicenseShortName": {"value": "CC BY-SA 4.0"}, "Artist": {"value": "<a>Ann</a>"}}}]},
+        "2": {"index": 2, "title": "File:Doc.pdf", "imageinfo": [{"mime": "application/pdf", "width": 2000, "thumburl": "x"}]}}}}
+    out = w.do_photo_search("Kyoto torii", get=lambda url, **k: ("", "", _j.dumps(commons).encode()))
+    assert "1600px-Torii.jpg" in out and "by Ann, CC BY-SA 4.0 via Wikimedia Commons" in out and "Doc.pdf" not in out
+    px = {"hits": [{"largeImageURL": "https://pixabay.com/get/a.jpg", "imageWidth": 4000, "imageHeight": 3000,
+                    "pageURL": "https://pixabay.com/p/1", "user": "bo"}]}
+    w.PHOTO_CACHE.clear()
+    out = w.do_photo_search("Hanoi motorbike", pixabay_key="SECRET", get=lambda url, **k: ("", "", _j.dumps(px).encode()))
+    assert "pixabay.com/get/a.jpg" in out and "Image by bo on Pixabay" in out and "SECRET" not in out
+
+
+def test_download_retries_429():
+    from simp_server import web_tools as w
+    calls = []
+
+    def get(url, **k):
+        calls.append(url)
+        if len(calls) < 3:
+            raise w.WebError("HTTP 429 from x")
+        return url, "image/jpeg", b"ok"
+    assert w.do_download("https://x/a.jpg", get=get, wait=lambda s: None) == b"ok" and len(calls) == 3

@@ -74,7 +74,7 @@ async def test_read_image_default_question_and_fresh_file(tmp_path):
 
 async def test_read_image_errors_are_one_line(tmp_path):
     out = await read_with(tmp_path, {"paths": ["cat.png", "gone.png"]}, Helper(RuntimeError("refused")))
-    assert out.startswith("Skipped gone.png:") and out.endswith("Could not view cat.png: refused")
+    assert out.startswith("Skipped gone.png:") and "Could not view cat.png: refused. Go on without looking" in out
     assert "no model here can view images" in await read_with(tmp_path, {"path": "cat.png"}, None)
 
 

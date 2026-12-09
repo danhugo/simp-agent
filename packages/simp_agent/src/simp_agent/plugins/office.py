@@ -1,4 +1,4 @@
-"""Office files through officecli (a fast Rust CLI, run in the agent's env/sandbox).
+"""Office files through officecli (a .NET CLI, run in the agent's env/sandbox).
 
 Three tools, one job each:
 - office_build(source): build a .pptx from a deck folder (design.xml + one XML file per slide, a small declarative
@@ -604,6 +604,8 @@ class Office:
             if old != known:
                 return (f"{out} exists and was not built from this source (or was changed after the last build, e.g. in "
                         "PowerPoint/Word/Excel). Edit it in place with office_run, or build again with overwrite=true.")
+        if jsx:
+            return await self._build_jsx(ctx, src, out, stamp)
         tmp = f"/tmp/office-{uuid.uuid4().hex[:8]}"
         made, ids, deck_warnings = f"{tmp}.{kind}", dict(), list()
         if kind == "docx":
@@ -618,21 +620,6 @@ class Office:
                     return "Not built; fix the theme in the front matter:\n" + "\n".join(f"- {b}" for b in bad)
             ref = f" --reference-doc={shlex.quote(refdoc)}" if refdoc else ""
             cmd = f"cd {shlex.quote(os.path.dirname(src))} && pandoc {shlex.quote(src)} -o {made}{ref} 2>&1"
-        elif jsx:  # React deck: chromium lays it out, build.mjs turns the boxes into officecli ops; .html beside it
-            html = src[:-4] + ".html"
-            q = shlex.quote
-            code, log = await self._sh(ctx, f"cd {q(os.path.dirname(src))} && node {q(self.deck_dir)}/build.mjs {q(src)} "
-                                            f"{tmp}.json {q(html)} 2>&1 | tail -40", 300)
-            last = log.strip().splitlines()[-1] if log.strip() else ""
-            try:
-                summary = json.loads(last)
-            except ValueError:
-                return f"Not built; fix the source:\n{_clip(log.strip())}"
-            if summary.get("errors"):
-                return "Not built; fix the source:\n" + "\n".join(f"- {e}" for e in summary["errors"])
-            deck_warnings = list(summary.get("warnings", []))
-            cmd = (f"officecli create {made} >/dev/null && officecli batch {made} --input {tmp}.json --json "
-                   f"> {tmp}.result.json; officecli close {made} >/dev/null")
         elif kind == "xlsx":
             cmd = f"cd {shlex.quote(os.path.dirname(src))} && OUT={made} python {shlex.quote(src)} 2>&1 | tail -30"
             cmd += f" && test -f {made} || {{ echo 'the script did not save to OUT'; exit 1; }}"
@@ -679,13 +666,9 @@ class Office:
                             f"officecli close {made} >/dev/null 2>&1; rm -f {tmp}.json {tmp}.result.json", 30)
         await ctx.env.write_file(stamp, await self._hash(ctx, out))
         problems = explain(issues, ids) + (deck_warnings if kind == "pptx" else [])
-        if jsx:  # chromium measured every text box; officecli's own font estimate disagrees with it
-            problems = [x for x in problems if "text overflow" not in x]
         if "passed" not in valid.lower():
             problems.insert(0, f"schema: {valid}")
-        what = f" ({summary['slides'] if jsx else len({n for n, _ in ids})} slides)" if kind == "pptx" else ""
-        if jsx:
-            what += f"; preview {src[:-4]}.html"
+        what = f" ({len({n for n, _ in ids})} slides)" if kind == "pptx" else ""
         if kind == "docx":  # pages: officecli's HTML printed by chromium (Word's may differ by a page), kept as the
             pdf = src[:-3] + ".pdf"  # page-by-page preview beside the .md and .docx
             _, pages = await self._sh(ctx, f"officecli view {shlex.quote(out)} html -o {tmp}.html >/dev/null 2>&1 && "
@@ -701,6 +684,54 @@ class Office:
         if not problems:
             return f"Built {out}{what}. No problems found."
         return f"Built {out}{what}, with problems to fix in the source:\n" + "\n".join(f"- {p}" for p in problems)
+
+    async def _build_jsx(self, ctx, src: str, out: str, stamp: str) -> str:
+        """React deck: build.mjs lays it out in chromium (pictures cropped and scaled to their shown size) and writes
+        officecli ops; then the .pptx, its schema check, the move into place and the new hash, all in ONE sandbox call
+        (each call is a round trip to the sandbox). No `view issues`: chromium already measured every text box."""
+        q, html = shlex.quote, src[:-4] + ".html"
+        tmp = f"/tmp/office-{uuid.uuid4().hex[:8]}"
+        cmd = (f"cd {q(os.path.dirname(src))} && node {q(self.deck_dir)}/build.mjs {q(src)} {tmp}.json {q(html)} > {tmp}.log 2>&1; "
+               f"rc=$?; tail -40 {tmp}.log; if [ $rc = 0 ]; then officecli create {tmp}.pptx >/dev/null && "
+               f"officecli batch {tmp}.pptx --input {tmp}.json --json > {tmp}.result.json; officecli close {tmp}.pptx >/dev/null; "
+               f"echo @@RESULT; cat {tmp}.result.json; echo @@VALID; officecli validate {tmp}.pptx 2>&1 | tail -20; "
+               f"officecli close {tmp}.pptx >/dev/null 2>&1; officecli close {q(out)} >/dev/null 2>&1; "
+               f"mv -f {tmp}.pptx {q(out)} && echo @@HASH && sha256sum {q(out)} | cut -c1-64; fi; "
+               f"rm -f {tmp}.log {tmp}.json {tmp}.result.json")
+        _, log = await self._sh(ctx, cmd, 300)
+        head, _, rest = log.partition("@@RESULT")
+        result, _, rest = rest.partition("@@VALID")
+        valid, _, digest = rest.partition("@@HASH")
+        lines = head.strip().splitlines()
+        try:
+            summary = json.loads(lines[-1])
+        except (ValueError, IndexError):
+            return f"Not built; fix the source:\n{_clip(head.strip())}"
+        if summary.get("errors"):
+            return "Not built; fix the source:\n" + "\n".join(f"- {e}" for e in summary["errors"])
+        try:  # one failed edit rolls the whole batch back: an empty file, so say which and why
+            bad = [r for r in (json.loads(result).get("data") or {}).get("results", []) if not r.get("success")]
+        except ValueError:
+            bad = [{"error": f"could not read the build result: {result.strip()[:300]}"}]
+        if bad:
+            lines = list(dict.fromkeys(f"- {(r.get('item') or {}).get('parent', '')}: {r.get('error', 'failed')}" for r in bad))
+            return f"Not built: {len(bad)} edits failed, so none were applied:\n" + "\n".join(lines[:15])
+        if not digest.strip():
+            return f"Build failed:\n{_clip(log.strip())}"
+        await ctx.env.write_file(stamp, digest.strip())
+        problems = list(summary.get("warnings", []))
+        builds = ctx.state.setdefault("deck_builds", {})
+        builds[out] = builds.get(out, 0) + 1
+        if valid.strip() and "passed" not in valid.lower():
+            problems.insert(0, f"schema: {valid.strip()}")
+        what = f" ({summary['slides']} slides); preview {html}"
+        if builds[out] >= 3:  # polishing rounds cost minutes; the user can ask for more
+            what += (f". This is build {builds[out]} of this deck: unless a part is still unwritten, answer the user "
+                     "now with this file and offer what could be improved")
+        if not problems:
+            return f"Built {out}{what}. No problems found."
+        return (f"Built {out}{what}, with problems to fix in the source (one line per slide; fix them all in one edit, "
+                f"then build once more):\n" + "\n".join(f"- {p}" for p in problems))
 
     async def _theme_reference(self, ctx, theme: dict, path: str) -> tuple[str, list[str]]:
         """A copy of the house reference.docx with the theme's fonts, colours, sizes and margins (officecli styles)."""

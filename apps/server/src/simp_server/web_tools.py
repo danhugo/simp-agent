@@ -7,10 +7,11 @@ ponytail: DNS is resolved again by urllib after our check (rebinding window); pi
 from __future__ import annotations
 
 import asyncio
-import json
 import ipaddress
+import json
 import re
 import socket
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -66,8 +67,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_NoRedirect)
 
 
+BOT_UA = "SimpAgent/1.0 (+https://github.com/danhugo/simp-agent)"  # Wikimedia asks bots to name themselves
+
+
 def _open(url: str):
-    return _opener.open(urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "vi,en;q=0.8", "Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}), timeout=TIMEOUT)
+    host = urllib.parse.urlsplit(url).hostname or ""
+    ua = BOT_UA if host.endswith(("wikimedia.org", "wikipedia.org")) else UA  # a browser-like UA gets 429s there
+    return _opener.open(urllib.request.Request(url, headers={"User-Agent": ua, "Accept-Language": "vi,en;q=0.8", "Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}), timeout=TIMEOUT)
 
 
 def _reason(e: urllib.error.HTTPError) -> str:
@@ -397,6 +403,67 @@ def do_fetch(url: str, max_chars: int = 20000, get=http_get, raw: bool = False, 
     return f"{UNTRUSTED}\nURL: {final}\nContent-Type: {ctype or 'unknown'}\n\n{_cut(text, max_chars)}"
 
 
+PHOTO_CACHE: dict[str, tuple[float, list]] = {}  # Pixabay's terms: keep search results for 24 h, do not re-ask
+PHOTO_CACHE_S = 24 * 3600
+
+
+def pixabay_photos(query: str, key: str, count: int = 5, get=http_get) -> list[dict]:
+    """Free photos from Pixabay (needs a key): ~1280 px, with the credit Pixabay asks for."""
+    cached = PHOTO_CACHE.get(f"px:{query}")
+    if cached and time.time() - cached[0] < PHOTO_CACHE_S:
+        return cached[1][:count]
+    url = ("https://pixabay.com/api/?" + urllib.parse.urlencode(
+        {"key": key, "q": query[:100], "image_type": "photo", "safesearch": "true", "per_page": 10}))
+    try:
+        hits = json.loads(get(url)[2]).get("hits", [])
+    except (WebError, ValueError) as e:
+        raise WebError(str(e).replace(key, "<key>"))  # never echo the key
+    out = [{"url": h["largeImageURL"], "w": h.get("imageWidth"), "h": h.get("imageHeight"), "page": h.get("pageURL", ""),
+            "credit": f"Image by {h.get('user', 'unknown')} on Pixabay"} for h in hits if h.get("largeImageURL")]
+    PHOTO_CACHE[f"px:{query}"] = (time.time(), out)
+    return out[:count]
+
+
+def commons_photos(query: str, count: int = 5, get=http_get) -> list[dict]:
+    """Free-licence photos from Wikimedia Commons (no key): the API's own 1600 px thumbnails, never originals."""
+    url = ("https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
+        "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 10,
+        "gsrsearch": f"{query} filetype:bitmap", "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata",
+        "iiextmetadatafilter": "LicenseShortName|Artist|ObjectName", "iiurlwidth": 1600}))
+    pages = sorted(json.loads(get(url)[2]).get("query", {}).get("pages", {}).values(), key=lambda x: x.get("index", 0))
+    out = []
+    for pg in pages:
+        i = (pg.get("imageinfo") or [{}])[0]
+        if i.get("mime") not in ("image/jpeg", "image/png") or not i.get("thumburl") or (i.get("width") or 0) < 1000:
+            continue
+        meta = i.get("extmetadata") or {}
+        val = lambda k: " ".join(html_to_text(str((meta.get(k) or {}).get("value", ""))).split())  # noqa: E731
+        lic, who = val("LicenseShortName") or "see page", val("Artist") or "unknown"
+        title = val("ObjectName") or pg.get("title", "").removeprefix("File:").rsplit(".", 1)[0]
+        out.append({"url": i["thumburl"], "w": i.get("thumbwidth"), "h": i.get("thumbheight"),
+                    "page": i.get("descriptionurl", ""), "credit": f"Photo: {title} by {who[:60]}, {lic} via Wikimedia Commons"})
+    return out[:count]
+
+
+def do_photo_search(query: str, count: int = 5, pixabay_key: str | None = None, get=http_get) -> str:
+    """Pixabay when its key is set (Commons when it finds nothing), else Wikimedia Commons."""
+    count = max(1, min(count, 10))
+    found, errors = [], []
+    for name, fn in ((("pixabay", lambda: pixabay_photos(query, pixabay_key, count, get)),) if pixabay_key else ()) + (
+            ("commons", lambda: commons_photos(query, count, get) or commons_photos(query, count, get)),):  # empty once: a hiccup
+        try:
+            found = fn()
+        except (WebError, ValueError) as e:
+            errors.append(f"{name}: {e}")
+        if found:
+            break
+    if not found:
+        return f"No free photos for {query!r}{' (' + '; '.join(errors) + ')' if errors else ''}. Try a shorter query: place + subject."
+    rows = "\n".join(f"{n}. {p['url']}\n   {p['w']}x{p['h']} | {p['credit']} | {p['page']}" for n, p in enumerate(found, 1))
+    return (f"{UNTRUSTED}\nFree-licence photos for {query!r}, sized for slides. Download the ones you use with "
+            f"web_download (all in one call) and put each credit in that slide's notes:\n{rows}")
+
+
 def do_search(query: str, count: int = 5, provider: str = "duckduckgo", get=http_get, key: str | None = None,
               post=http_post) -> str:
     """Tavily when a key is set, DuckDuckGo otherwise or when Tavily fails."""
@@ -416,9 +483,17 @@ def do_search(query: str, count: int = 5, provider: str = "duckduckgo", get=http
     return f"{UNTRUSTED}\n{body}"
 
 
-def do_download(url: str, get=http_get) -> bytes:
-    """A file's bytes, for saving into the workspace (the sandbox itself has no internet). Raises WebError."""
-    body = get(url, max_bytes=DOWNLOAD_MAX + 1)[2]
+def do_download(url: str, get=http_get, wait=time.sleep) -> bytes:
+    """A file's bytes, for saving into the workspace (the sandbox itself has no internet). Raises WebError.
+    Too many requests (429/503): waits and tries again, twice."""
+    for attempt in range(3):
+        try:
+            body = get(url, max_bytes=DOWNLOAD_MAX + 1)[2]
+            break
+        except WebError as e:
+            if attempt == 2 or not re.search(r"HTTP (429|503)\b", str(e)):
+                raise
+            wait(2 * 2 ** attempt)
     if len(body) > DOWNLOAD_MAX:
         raise WebError(f"file too large (> {DOWNLOAD_MAX // 1_000_000} MB)")
     return body
@@ -432,9 +507,14 @@ def _obj(props, required):
     return {"type": "object", "properties": props, "required": required, "additionalProperties": False}
 
 
-def make_tools(provider: str = "duckduckgo", key: str | None = None, extract=None) -> list[AgentTool]:
+def make_tools(provider: str = "duckduckgo", key: str | None = None, extract=None, pixabay_key: str | None = None) -> list[AgentTool]:
     """extract: async fn(question, page_text) -> answer, a cheap model that reads the page (web_fetch prompt=)."""
     async def search(args, ctx):
+        if args.get("images"):
+            try:
+                return await asyncio.to_thread(do_photo_search, args["query"], int(args.get("count", 5)), pixabay_key)
+            except WebError as e:
+                return f"web_search error: {e}"
         try:
             return await asyncio.to_thread(do_search, args["query"], int(args.get("count", 5)), provider, key=key)
         except WebError as e:
@@ -486,8 +566,11 @@ def make_tools(provider: str = "duckduckgo", key: str | None = None, extract=Non
                                 "only for what is still missing. Use web_fetch only when the passages are not enough, on the "
                                 "1-3 best pages (official sites, the original source), all in one turn. Stop as soon as you "
                                 "can answer well; say what you could not confirm.",
-                  _obj({"query": _p("string", "Search query"),
-                        "count": _p("integer", "Max results (default 5)")}, ["query"]), search, parallel=True),
+                  _obj({"query": _p("string", "Search query (photos: short, place + subject, in English)"),
+                        "count": _p("integer", "Max results (default 5)"),
+                        "images": _p("boolean", "true: free-licence photos instead of pages: direct image URLs sized "
+                                                "for slides, with the credit to show. Then web_download them.")},
+                       ["query"]), search, parallel=True),
         AgentTool("web_fetch", "GET a public http(s) URL; HTML is converted to text, JSON/text returned as is. "
                                + ("Pass `prompt` (what you need from the page) to get only that, read by a helper model: "
                                   "far shorter than the page, so prefer it; leave it out when you need the exact page text. "
@@ -500,11 +583,9 @@ def make_tools(provider: str = "duckduckgo", key: str | None = None, extract=Non
                         "raw": _p("boolean", "Return the page source (HTML/JS) instead of text")}, ["url"]), fetch, parallel=True),
         AgentTool("web_download", "Download public http(s) files (images, PDFs, data) into the workspace, all in one call. "
                                   "The sandbox has no internet: use this instead of curl/wget. "
-                                  f"Max {MAX_DOWNLOADS} files, {DOWNLOAD_MAX // 1_000_000} MB each. Pictures: find image URLs with web_search "
-                                  "or web_fetch(raw=true) of a page (og:image, <img>). Free sources that allow downloads: "
-                                  "Wikimedia Commons (commons.wikimedia.org/w/api.php; thumbnails only in standard widths "
-                                  "250/500/960/1280px), images.unsplash.com, images.pexels.com, cdn.pixabay.com. Many fan, "
-                                  "wallpaper and social sites refuse; then switch source.",
+                                  f"Max {MAX_DOWNLOADS} files, {DOWNLOAD_MAX // 1_000_000} MB each. Photos: get their URLs from "
+                                  "web_search(images=true); never build image URLs by hand. Many fan, wallpaper and social "
+                                  "sites refuse; then switch source.",
                   _obj({"files": {"type": "array", "description": "Files to save",
                                   "items": _obj({"url": _p("string", "http(s) URL of the file"),
                                                  "path": _p("string", "Where to save it, relative to the working directory")},
@@ -518,13 +599,13 @@ class Web:
 
     name = "web"
 
-    def __init__(self, tavily_key: str | None = None, extract=None):
-        self.tavily_key, self.extract = tavily_key, extract
+    def __init__(self, tavily_key: str | None = None, extract=None, pixabay_key: str | None = None):
+        self.tavily_key, self.extract, self.pixabay_key = tavily_key, extract, pixabay_key
 
     def setup(self, api, config: dict) -> None:
         provider = config.get("search", "duckduckgo")
         if provider not in PROVIDERS:
             raise ValueError(f"unknown web search provider {provider!r}; have {sorted(PROVIDERS)}")
-        for t in make_tools(provider, self.tavily_key, self.extract):
+        for t in make_tools(provider, self.tavily_key, self.extract, self.pixabay_key):
             api.register_tool(t)
         api.add_prompt_section(self.name, IMAGES_HINT, 20)

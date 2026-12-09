@@ -104,7 +104,8 @@ async def look(paths: list, question: str | None, ctx) -> str:
                 raise RuntimeError("no model here can view images")
             notes.append(await helper(LOOK_SYSTEM, text, urls))
         except Exception as e:  # no vision model, provider refused, empty reply: say so, never retry
-            notes.append(f"Could not view {', '.join(names)}: {e}")
+            notes.append(f"Could not view {', '.join(names)}: {e}. Go on without looking: do not inspect them another "
+                         "way (EXIF, pixel statistics, shape dumps); for a deck, the build already checked fit and layout.")
     return "\n".join(notes)
 
 
