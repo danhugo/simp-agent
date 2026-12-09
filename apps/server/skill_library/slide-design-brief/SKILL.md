@@ -1,17 +1,17 @@
 ---
 name: slide-design-brief
 label: Slide design brief
-description: "Use before building any new deck, slides or presentation when the user did not say clearly how it should look (no style, palette, template or reference): a general request like \"make slides about X\" needs a design first. Writes a designer's description of the deck (mood, palette with hex codes, fonts, illustration and photo style, decorations, slide-by-slide composition); the user edits it, then it builds the deck. Also for a vague look (\"like a Canva template\"), a brand, a reference picture or deck, or a design prompt."
+description: "Use before building any new deck, slides or presentation when the user did not say clearly how it should look (no style, palette, template or reference): a general request like \"make slides about X\" needs a design first. Writes a designer's description of the deck (mood, palette with hex codes, fonts, illustration and photo style, decorations, slide-by-slide composition); then builds the deck right away; the user changes the brief or the deck after seeing it. Also for a vague look (\"like a Canva template\"), a brand, a reference picture or deck, or a design prompt."
 license: MIT
 source: simp
-version: 2
+version: 3
 ---
 
 # Slide design brief
 
 Turn what the user has (a topic, a few words of style, a brand, a reference) into a **design description** concrete
-enough that two designers would build the same deck from it. The user reads it, changes what they like, then says
-"make it": build it with the `pptx` skill (designed decks, free layout).
+enough that two designers would build the same deck from it, then build the deck from it in the same turn with the
+`pptx` skill (designed decks, free layout). Do not stop to ask: a first deck the user can see beats a brief to approve.
 
 ## 1. Gather (no questions unless nothing is given)
 
@@ -42,13 +42,13 @@ Fill every gap yourself from the topic and audience: a brief with "TBD" is not a
 7. **Slide plan**: one line per slide: what it says + its composition (e.g. "3 · Three causes — 3 cards with an icon
    each, wave band at the bottom").
 
-Keep it to about one screen. Put it in the chat; also save it to `/work/<name>-brief.md` when it is long or the user
-will reuse it.
+Keep it to about one screen. Save it to `/work/<name>-brief.md`; do not paste it into the chat.
 
-## 3. After
+## 3. Then build, in the same turn
 
-End with one line: "Reply 'make it' or tell me what to change." On "make it": build with the `pptx` skill, following
-the brief exactly (palette, motifs, decoration rules, slide plan). On changes: edit the brief, show only what changed.
+Go straight on with the `pptx` skill and build the deck following the brief exactly (palette, motifs, decoration rules,
+slide plan). Answer with the deck, one line on the look, the brief's path, and one line: "Tell me what to change in the
+look or the content." Only when the user asked for a brief alone (no deck yet), stop after the brief.
 
 ## Design rules every brief follows
 
