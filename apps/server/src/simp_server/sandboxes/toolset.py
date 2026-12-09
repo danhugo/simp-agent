@@ -17,7 +17,7 @@ OFFICE_APT = ["chromium"]
 NPM = ["pptxgenjs", "docx", "react", "react-dom", "react-icons", "sharp", "@iconify-json/fluent-emoji-flat", "@iconify-json/tabler",
        "esbuild", "puppeteer-core"]  # the last two: office_build's .jsx decks (sandboxes/deck: JSX -> chromium -> officecli)
 NODE_DIR = "/opt/simp/node"
-# officecli (github.com/iOfficeAI/OfficeCLI, Rust): builds and checks .pptx/.docx/.xlsx for the office_* tools
+# officecli (github.com/iOfficeAI/OfficeCLI, a self-contained .NET binary): builds and checks .pptx/.docx/.xlsx for the office_* tools
 OFFICECLI = ("v1.0.162", {"x86_64": "df40e8f21b5c84826565f7c9c96f7e1a70ffbfe141b507bdad70533eaeacc190",
                           "aarch64": "59763bc3e9f03784fb4ddb7a2571deabaaf5fb999f42aaee6407191424c38816"})
 
