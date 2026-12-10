@@ -2,7 +2,7 @@
 name: pptx
 label: PowerPoint
 description: "Create or edit PowerPoint decks (.pptx): slides, presentations, decks of any length, in any language."
-version: 18
+version: 21
 ---
 
 # Slides
@@ -12,49 +12,61 @@ out in a browser and turns it into an editable .pptx plus a preview. Never write
 
 ## Fast path (plain deck: 4–8 tool calls; designed deck: 15–25)
 
-1. **Content.** If the user gave the material, use it. Otherwise research only what the content needs (the web
+1. **Content.** If the user gave the material, use it: read a long document straight through, once, in as few
+   `read` calls as it takes (each returns up to 50 KB); do not jump around in it or read parts again. Otherwise research only what the content needs (the web
    tools say how). No photos unless the user asks for them or the design brief calls for them.
 2. **Pick a look**: a theme below for a plain deck, or a design brief (Designed decks) when the user wants a
    designed, illustrated or branded look. Icons or artwork: save them all in ONE `office_run` first.
 3. **Write the deck.** Up to about 12 slides: the whole deck in ONE `write` of `/work/<name>.jsx`. Longer: in parts,
-   so the user has a first .pptx early. `/work/<name>.jsx` holds the CSS, the shared components and `export default`
-   rendering the parts it imports (`import Part1 from "./<name>-1.jsx"`); each part, `/work/<name>-1.jsx`,
-   `-2.jsx`…, holds 8–10 slides as `export default function Part1() { return <>…</>; }`. Plan how many slides each
-   part has so they add up to exactly the count asked for. Write the main file importing ONLY part 1, write part 1,
-   build at once; then write each next part and add its import, building after each. A part, once written, is never
-   written again: only `edit` what a build names. The build reports the slide count: say that number in your answer.
-4. `office_build(source="/work/<name>.jsx")` → `/work/<name>.pptx` + `/work/<name>.html`. Problems come one line per
+   so the user has a first .pptx early. `/work/<name>.jsx` holds the CSS, the shared components (export them) and the
+   cover as its `export default`. Parts are `/work/<name>-1.jsx`, `-2.jsx`…, 8–10 slides each, as
+   `export default function Part1() { return <>…</>; }`. The build picks the parts up in order by itself: never
+   import them, and a part needs no imports (the main file's exports, `Slide`, `Art` and `Chart` are there). Before writing,
+   number the slide list in your head (1 to N, one point each, N = the count asked for) and give each part a fixed
+   range (part 1: slides 2–10, part 2: 11–19…); a part writes exactly its range, with `{/* 11 */}` before each slide. Write the main file and part 1, build once (the first
+   .pptx); then write every remaining part, one `write` each, and build once more. A part, once written, is never
+   written again: only `edit` what a build names. Say the slide count the build reports.
+4. `office_build(source="/work/<name>.jsx", slides=<count asked>)` (always the number the user asked for, never the number written so far) → `/work/<name>.pptx` + `/work/<name>.html`. Problems come one line per
    slide: fix them all in ONE `edit`, build once more, then go on. "Content taller than the slide" means the slide says
-   too much: shorten it or split it in two.
+   too much: shorten it (split it only when the user set no slide count). Never read, grep or count the deck files
+   with bash, and never build test files to investigate: the build reports the slides per file and every problem.
+   A component used inside a `<Slide>` returns content, never another `<Slide>`.
 5. **Look once, for the design only**: one `office_run` with `office.open(path).screenshot(grid=True)`. Judge the
    look (balance, colour, empty areas, text over a busy picture), not text fit: the build measured every text box,
    and the small grid makes the helper see overflow and clipping that are not there. Fix real design faults in ONE
    edit, build once more. No second look. If the screenshot fails or comes back blank, skip the look.
 6. Answer in 2–3 lines: the file path, slide count, look. No slide-by-slide recap.
 
+**Plan in your head, then write.** Never post the outline or the plan as a message: the next step after reading the
+source is the `write` of the deck.
+
 **First version first.** The user wants to see a result before asking for changes. Deliver the first complete deck as
 soon as it builds clean (plus the one look). Do not polish further on your own: in the answer, offer 2–3 concrete
 improvements they can ask for.
 
-**Done rule:** `office_build` already validates and checks the file. After a clean build and the one look, answer.
+**Fix once and stop:** the build reports only real layout faults (text off the slide or out of its box, text over text,
+the slide count). Fix them all in one edit, build once more, and stop: accept what remains and answer. The style rules
+below are yours to follow while writing; the build does not check them.
 Never unpack the file or run other checks (no `office_read` to check it: it only reads). Never debug the tools (no
 test builds in /tmp). Pictures from .svg files are fine; never redraw them as PNG.
 
 ## Themes (plain decks)
 
 Pick by topic; the user's wish wins. Put the colours in the CSS (bg = slide background, ink = text, primary =
-headings and the dark band, accent = the one thing that matters, surface = a tint, rarely needed). Dark themes may run
-dark throughout or as a sandwich: dark cover, section and closing slides, white body slides.
+large colour fields, accent = the one thing that matters, surface = a light tint of primary). The primary is a FIELD,
+not just title colour: the cover, section and closing slides are filled with it, focal slides are filled with it or
+split with a primary half, and every content slide carries one primary block (a side panel with the title, a band
+with the key number, or the chart). About 60% of the deck's colour is the primary. `ink` runs dark throughout.
 
 | theme | for | bg | surface | ink | primary | accent | heading + body |
 |---|---|---|---|---|---|---|---|
-| paper | reports, consulting, finance | #FFFFFF | #F2F2EF | #141414 | #141414 | #D0402B | Georgia + Calibri |
-| signal | tech, SaaS, data | #FFFFFF | #EEF1F4 | #0E1A26 | #0E1A26 | #0A7C66 | Segoe UI |
-| ink | strategy, keynote, dark tech | #111418 | #1C2127 | #ECEDEE | #FFFFFF | #F2B705 | Segoe UI |
-| bottle | ESG, health, education | #0F2E26 | #173D33 | #EAF2EE | #FFFFFF | #E8B04B | Cambria + Calibri |
-| oxblood | history, culture, law | #FFFFFF | #F3EEEC | #221614 | #6E1E21 | #1F5E7A | Palatino Linotype + Calibri |
-| cobalt | marketing, launch, pitch | #1B2CC1 | #2A3BD0 | #FFFFFF | #FFFFFF | #FFD23F | Arial (headings 800) |
-| slate | engineering, ops, internal | #E6E8EB | #FFFFFF | #1D232B | #2B4A6F | #E4572E | Calibri |
+| paper | reports, consulting, finance | #FFFFFF | #EEF0F6 | #141414 | #1E2761 | #E4572E | Georgia + Calibri |
+| signal | tech, SaaS, data, engineering | #FFFFFF | #E6F2F0 | #0E1A26 | #0A6E66 | #F2B705 | Segoe UI |
+| ink | strategy, keynote, dark tech | #111418 | #1C2127 | #ECEDEE | #2E5BFF | #F2B705 | Segoe UI |
+| bottle | ESG, health, education | #FFFFFF | #E4EFEA | #10201B | #14453A | #E8B04B | Cambria + Calibri |
+| oxblood | history, culture, law | #FFFFFF | #F4ECEA | #221614 | #7A1F2B | #1F5E7A | Palatino Linotype + Calibri |
+| cobalt | marketing, launch, pitch | #FFFFFF | #E8EAFB | #10153A | #1B2CC1 | #FFD23F | Arial (headings 800) |
+| coral | consumer, lifestyle, events | #FFFFFF | #FDECEA | #1F1A33 | #E5484D | #2F3C7E | Segoe UI |
 | clay | food, lifestyle, craft only | #F4EFE8 | #FFFFFF | #2B211B | #8C3B22 | #3D6B5A | Georgia + Corbel |
 
 Fonts: from the ones Office installs, so every viewer sees them. Any language, Vietnamese included: Calibri, Calibri
@@ -70,19 +82,23 @@ Write these once at the top of the .jsx and build every slide from them. Change 
 ```jsx
 import { Slide, Art, Chart } from "deck";
 
-const T = { bg: "#FFFFFF", surface: "#F2F2EF", ink: "#141414", primary: "#141414", accent: "#D0402B", muted: "#55595E" };
+const T = { bg: "#FFFFFF", surface: "#EEF0F6", ink: "#141414", primary: "#1E2761", accent: "#E4572E", muted: "#55595E" };
 export const css = `
 .slide { background:${T.bg}; color:${T.ink}; font-family:Calibri; padding:64px; display:flex; flex-direction:column; gap:40px }
 h1, h2 { font-family:Georgia; letter-spacing:-0.02em; line-height:1.1 }
 h1 { font-size:96px; font-weight:700 } h2 { font-size:52px; font-weight:700 }
-.rule { height:6px; background:${T.ink}; margin-bottom:-16px }  /* the motif, over every title (a border would become a box) */
 .lead { font-size:32px; line-height:1.35; color:${T.muted} }
 ul, p { font-size:26px; line-height:1.4 } ul { display:flex; flex-direction:column; gap:16px }
 .split { display:grid; grid-template-columns:5fr 7fr; gap:40px; flex:1; align-items:center }
 .rows .r { display:grid; grid-template-columns:5fr 7fr; gap:24px; padding:24px 0 } .rows hr { height:1px; background:#D6D6D2; border:0 }
 .rows b { font-size:32px }
 .hero { font-size:160px; font-weight:700; line-height:1; color:${T.accent} }
-.cover { background:${T.primary}; color:#fff; justify-content:flex-end } .cover .lead { color:#C9CBCF }
+.cover { background:${T.primary}; color:#fff; justify-content:flex-end } .cover .lead { color:#C9CEE6 }
+.panel { padding:0; flex-direction:row; gap:0 } .panel > .side { width:448px; background:${T.primary}; color:#fff;
+  padding:64px 40px; display:flex; flex-direction:column; justify-content:flex-end } .panel > .side h2 { color:#fff }
+.panel > .body { flex:1; padding:64px; display:flex; flex-direction:column; justify-content:center; gap:24px }
+.steps { display:flex; gap:24px } .steps > div { flex:1 } .steps i { display:block; height:6px; background:${T.primary}; margin-bottom:16px }
+.steps b { display:block; font-size:52px; color:${T.primary} }
 table { border-collapse:collapse; font-size:26px } th { background:${T.surface}; text-align:left }
 th, td { padding:12px 16px; border-bottom:1px solid #D6D6D2 }
 `;
@@ -94,11 +110,18 @@ const Cover = ({ title, sub, meta }) => (
     <p className="lead">{meta}</p>
   </Slide>
 );
-const Title = ({ children }) => <><div className="rule"/><h2>{children}</h2></>;
-const Bullets = ({ title, items, notes }) => (
-  <Slide notes={notes}>
+const Title = ({ children }) => <h2>{children}</h2>;  // just the words: no bar, line or label around a title
+// the title on a primary side panel, the points beside it (the deck's colour field)
+const Panel = ({ title, items, notes }) => (
+  <Slide className="panel" notes={notes}>
+    <div className="side"><h2>{title}</h2></div>
+    <div className="body"><ul>{items.map((t) => <li key={t}>{t}</li>)}</ul></div>
+  </Slide>
+);
+const Steps = ({ title, steps }) => (
+  <Slide>
     <Title>{title}</Title>
-    <ul>{items.map((t) => <li key={t}>{t}</li>)}</ul>
+    <div className="steps">{steps.map((st, i) => <div key={st.t}><i/><b>{i + 1}</b><p><strong>{st.t}</strong> {st.body}</p></div>)}</div>
   </Slide>
 );
 // 3–5 parallel items: rows split by hairlines, not a grid of cards
@@ -137,7 +160,8 @@ const Table = ({ title, rows }) => (
 export default function Deck() {
   return <>
     <Cover title="Q3 review" sub="Revenue up, churn down: what worked" meta="Finance team, October 2026"/>
-    <Bullets title="Sales doubled in 2024" items={["Concrete fact, number or example", "…"]}/>
+    <Panel title="Sales doubled in 2024" items={["Concrete fact, number or example", "…"]}/>
+    <Steps title="How a ticket closes" steps={[{ t: "Triage", body: "within an hour" }, { t: "Fix", body: "…" }, { t: "Verify", body: "…" }]}/>
     <BigNumber title="Tickets close faster" value="38%" says="Median time to close fell from 5 days to 3 after the new triage."/>
     <Rows title="Three wins" rows={[{ t: "Faster tickets", body: "…" } /* 3–5 parallel items */]}/>
     <ChartSlide title="Revenue by year (USD M)" chart={{ type: "column", categories: ["2023", "2024"],
@@ -177,6 +201,10 @@ closing (like the cover, with the takeaway).
   beside its sentence, rows split by 1 px rules (title on columns 1–5, detail on 6–12). Separate groups by space
   first, then a hairline, then a tint; a card last, never a card in a card. Tiles only when needed: 2–3 of different
   sizes, one clearly leading.
+- **Every slide has a visual**: a chart, a table, a diagram (steps or a flow drawn with boxes and arrows in CSS), a
+  hero number, a photo, or a primary colour panel with the slide's one statement. A title with bullets alone is not
+  a slide. Layouts to rotate: primary side panel + content, hero number + sentence, chart + 2 takeaways, steps
+  across, comparison columns, table, full primary slide with one statement.
 - **Rhythm**: never the same layout twice in a row; about every 4th slide is a focal slide (one number, one figure,
   or one sentence at 96 px).
 - **Accent has one job**: one number, one series or one word per slide; text never takes a data colour.
@@ -185,12 +213,12 @@ closing (like the cover, with the takeaway).
 - **Tables**: a tinted header row, thin horizontal rules only.
 - **Per slide**: one point, and it is the biggest thing there; at most 6 elements; body 3–5 lines of 45–75
   characters. More than that: split the slide.
-- **One motif** from the theme on every slide (e.g. a 6 px ink rule over the title, or a full primary band on section
-  slides). Photos only when the user gave or asked for them (no photo hunting); then one treatment for all of them.
+- **One motif** from the theme, carried by the colour fields (the primary side panel, a full primary section slide,
+  the primary hero number), never by a short bar or line next to the title. Photos only when the user gave or asked for them (no photo hunting); then one treatment for all of them.
 - **Fit first time**: at 26 px a body slide holds about 60 words. Write to that budget instead of trimming after
   the build.
-- **No template tells**: no small label or ALL-CAPS line above titles (not even "Day 1" or a time), no accent line
-  under titles, no colour band along any edge (cover and closing included), no emoji, no " · " or " | " strings, no
+- **No template tells**: every shape carries content; no shape that only decorates. No small label or ALL-CAPS line above titles (not even "Day 1" or a time), no short bar or
+  accent line above or under titles, no colour band along any edge (cover and closing included), no emoji, no " · " or " | " strings, no
   "Thank you" slide (close on the takeaway or next step).
 - **Artwork earns its place**: at most one illustration on a slide, only where it shows the slide's point; never the
   same icon repeated on slide after slide, never an icon parked in a corner as decoration.
@@ -289,7 +317,7 @@ const problems = [{ t: "Security", icon: "/work/helpy/assets/lock.svg", body: "�
   text-align, line-height, letter-spacing, uppercase, pictures, charts, speaker notes. **Not carried** (the build says so):
   gradients and background images (use an `<Art>` picture), box-shadow, transforms, CSS animation.
 - `office_build(source="/work/<name>.jsx")` → `/work/<name>.pptx` and `/work/<name>.html` (the preview). It reports
-  JSX errors with their line, and text under 18 px. Fix the .jsx and build again.
+  JSX errors with their line. Fix the .jsx and build again.
 
 Fonts: the file names a family; PowerPoint uses it if the viewer has it (preview and screenshots use what the sandbox
 has, with lookalikes for the Office fonts above). Use the fonts listed under Themes; never a web font. Do not list or

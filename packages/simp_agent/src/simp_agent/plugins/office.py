@@ -20,6 +20,7 @@ import uuid
 import xml.etree.ElementTree as ET
 
 from ..agent import AgentTool
+from ..ai import UserMessage
 from ..coding.tools import look
 from .office_layouts import LAYOUTS, THEMES, Layouts, theme_design
 
@@ -559,7 +560,8 @@ class Office:
             "are made with office_run.",
             {"type": "object", "properties": {
                 "source": {**s, "description": ".jsx (/work/q3.jsx → /work/q3.pptx), deck folder (/work/q3.deck → /work/q3.pptx) or .md (→ .docx)"},
-                "overwrite": {"type": "boolean", "description": "replace an output that was changed outside the source"}},
+                "overwrite": {"type": "boolean", "description": "replace an output that was changed outside the source"},
+                "slides": {"type": "integer", "description": "a deck: the number of slides the user asked for (checked)"}},
              "required": ["source"]}, self._build))
         api.register_tool(AgentTool(
             "office_read", "Look inside a .pptx/.docx/.xlsx (any, also one the user brought): outline (structure), text, "
@@ -605,7 +607,7 @@ class Office:
                 return (f"{out} exists and was not built from this source (or was changed after the last build, e.g. in "
                         "PowerPoint/Word/Excel). Edit it in place with office_run, or build again with overwrite=true.")
         if jsx:
-            return await self._build_jsx(ctx, src, out, stamp)
+            return await self._build_jsx(ctx, src, out, stamp, args.get("slides"))
         tmp = f"/tmp/office-{uuid.uuid4().hex[:8]}"
         made, ids, deck_warnings = f"{tmp}.{kind}", dict(), list()
         if kind == "docx":
@@ -685,16 +687,57 @@ class Office:
             return f"Built {out}{what}. No problems found."
         return f"Built {out}{what}, with problems to fix in the source:\n" + "\n".join(f"- {p}" for p in problems)
 
-    async def _build_jsx(self, ctx, src: str, out: str, stamp: str) -> str:
+    MAX_DECK_BUILDS = 5  # per deck and turn: 1-2 builds for the parts + at most 3 fix rounds; the user can ask for more
+
+    @staticmethod
+    def _stop(ctx, out: str) -> None:
+        """A hidden user turn after the build limit: tool results alone did not stop models from building again."""
+        stopped = ctx.state.setdefault("deck_stopped", set())
+        if out not in stopped:
+            stopped.add(out)
+            ctx.messages.append(UserMessage(
+                f"(automatic) Stop working on {out}: no more builds or edits. Reply to me now with the file and, "
+                "in a short list, what could still be improved.", meta=True))
+
+    async def _build_jsx(self, ctx, src: str, out: str, stamp: str, want: int | None = None) -> str:
         """React deck: build.mjs lays it out in chromium (pictures cropped and scaled to their shown size) and writes
         officecli ops; then the .pptx, its schema check, the move into place and the new hash, all in ONE sandbox call
         (each call is a round trip to the sandbox). No `view issues`: chromium already measured every text box."""
         q, html = shlex.quote, src[:-4] + ".html"
+        builds = ctx.state.setdefault("deck_builds", {})
+        asked = ctx.state.setdefault("deck_want", {})  # the count asked only grows within a turn
+        if want:
+            want = asked[out] = max(int(want), asked.get(out, 0))
+        else:
+            want = asked.get(out)
+        last = ctx.state.setdefault("deck_slides", {})
+        if out in last:
+            ctx.state.setdefault("deck_done", {})[out] = not want or last[out] >= int(want)
+        tries = ctx.state.setdefault("deck_tries", {})
+        tries[out] = tries.get(out, 0) + 1
+        done = ctx.state.setdefault("deck_done", {}).get(out, False)  # the count asked for was reached (or none asked)
+        if tries[out] > 8 and done:  # failed builds cost a round too: past 8 tries, stop at the last good full deck
+            self._stop(ctx, out)
+            return (f"Not built: {out} has been tried {tries[out] - 1} times this turn. Answer the user now with the "
+                    "last built file and say what is still wrong.")
+        if tries[out] > 12:  # even unfinished: a dozen tries means it is stuck; stop with what exists
+            self._stop(ctx, out)
+            return (f"Not built: {out} has been tried {tries[out] - 1} times this turn. Stop and tell the user what "
+                    "is built and what is still wrong.")
+        if builds.get(out, 0) >= self.MAX_DECK_BUILDS and done:
+            self._stop(ctx, out)
+            return (f"Not built: {out} was already built {builds[out]} times this turn. It is the result: answer the user "
+                    "now with it, and list what could still be improved.")
         tmp = f"/tmp/office-{uuid.uuid4().hex[:8]}"
-        cmd = (f"cd {q(os.path.dirname(src))} && node {q(self.deck_dir)}/build.mjs {q(src)} {tmp}.json {q(html)} > {tmp}.log 2>&1; "
-               f"rc=$?; tail -40 {tmp}.log; if [ $rc = 0 ]; then officecli create {tmp}.pptx >/dev/null && "
+        # each officecli call starts .NET (~1-4 s): copy a blank deck made once, and validate only until a full deck passed
+        checked = ctx.state.setdefault("deck_valid", {}).get(out)
+        validate = "echo passed" if checked else f"officecli validate {tmp}.pptx 2>&1 | tail -20"
+        cmd = (f"test -f {q(src)} || {{ echo '{{\"slides\":0,\"errors\":[\"{src} does not exist yet: write it first\"]}}'; exit 0; }}; "
+               f"cd {q(os.path.dirname(src))} && node {q(self.deck_dir)}/build.mjs {q(src)} {tmp}.json {q(html)} > {tmp}.log 2>&1; "
+               f"rc=$?; tail -40 {tmp}.log; if [ $rc = 0 ]; then {{ [ -s /tmp/.blank.pptx ] || officecli create /tmp/.blank.pptx >/dev/null; }} && "
+               f"cp /tmp/.blank.pptx {tmp}.pptx && "
                f"officecli batch {tmp}.pptx --input {tmp}.json --json > {tmp}.result.json; officecli close {tmp}.pptx >/dev/null; "
-               f"echo @@RESULT; cat {tmp}.result.json; echo @@VALID; officecli validate {tmp}.pptx 2>&1 | tail -20; "
+               f"echo @@RESULT; cat {tmp}.result.json; echo @@VALID; {validate}; "
                f"officecli close {tmp}.pptx >/dev/null 2>&1; officecli close {q(out)} >/dev/null 2>&1; "
                f"mv -f {tmp}.pptx {q(out)} && echo @@HASH && sha256sum {q(out)} | cut -c1-64; fi; "
                f"rm -f {tmp}.log {tmp}.json {tmp}.result.json")
@@ -719,12 +762,33 @@ class Office:
         if not digest.strip():
             return f"Build failed:\n{_clip(log.strip())}"
         await ctx.env.write_file(stamp, digest.strip())
-        problems = list(summary.get("warnings", []))
-        builds = ctx.state.setdefault("deck_builds", {})
         builds[out] = builds.get(out, 0) + 1
+        ctx.state["deck_done"][out] = not want or summary["slides"] >= int(want)
+        # "~ " marks advice (dense text, small type, a label above the title): shown once, on the first build of the
+        # full deck, so it costs one polishing round at most; real problems (overflow, count, schema) always show
+        advised = ctx.state.setdefault("deck_advised", {})
+        show = ctx.state["deck_done"][out] and not advised.get(out)
+        if show:
+            advised[out] = True
+        problems = []
+        for line in summary.get("warnings", []):
+            head, _, body = line.partition(": ") if line.startswith("slide ") else ("", "", line)
+            segs = [x[2:] if x.startswith("~ ") else x for x in body.split("; ") if show or not x.startswith("~ ")]
+            if segs:
+                problems.append((f"{head}: " if head else "") + "; ".join(segs))
+        ctx.state["deck_slides"][out] = summary["slides"]
+        if ctx.state["deck_done"][out] and (not valid.strip() or "passed" in valid.lower()):
+            ctx.state.setdefault("deck_valid", {})[out] = True
+        files = ", ".join(f"{f} {c}" for f, c in summary.get("files") or [])
+        if want and summary["slides"] > int(want):  # fewer is only "so far" while parts are still being written
+            problems.insert(0, f"slide count: {summary['slides']}, the user asked for {want}: remove "
+                               f"{summary['slides'] - int(want)} in ONE edit (slides per file: {files})")
         if valid.strip() and "passed" not in valid.lower():
             problems.insert(0, f"schema: {valid.strip()}")
-        what = f" ({summary['slides']} slides); preview {html}"
+        what = (f" ({summary['slides']} slides" + (f" of {want} asked: write the remaining parts" if want and summary["slides"] < int(want) else "")
+                + f"); preview {html}")
+        if builds[out] >= self.MAX_DECK_BUILDS and ctx.state["deck_done"][out]:
+            self._stop(ctx, out)
         if builds[out] >= 3:  # polishing rounds cost minutes; the user can ask for more
             what += (f". This is build {builds[out]} of this deck: unless a part is still unwritten, answer the user "
                      "now with this file and offer what could be improved")

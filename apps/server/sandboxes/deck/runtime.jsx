@@ -14,11 +14,12 @@ export const Art = ({ src, className, style, alt = "" }) =>
 
 /** A real PowerPoint chart (editable data). type: column, bar, line, area, pie, doughnut, scatter.
  * series: [{ name, values: [..] }], categories: [..], colors: ["#hex", ..], legend: none|bottom|right|top,
- * labels: data labels on the chart, e.g. "percent", "category,percent", "value" (default none). */
-export const Chart = ({ type, categories = [], series = [], colors = [], legend, labels, fontSize = 16,
+ * labels: data labels on the chart, e.g. "percent", "category,percent", "value" (bars and lines: "value" by default).
+ * Bars and lines are drawn quiet: no gridlines and no value axis, values on the data; axis={true} brings them back. */
+export const Chart = ({ type, categories = [], series = [], colors = [], legend, labels, axis, fontSize = 16,
                         textColor = "#595959", className, style, children, ...rest }) =>
   h("div", { className, style: { position: "relative", ...style },
-             "data-chart": JSON.stringify({ type, categories, series, colors, legend, labels, fontSize, textColor,
+             "data-chart": JSON.stringify({ type, categories, series, colors, legend, labels, axis, fontSize, textColor,
                                             unknown: Object.keys(rest) }) },
     h(Preview, { type, categories, series, colors, textColor, labels }));
 

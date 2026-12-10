@@ -6,6 +6,7 @@ import asyncio
 import functools
 import inspect
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
@@ -158,7 +159,7 @@ async def agent_loop(
     await send({"type": "agent_start"})
     for p in prompts:
         await add(p)
-    pending, has_calls, msg = config.get_steering(), True, None
+    pending, has_calls, msg, nudged = config.get_steering(), True, None, False
     while True:
         while has_calls or pending:
             await send({"type": "turn_start"})
@@ -214,6 +215,8 @@ async def agent_loop(
             await send({"type": "turn_end", "message": msg})
             has_calls, pending = bool(calls), config.get_steering()
         pending = config.get_follow_up()
+        if not pending and not nudged and msg is not None and unfinished(msg):
+            nudged, pending = True, [UserMessage(CONTINUE)]  # it announced work and stopped: once, ask it to do it
         if not pending:
             break
     await send({"type": "agent_end", "messages": new})
@@ -228,6 +231,22 @@ async def _end(send, msg, new) -> list:
 
 def _tools(config) -> list:
     return config.get_tools() if config.get_tools else config.tools
+
+
+CONTINUE = ("(automatic) You stopped after saying what you would do, without doing it. Do it now with your tools; "
+            "do not describe the plan again.")
+_PROMISE = re.compile(r"\b(let me(?! know)|let's|i'll|i will|i'm going to|i am going to|now i|next,? i)\b", re.I)
+
+
+def unfinished(msg: AssistantMessage) -> bool:
+    """A turn that ends announcing work instead of doing it (some models stop after a plan): cut off by max tokens with
+    no tool call, or a last sentence like "Let me plan the slides." A real answer to the user is left alone."""
+    if msg.tool_calls() or msg.stop_reason in ("error", "aborted"):
+        return False
+    if msg.stop_reason == "length":
+        return True
+    tail = msg.text().strip()[-400:]
+    return bool(tail) and not tail.endswith("?") and bool(_PROMISE.search(tail))
 
 
 async def _llm_turn(system_prompt, messages, config, cancel, send, add) -> AssistantMessage:
