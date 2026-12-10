@@ -33,10 +33,12 @@ const parts = readdirSync(dirname(srcAbs))
   .map((f) => [f, new RegExp(`^${base.split("/").pop().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(\\d+)\\.jsx$`).exec(f)])
   .filter(([f, m]) => m && !mainText.includes(`./${f}`)).sort((a, b) => +a[1][1] - +b[1][1]).map(([f]) => join(dirname(srcAbs), f));
 const entry = `import * as M from ${JSON.stringify(srcAbs)}; import * as R from "deck"; import "simp:globals";
-${parts.map((f, i) => `import P${i}, * as Q${i} from ${JSON.stringify(f)};`).join("\n")}
+${parts.map((f, i) => `import * as Q${i} from ${JSON.stringify(f)};`).join("\n")}
 import { renderToStaticMarkup } from "react-dom/server"; import { createElement, Fragment } from "react";
 Object.assign(globalThis, R, ${parts.map((_, i) => `Q${i}, `).join("")}M);
-const kids = [M.default, ${parts.map((_, i) => `P${i}`).join(", ")}].filter(Boolean).map((C, i) => createElement(C, { key: i }));
+const missing = ${JSON.stringify(parts.map((f) => f.split("/").pop()))}.filter((f, i) => ![${parts.map((_, i) => `Q${i}`).join(", ")}][i].default);
+if (missing.length) throw new Error(\`\${missing.join(", ")}: no \\\`export default function PartN() { return <>…slides…</>; }\\\`, so its slides are not in the deck\`);
+const kids = [M.default, ${parts.map((_, i) => `Q${i}.default`).join(", ")}].filter(Boolean).map((C, i) => createElement(C, { key: i }));
 module.exports.html = "<!doctype html><html><head><meta charset=utf-8><style>" + ${JSON.stringify(BASE)} + (M.css || "")
   + "</style></head><body>" + renderToStaticMarkup(createElement(Fragment, null, ...kids)) + "</body></html>";
 module.exports.parts = ${JSON.stringify(parts.map((f) => f.split("/").pop()))};
