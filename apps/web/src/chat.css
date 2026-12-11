@@ -95,7 +95,7 @@
 .msg.assistant:hover .msg-actions, .msg.assistant:focus-within .msg-actions, .msg-actions.last { opacity: 1; }
 
 /* ---- what the agent thought, one step at a time: rows like the tool rows ---- */
-.thinking { color: var(--muted); font-size: var(--fs-xs); display: flex; flex-direction: column; }
+.thinking { color: var(--muted); font-size: 14px; display: flex; flex-direction: column; }
 .think-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; min-width: 0; line-height: 1.45; }
 .think-text { min-width: 0; }
 .tool summary::-webkit-details-marker { display: none; }
@@ -120,7 +120,7 @@ details[open] > summary .chev { transform: rotate(90deg); }
   padding: var(--sp-1) var(--sp-2); margin: 0 calc(-1 * var(--sp-2)); border-radius: var(--radius-sm);
 }
 .tool summary:hover { background: var(--hover); }
-.tool-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); }
+.tool-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .tool .chev { color: var(--muted); }
 .tool-body { margin: var(--sp-1) 0 0 7px; padding-left: var(--sp-4); border-left: 2px solid var(--border); }
 .tool-body pre { margin: var(--sp-2) 0; font-size: var(--fs-xs); }
