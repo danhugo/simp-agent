@@ -347,6 +347,7 @@ details[open] > summary .chev { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .tstat.running { animation: none; } }
 /* a folded run of tool calls; open it to see each one */
 .tool-group-body { margin: var(--sp-1) 0 0 7px; padding-left: var(--sp-3); border-left: 2px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+.tool-group-body .tool-group-body { margin-left: 0; padding-left: 0; border-left: 0; }  /* parallel calls inside a block: flush, no second rule */
 .msg-actions .stopped { align-self: center; margin-right: var(--sp-1); font-size: var(--fs-xs); color: var(--muted); }
 
 /* ---- file preview panel ---- */
