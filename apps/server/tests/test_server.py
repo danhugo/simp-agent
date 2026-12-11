@@ -932,3 +932,15 @@ async def test_upload_keeps_pictures_small(env):
         assert (await c.put(f"/api/sessions/{run.sid}/files/raw?path=photo.jpg", content=big.getvalue(), headers=h)).status_code == 200
         got = (await c.get(f"/api/sessions/{run.sid}/files/raw?path=photo.jpg", headers=h)).content
     assert Image.open(io.BytesIO(got)).size == (1568, 1176)
+
+
+async def test_a_message_with_over_20_mb_of_pictures_is_refused(env):
+    import os as _os
+    app, mgr, _, token, run = await env(Gated(["a"]))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
+        h = {"Authorization": f"Bearer {token}"}
+        for n in ("a.png", "b.png"):  # not real pictures: stored as they are, 11 MB each
+            assert (await c.put(f"/api/sessions/{run.sid}/files/raw?path={n}", content=_os.urandom(11_000_000), headers=h)).status_code == 200
+    with pytest.raises(HTTPException) as e:
+        await run.command(p.Prompt(text="look", images=["a.png", "b.png"]))
+    assert e.value.status_code == 413 and not run.busy

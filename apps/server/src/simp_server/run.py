@@ -35,6 +35,7 @@ from .connections import Connections, UserMcp, providers
 from . import web_tools
 from .thoughts import ThoughtSummarizer
 from .web_tools import Web
+from simp_agent.agent import MAX_REQUEST_IMAGE_BYTES
 from .prompts import DIAGRAM_HINT, EXTRACT_PROMPT, MAX_QUEUED, PREVIEW_HINT, QUEUE_MAX, TITLE_PROMPT
 from .preview import UserEdits, image_link
 
@@ -464,6 +465,17 @@ class Run:
         if agent.follow_ups:  # came in after the loop decided to stop
             await self.start(agent.follow_ups.pop(0).content, fresh=False)
 
+    async def _images_fit(self, names: list[str]) -> None:
+        """One message's pictures together stay under MAX_REQUEST_IMAGE_BYTES (the web app checks the same): over it, refuse."""
+        a, total = self.session.agent, 0
+        for n in names:
+            try:
+                total += len(await a.env.read_bytes(os.path.join(a.cwd, n)))
+            except Exception:
+                continue  # missing: the run says so to the model
+        if total > MAX_REQUEST_IMAGE_BYTES:
+            raise HTTPException(413, f"pictures in one message must be under {MAX_REQUEST_IMAGE_BYTES // 1_000_000} MB together")
+
     async def command(self, c) -> None:
         if isinstance(c, (p.Prompt, p.FollowUp, p.Steer)):
             picked = list(dict.fromkeys(getattr(c, "skills", [])))
@@ -472,6 +484,7 @@ class Run:
             if bad := [n for n in picked if n not in self.enabled_skills()]:
                 raise HTTPException(400, f"skill not available: {', '.join(bad)}")
             if not self.busy:
+                await self._images_fit(getattr(c, "images", []))
                 await self.start(c.text, images=getattr(c, "images", []), skills=picked, effort=getattr(c, "effort", None))
             elif len(self.session.agent.steering) + len(self.session.agent.follow_ups) >= MAX_QUEUED:
                 raise HTTPException(429, f"{MAX_QUEUED} messages already queued")
