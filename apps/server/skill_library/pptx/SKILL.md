@@ -45,7 +45,7 @@ soon as it builds clean (plus the one look). Do not polish further on your own: 
 improvements they can ask for.
 
 **Fix once and stop:** the build reports only real layout faults (text off the slide or out of its box, text over text,
-the slide count). Fix them all in one edit, build once more, and stop: accept what remains and answer. The style rules
+the slide count). Fix them all in one edit, build once more, and stop: accept what remains, `present_files` the .pptx, and answer. The style rules
 below are yours to follow while writing; the build does not check them.
 Never unpack the file or run other checks (no `office_read` to check it: it only reads). Never debug the tools (no
 test builds in /tmp). Pictures from .svg files are fine; never redraw them as PNG.

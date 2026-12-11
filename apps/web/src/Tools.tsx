@@ -17,17 +17,29 @@ export function writtenFile(call: ToolCall, result?: { is_error: boolean }): str
   return FILE_TOOLS.has(call.name) && result && !result.is_error && typeof path === "string" && path && !outside ? path : undefined;
 }
 
+/** present_files result (JSON {"files": [{path, name, size}]}) -> the files to show as cards; [] if it is not that. */
+export function presentedFiles(content: string): { path: string; name: string; size?: number }[] {
+  try {
+    const raw = JSON.parse(content)?.files;
+    return Array.isArray(raw) ? raw.filter((f) => typeof f?.path === "string" && f.path)
+      .map((f) => ({ path: f.path, name: String(f.name || f.path.split("/").pop()), size: typeof f.size === "number" ? f.size : undefined })) : [];
+  } catch { return []; }
+}
+
 export async function downloadFile(sid: string, path: string) {
   const url = URL.createObjectURL(await api.download(sid, path));
   Object.assign(document.createElement("a"), { href: url, download: path.split("/").pop() || path }).click();
   URL.revokeObjectURL(url);
 }
 
-function FileCard({ path, sid, onOpen, onPreview, onError }: { path: string; sid: string; onOpen?: (p: string) => void; onPreview?: (p: string) => void; onError: (e: unknown) => void }) {
+const fmtSize = (n?: number) => n === undefined ? "" : n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+
+function FileCard({ path, size, sid, onOpen, onPreview, onError }: { path: string; size?: number; sid: string; onOpen?: (p: string) => void; onPreview?: (p: string) => void; onError: (e: unknown) => void }) {
   return (
     <div className="file-card">
       <IconFile size={16} />
       <span className="file-path" title={path}>{path}</span>
+      {size !== undefined && <span className="file-size small muted">{fmtSize(size)}</span>}
       {onPreview && <button type="button" className="hbtn" aria-label={`Preview ${path}`} onClick={() => onPreview(path)}>
         <IconEye size={16} /><span>Preview</span></button>}
       {onOpen && <button type="button" className="hbtn" aria-label={`Open ${path} in Files`} onClick={() => onOpen(path)}>
@@ -72,7 +84,8 @@ function Rows({ calls, batches, ...p }: ToolProps & { calls: ToolCall[]; batches
 
 export function ToolGroup({ calls: all, batches, ...p }: ToolProps & { calls: ToolCall[]; batches: Map<string, number> }) {
   // link cards are part of the answer: never folded into the summary line
-  const cards = all.filter((c) => c.name === "show_cards"), calls = all.filter((c) => c.name !== "show_cards");
+  const shown = (c: ToolCall) => c.name === "show_cards" || c.name === "present_files";
+  const cards = all.filter(shown), calls = all.filter((c) => !shown(c));
   const cardEls = cards.map((c) => <Tool key={c.id} call={c} {...p} />);
   if (!calls.length) return <>{cardEls}</>;
   const finished = calls.filter((c) => p.state.results[c.id]);
@@ -131,6 +144,9 @@ function Tool({ call, state, send, sid, onOpenFile, onPreviewFile, onError }: {
   const ms = useToolTimer(call.id, !result);
   const cards = call.name === "show_cards" && result && !result.is_error ? parseCards(result.content) : [];
   if (cards.length) return <LinkCards cards={cards} />;
+  const files = call.name === "present_files" && result && !result.is_error ? presentedFiles(result.content) : [];
+  if (files.length) return <div className="file-cards">{files.map((f) =>
+    <FileCard key={f.path} path={f.path} size={f.size} sid={sid} onOpen={onOpenFile} onPreview={onPreviewFile} onError={onError} />)}</div>;
   return (
     <>
     <details className={`tool ${status}`}>

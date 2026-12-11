@@ -702,7 +702,7 @@ class Office:
         if out not in stopped:
             stopped.add(out)
             ctx.messages.append(UserMessage(
-                f"(automatic) Stop working on {out}: no more builds or edits. Reply to me now with the file and, "
+                f"(automatic) Stop working on {out}: no more builds or edits. Show it with present_files and reply with, "
                 "in a short list, what could still be improved.", meta=True))
 
     async def _build_jsx(self, ctx, src: str, out: str, stamp: str, want: int | None = None) -> str:
@@ -804,7 +804,9 @@ class Office:
             what += (f". This is build {builds[out]} of this deck: unless a part is still unwritten, answer the user "
                      "now with this file and offer what could be improved")
         if not problems:
-            return f"Built {out}{what}. No problems found."
+            show = (f" When you are done, show it with present_files(paths=[\"{out}\"]) and answer in a sentence or two."
+                    if ctx.state["deck_done"][out] else "")
+            return f"Built {out}{what}. No problems found.{show}"
         return (f"Built {out}{what}, with problems to fix in the source (one line per slide; fix them all in one edit, "
                 f"then build once more):\n" + "\n".join(f"- {p}" for p in problems))
 
