@@ -177,14 +177,12 @@ export function ToolGroup({ calls: all, batches, ...p }: ToolProps & { calls: To
 /** What the agent thought in one step, where it happened on the timeline: short lines from a small model
  * (thought_summary) in place of the raw reasoning, which opens on a click. No lines (older chats, a failed summary):
  * "Thinking…" while it thinks, then "Thoughts". */
-export function Thoughts({ lines = [], raw, live = false, summarized = false }: { lines?: string[]; raw: string; live?: boolean; summarized?: boolean }) {
-  // a chat with summaries: a step without its own line (a few words of reasoning) shows nothing, not a bare "Thoughts"
-  if (!lines.length && (!raw.trim() || (summarized && !live))) return null;
-  // every line, oldest first, each a row like a tool row (the work block around them is what opens and closes)
-  const shown = lines.length ? lines : [live ? "Thinking…" : "Thought"];
+export function Thoughts({ lines = [], live = false }: { lines?: string[]; raw?: string; live?: boolean; summarized?: boolean }) {
+  // summary lines only: a step whose line has not come yet shows nothing (the title keeps the last thing that happened)
+  if (!lines.length) return null;
   return (
     <div className={`thinking ${live ? "live" : ""}`}>
-      {shown.map((l, i) => <div key={i} className="think-row"><span className={`think-text ${live && i === shown.length - 1 ? "think-label" : ""}`}>{l}</span></div>)}
+      {lines.map((l, i) => <div key={i} className="think-row"><span className={`think-text ${live && i === lines.length - 1 ? "think-label" : ""}`}>{l}</span></div>)}
     </div>
   );
 }
@@ -202,7 +200,7 @@ export function Cards({ calls, ...p }: ToolProps & { calls: ToolCall[] }) {
   return <>{calls.map((c) => <Tool key={c.id} call={c} {...p} />)}</>;
 }
 
-export function Work({ steps, live, summarized, batches, cardsHere = false, ...p }: ToolProps & { steps: Step[]; live: boolean; summarized: boolean; batches: Map<string, number>; cardsHere?: boolean }) {
+export function Work({ steps, live, summarized, batches, cardsHere = true, ...p }: ToolProps & { steps: Step[]; live: boolean; summarized: boolean; batches: Map<string, number>; cardsHere?: boolean }) {
   const card = isCard;
   const cards = cardsHere ? steps.flatMap((s) => s.calls.filter(card)) : [], inner = steps.map((s) => ({ ...s, calls: s.calls.filter((c) => !card(c)) }));
   const calls = inner.flatMap((s) => s.calls);
@@ -223,26 +221,26 @@ export function Work({ steps, live, summarized, batches, cardsHere = false, ...p
   const failed = finished.filter((c) => p.state.results[c.id].is_error).length;
   // the title is the last thing that happened: a thought line says itself; a tool says what it is while it runs,
   // and once done the block says how many tools it used
-  const lastStep = [...inner].reverse().find((st) => st.calls.length || st.lines?.length || st.live);
+  const lastStep = [...inner].reverse().find((st) => st.calls.length || st.lines?.length);
+  if (!lastStep) return cardEls;  // only a thought whose line has not come yet: nothing to show
   const lastCall = lastStep?.calls[lastStep.calls.length - 1];
   const lastLine = lastStep?.lines?.slice(-1)[0];
   const status = live ? "running" : failed ? "error" : "done";
   const n = calls.length, used = `Used ${n} ${n === 1 ? "tool" : "tools"}${failed ? `, ${failed} failed` : ""}`;
   const label = lastCall ? (live ? toolLabel(lastCall, !!p.state.results[lastCall.id]) : used)
-    : lastLine ?? (live ? "Thinking…" : n ? used : "Thought it through");
+    : lastLine ?? (n ? used : "Thought it through");
   const detail = finished.length ? groupSummary(finished) : undefined;  // "Searched the web, wrote 1 file…" on hover
   return (
     <>
-      <details className="tool tool-group work" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary>
-          <span className={`tstat ${status}`} role="img" aria-label={status === "running" ? "working" : failed ? `${failed} failed` : "done"}>
-            {status === "done" ? <IconCheck size={14} strokeWidth={2.5} /> : status === "error" ? <IconClose size={14} strokeWidth={2.5} /> : null}
-          </span>
+      {/* a button, not <details>: the block opens only when you click it */}
+      <div className="tool tool-group work">
+        <button type="button" className="work-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <span className={`tstat ${status}`} role="img" aria-label={status === "running" ? "working" : failed ? `${failed} failed` : "done"} />
           <span className="tool-label" title={detail}>{label}</span>
           <IconChevron size={16} className="chev" />
-        </summary>
-        <div className="tool-group-body">{body}</div>
-      </details>
+        </button>
+        {open && <div className="tool-group-body">{body}</div>}
+      </div>
       {cardEls}
     </>
   );

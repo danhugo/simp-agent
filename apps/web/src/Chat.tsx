@@ -11,7 +11,7 @@ import { canContinue, type ChatState } from "./state";
 import { Mascot3D, type Mood } from "./Mascot3D";
 import { IdleSimp } from "./IdleSimp";
 import { Md, smoothShown, SmoothMd } from "./Markdown";
-import { Approval, Cards, isCard, parallelBatches, Work, type Step } from "./Tools";
+import { Approval, parallelBatches, Work, type Step } from "./Tools";
 
 interface Props {
   sid: string;
@@ -163,18 +163,6 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
   const summarized = Object.keys(state.thoughts).length > 0;
   const liveInBlock = liveOwner !== null && !!f.thinking;
   if (liveInBlock) groupSteps.get(liveOwner)!.push({ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: thinkingNow });
-  // a turn's file and link cards go under its last answer: what was handed over comes after the words about it
-  const turnCards = new Map<number, ToolCall[]>();
-  let liveCardsKey: number | null = null;  // the running turn: its cards wait until it is done, then show under the answer
-  { let last: number | null = null, acc: ToolCall[] = [];
-    const flush = () => { if (last !== null && acc.length) turnCards.set(ownerOf.get(last) ?? last, acc); acc = []; last = null; };  // still working: under the block shown last
-    for (const it of state.items) {
-      if (it.kind === "user") flush();
-      else if (it.kind === "assistant") { last = it.seq; acc.push(...it.msg.tool_calls.filter(isCard)); }
-    }
-    if (last !== null && acc.length) liveCardsKey = ownerOf.get(last) ?? last;
-    flush(); }
-  if (!busy) liveCardsKey = null;  // a finished turn: its cards sit under its last answer
   // the latest answer gets its actions shown (not only on hover), plus "try again" with the last question
   const lastUserItem = [...state.items].reverse().find((i) => i.kind === "user");
   const lastUser = lastUserItem?.kind === "user" ? lastUserItem.text : "";
@@ -211,7 +199,6 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
                   {it.msg.error && it.msg.error !== "aborted" && <div className="notice error">{it.msg.error}</div>}
                   {groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live || (st.lines?.length && it.msg.tool_calls.length)) &&
                     <Work steps={groupSteps.get(it.seq)!} live={it.seq === liveOwner} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
-                  {turnCards.has(it.seq) && it.seq !== liveCardsKey && <Cards calls={turnCards.get(it.seq)!} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
                   {/* copy only the answer, not an in-between step that called tools (its button landed under the tool) */}
                   {((it.msg.text && it.msg.tool_calls.length === 0) || it.msg.error === "aborted") && (
                     <div className={`msg-actions ${it.seq === lastAnswer || it.msg.error === "aborted" ? "last" : ""}`}>
