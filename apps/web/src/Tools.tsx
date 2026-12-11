@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { IconCheck, IconChevron, IconClose, IconDownload, IconEye, IconFile, IconFolder } from "./icons";
 import type { PendingApproval, ToolCall } from "./protocol.gen";
@@ -138,6 +138,74 @@ export function ToolGroup({ calls: all, batches, ...p }: ToolProps & { calls: To
         <div className="tool-group-body">{finished.map((c) => <Tool key={c.id} call={c} {...p} />)}</div>
       </details>
       <Rows calls={active} batches={batches} {...p} />
+      {cardEls}
+    </>
+  );
+}
+
+/** What the agent thought in one step, where it happened on the timeline: short lines from a small model
+ * (thought_summary) in place of the raw reasoning, which opens on a click. No lines (older chats, a failed summary):
+ * "Thinking…" while it thinks, then "Thoughts". */
+export function Thoughts({ lines = [], raw, live = false, summarized = false }: { lines?: string[]; raw: string; live?: boolean; summarized?: boolean }) {
+  // a chat with summaries: a step without its own line (a few words of reasoning) shows nothing, not a bare "Thoughts"
+  if (!lines.length && (!raw.trim() || (summarized && !live))) return null;
+  // a step of the work, drawn like a tool row: a hollow dot, the newest line; earlier lines open above it on a thread
+  const last = lines[lines.length - 1], earlier = lines.slice(0, -1);
+  const row = (text: string, pulse = false) => (
+    <><span className="think-dot" aria-hidden /><span className={`think-text ${pulse ? "think-label" : ""}`}>{text}</span></>
+  );
+  if (!lines.length) return <div className={`thinking ${live ? "live" : ""}`}><div className="think-row">{row(live ? "Thinking…" : "Thought", live)}</div></div>;
+  if (!earlier.length) return <div className={`thinking ${live ? "live" : ""}`}><div className="think-row">{row(last, live)}</div></div>;
+  return (
+    <details className={`thinking ${live ? "live" : ""}`}>
+      <summary className="think-row">{row(last, live)}<span className="think-more">{earlier.length} more</span><IconChevron size={14} className="chev" /></summary>
+      <ol className="think-thread">{earlier.map((l, i) => <li key={i} className="think-row">{row(l)}</li>)}</ol>
+    </details>
+  );
+}
+
+/** One step of the work: what the agent thought (summary lines), then the tools it called. */
+export type Step = { lines?: string[]; raw: string; calls: ToolCall[]; live?: boolean };
+
+/** A stretch of work between two bits of text: thoughts and tool rows in time order, in one block that opens and
+ * closes. Open while it runs (or waits for you); closed to one line ("Searched the web, wrote 1 file") once done.
+ * File and link cards stay outside: they are part of the answer. Two rows or fewer: shown as they are. */
+export function Work({ steps, live, summarized, batches, ...p }: ToolProps & { steps: Step[]; live: boolean; summarized: boolean; batches: Map<string, number> }) {
+  const card = (c: ToolCall) => c.name === "show_cards" || c.name === "present_files";
+  const cards = steps.flatMap((s) => s.calls.filter(card)), inner = steps.map((s) => ({ ...s, calls: s.calls.filter((c) => !card(c)) }));
+  const calls = inner.flatMap((s) => s.calls);
+  const waiting = calls.some((c) => p.state.pending?.call_id === c.id);
+  const [open, setOpen] = useState(live || waiting);
+  useEffect(() => { setOpen(live || waiting); }, [live, waiting]);
+  const body = inner.map((s, i) => (
+    <Fragment key={i}>
+      <Thoughts lines={s.lines} raw={s.raw} live={s.live} summarized={summarized} />
+      {s.calls.length > 0 && <Rows calls={s.calls} batches={batches} {...p} />}
+    </Fragment>
+  ));
+  const cardEls = cards.map((c) => <Tool key={c.id} call={c} {...p} />);
+  const rows = inner.reduce((n, s) => n + s.calls.length + (s.lines?.length ? 1 : 0), 0);
+  if (rows <= 2) return <>{body}{cardEls}</>;
+  const finished = calls.filter((c) => p.state.results[c.id]);
+  const failed = finished.filter((c) => p.state.results[c.id].is_error).length;
+  const lastLine = [...inner].reverse().find((s) => s.lines?.length)?.lines?.slice(-1)[0];
+  const status = live ? "running" : failed ? "error" : "done";
+  const n = calls.length;
+  const label = live ? (lastLine ?? "Working…")
+    : n ? `Worked through ${n} ${n === 1 ? "step" : "steps"}${failed ? `, ${failed} failed` : ""}` : "Thought it through";
+  const detail = finished.length ? groupSummary(finished) : undefined;  // "Searched the web, wrote 1 file…" on hover
+  return (
+    <>
+      <details className="tool tool-group work" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary>
+          <span className={`tstat ${status}`} role="img" aria-label={status === "running" ? "working" : failed ? `${failed} failed` : "done"}>
+            {status === "done" ? <IconCheck size={14} strokeWidth={2.5} /> : status === "error" ? <IconClose size={14} strokeWidth={2.5} /> : null}
+          </span>
+          <span className="tool-label" title={detail}>{label}</span>
+          <IconChevron size={16} className="chev" />
+        </summary>
+        <div className="tool-group-body">{body}</div>
+      </details>
       {cardEls}
     </>
   );

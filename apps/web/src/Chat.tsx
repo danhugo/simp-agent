@@ -11,7 +11,7 @@ import { canContinue, type ChatState } from "./state";
 import { Mascot3D, type Mood } from "./Mascot3D";
 import { IdleSimp } from "./IdleSimp";
 import { Md, smoothShown, SmoothMd } from "./Markdown";
-import { Approval, parallelBatches, ToolGroup } from "./Tools";
+import { Approval, parallelBatches, Thoughts, Work, type Step } from "./Tools";
 
 interface Props {
   sid: string;
@@ -139,23 +139,30 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
 
   // Tool calls in a row (across the model's steps, until it writes text again) form one group,
   // so 20 page opens are one line ("Searched the web 2 times, opened 18 pages") instead of 20.
-  const groupCalls = new Map<number, ToolCall[]>(), absorbed = new Set<number>();
+  const groupSteps = new Map<number, Step[]>(), absorbed = new Set<number>();
   const batches = parallelBatches(state.items.flatMap((it) => it.kind === "assistant" ? [it.msg.tool_calls] : []),
     new Set(state.parallelTools));
   let owner: number | null = null;
   for (const it of state.items) {
     if (it.kind !== "assistant") { owner = null; continue; }
     const calls = it.msg.tool_calls;
-    if (owner !== null && !it.msg.text && !it.msg.error && !state.thoughts[it.msg.msg_id]?.length) {  // a thought starts a new step on the timeline
-      groupCalls.get(owner)!.push(...calls); absorbed.add(it.seq); }
-    else { groupCalls.set(it.seq, [...calls]); owner = calls.length ? it.seq : null; }
+    if (owner !== null && !it.msg.text && !it.msg.error) {
+      groupSteps.get(owner)!.push({ lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls }); absorbed.add(it.seq);
+    } else {  // no text of its own: its thoughts open the block too
+      groupSteps.set(it.seq, [it.msg.text ? { raw: "", calls } : { lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls }]);
+      owner = calls.length ? it.seq : null;
+    }
   }
+  // still working on that stretch: the step thinking right now joins its block (not a loose line under it)
+  const liveOwner = busy ? owner : null;
+  const thinkingNow = busy && !!f.thinking && !f.text;
+  const summarized = Object.keys(state.thoughts).length > 0;
+  const liveInBlock = liveOwner !== null && thinkingNow;
+  if (liveInBlock) groupSteps.get(liveOwner)!.push({ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: true });
   // the latest answer gets its actions shown (not only on hover), plus "try again" with the last question
   const lastUserItem = [...state.items].reverse().find((i) => i.kind === "user");
   const lastUser = lastUserItem?.kind === "user" ? lastUserItem.text : "";
   const lastAnswer = [...state.items].reverse().find((i) => i.kind === "assistant")?.seq;
-  const thinkingNow = busy && !!f.thinking && !f.text;
-  const summarized = Object.keys(state.thoughts).length > 0;
 
   return (
     <main className="chat">
@@ -179,13 +186,13 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
               : absorbed.has(it.seq) ? null  // its tool calls are shown in the group above
               : (
                 <div key={it.seq} className="msg assistant">
-                  <Thoughts lines={state.thoughts[it.msg.msg_id]} raw={it.msg.thinking} summarized={summarized} />
+                  {(it.msg.text || !it.msg.tool_calls.length) && <Thoughts lines={state.thoughts[it.msg.msg_id]} raw={it.msg.thinking} summarized={summarized} />}
                   {it.msg.text && (smoothShown.has(it.msg.msg_id)  // was being written just now: let the rest out evenly
                     ? <SmoothMd id={it.msg.msg_id} text={it.msg.text} done images={it.msg.images ?? {}} />
                     : <Md text={it.msg.text} images={it.msg.images ?? {}} />)}
                   {it.msg.error && it.msg.error !== "aborted" && <div className="notice error">{it.msg.error}</div>}
-                  {(groupCalls.get(it.seq)?.length ?? 0) > 0 &&
-                    <ToolGroup calls={groupCalls.get(it.seq)!} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
+                  {groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live) &&
+                    <Work steps={groupSteps.get(it.seq)!} live={it.seq === liveOwner} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
                   {/* copy only the answer, not an in-between step that called tools (its button landed under the tool) */}
                   {((it.msg.text && it.msg.tool_calls.length === 0) || it.msg.error === "aborted") && (
                     <div className={`msg-actions ${it.seq === lastAnswer || it.msg.error === "aborted" ? "last" : ""}`}>
@@ -202,7 +209,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
               ))}
             {/* aria-live off + aria-busy: don't announce every streamed token; the finished message is announced once */}
             {firstPrompt && !state.items.some((i) => i.kind === "user") && <UserMsg text={firstPrompt} sid={sid} onError={onError} plain />}
-            {(f.text || f.thinking) && (
+            {(f.text || (f.thinking && !liveInBlock)) && (
               <div className="msg assistant streaming" aria-live="off" aria-busy="true">
                 <Thoughts lines={f.msg_id ? state.thoughts[f.msg_id] : undefined} raw={f.thinking} live={thinkingNow} />
                 {f.text && <SmoothMd id={f.msg_id ?? "live"} text={f.text} />}
@@ -279,27 +286,6 @@ function MoreMenu({ actions }: { actions: Action[] }) {
         </div>
       )}
     </div>
-  );
-}
-
-/** What the agent thought in one step, where it happened on the timeline: short lines from a small model
- * (thought_summary) in place of the raw reasoning, which opens on a click. No lines (older chats, a failed summary):
- * "Thinking…" while it thinks, then "Thoughts". */
-function Thoughts({ lines = [], raw, live = false, summarized = false }: { lines?: string[]; raw: string; live?: boolean; summarized?: boolean }) {
-  // a chat with summaries: a step without its own line (a few words of reasoning) shows nothing, not a bare "Thoughts"
-  if (!lines.length && (!raw.trim() || (summarized && !live))) return null;
-  // a step of the work, drawn like a tool row: a hollow dot, the newest line; earlier lines open above it on a thread
-  const last = lines[lines.length - 1], earlier = lines.slice(0, -1);
-  const row = (text: string, pulse = false) => (
-    <><span className="think-dot" aria-hidden /><span className={`think-text ${pulse ? "think-label" : ""}`}>{text}</span></>
-  );
-  if (!lines.length) return <div className={`thinking ${live ? "live" : ""}`}><div className="think-row">{row(live ? "Thinking…" : "Thought", live)}</div></div>;
-  if (!earlier.length) return <div className={`thinking ${live ? "live" : ""}`}><div className="think-row">{row(last, live)}</div></div>;
-  return (
-    <details className={`thinking ${live ? "live" : ""}`}>
-      <summary className="think-row">{row(last, live)}<span className="think-more">{earlier.length} more</span><IconChevron size={14} className="chev" /></summary>
-      <ol className="think-thread">{earlier.map((l, i) => <li key={i} className="think-row">{row(l)}</li>)}</ol>
-    </details>
   );
 }
 
