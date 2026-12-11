@@ -341,6 +341,8 @@ class Run:
             raise RuntimeError(msg.error if msg else "no response")
         u = {"input": msg.usage.get("input", 0), "output": msg.usage.get("output", 0)}
         await self.mgr.store.add_usage(self.user_id, self.sid, model.id, **u, cost=budget.cost(pr or self.profile, u))
+        log.info("small call: input=%d cached=%d output=%d", u["input"], msg.usage.get("cached", 0), u["output"],
+                 extra={"session": self.sid})
         if not msg.text().strip():
             raise RuntimeError(f"empty reply (stop_reason={msg.stop_reason}, usage={u})")
         if whole and msg.stop_reason == "length":  # cut off mid-sentence: better nothing than "…bảng màu: đ"

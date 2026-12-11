@@ -23,10 +23,10 @@ The user asked:
 {request}
 </request>
 
-Each message you get is the next piece of the assistant's private reasoning. Reply with one short line, at most 15 words,
-saying what it is working out or deciding now, in terms of the user's goal ("Checking the Tết dates for 2027",
-"Planning ten slides: cover, customs, food, wishes"). Write in the language of the user's request. No preamble, no quotes,
-no "The assistant"; do not repeat an earlier line: say what is new."""
+Each message you get is the next piece of the assistant's private reasoning. Reply with one short phrase, at most 8
+words, saying what it is doing now, in terms of the user's goal ("Checking the Tết dates", "Planning ten slides",
+"Drawing lanterns for the cover"). Write in the language of the user's request. No details, lists, colours or file names.
+No preamble, no quotes, no full stop, no "The assistant"; do not repeat an earlier line: say what is new."""
 
 FIRST, NEXT, REST, KEEP, MAX_PIECE = 240, 4000, 120, 6, 8000
 
