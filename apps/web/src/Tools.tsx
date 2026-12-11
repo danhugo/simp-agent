@@ -26,6 +26,43 @@ export function presentedFiles(content: string): { path: string; name: string; s
   } catch { return []; }
 }
 
+/** What a deliverable is, in words a user knows. */
+const KINDS: Record<string, [string, string]> = {  // ext -> [label, the format's own colour (its app's icon)]
+  pptx: ["PowerPoint deck", "#c43e1c"], ppt: ["PowerPoint deck", "#c43e1c"], docx: ["Word document", "#185abd"],
+  doc: ["Word document", "#185abd"], xlsx: ["Excel sheet", "#107c41"], xls: ["Excel sheet", "#107c41"],
+  csv: ["Table", "#107c41"], pdf: ["PDF", "#b30b00"], html: ["Web page", "#5f5f5f"], md: ["Notes", "#5f5f5f"],
+  png: ["Image", "#5f5f5f"], jpg: ["Image", "#5f5f5f"], jpeg: ["Image", "#5f5f5f"], webp: ["Image", "#5f5f5f"],
+  gif: ["Image", "#5f5f5f"], svg: ["Image", "#5f5f5f"], zip: ["Archive", "#5f5f5f"], mp3: ["Audio", "#5f5f5f"],
+  mp4: ["Video", "#5f5f5f"], txt: ["Text", "#5f5f5f"], py: ["Python script", "#5f5f5f"], json: ["Data", "#5f5f5f"],
+};
+const extOf = (p: string) => (/\.([A-Za-z0-9]+)$/.exec(p)?.[1] ?? "").toLowerCase();
+export const kindLabel = (p: string) => KINDS[extOf(p)]?.[0] ?? (extOf(p) ? `${extOf(p).toUpperCase()} file` : "File");
+/** A file the agent handed over (present_files): its format and size; the card opens it. */
+function Deliverable({ path, size, sid, onOpen, onPreview, onError }: { path: string; size?: number; sid: string; onOpen?: (p: string) => void; onPreview?: (p: string) => void; onError: (e: unknown) => void }) {
+  const name = path.split("/").pop() || path, x = extOf(path);
+  const colour = KINDS[x]?.[1] ?? "#5f5f5f";
+  const meta = fmtSize(size);
+  const open = () => (onPreview ? onPreview(path) : downloadFile(sid, path).catch(onError));
+  return (
+    <div className="deliverable">
+      <button type="button" className="deliverable-main" onClick={open} aria-label={`Preview ${name}`}>
+        <span className="deliverable-thumb" style={{ "--kind": colour } as React.CSSProperties}>
+          <span className="deliverable-ext">{x ? x.toUpperCase().slice(0, 4) : <IconFile size={16} />}</span>
+        </span>
+        <span className="deliverable-text">
+          <span className="deliverable-name" title={`${kindLabel(path)}: ${path}`}>{name}</span>
+          <span className="deliverable-meta">{meta}</span>
+        </span>
+      </button>
+      <span className="deliverable-actions">
+        {onOpen && <button type="button" className="icon-btn show-in-files" aria-label={`Show ${name} in Files`} title="Show in Files" onClick={() => onOpen(path)}><IconFolder size={16} /></button>}
+        <button type="button" className="icon-btn" aria-label={`Download ${name}`} title="Download"
+          onClick={() => downloadFile(sid, path).catch(onError)}><IconDownload size={16} /></button>
+      </span>
+    </div>
+  );
+}
+
 export async function downloadFile(sid: string, path: string) {
   const url = URL.createObjectURL(await api.download(sid, path));
   Object.assign(document.createElement("a"), { href: url, download: path.split("/").pop() || path }).click();
@@ -34,19 +71,15 @@ export async function downloadFile(sid: string, path: string) {
 
 const fmtSize = (n?: number) => n === undefined ? "" : n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 
-function FileCard({ path, size, sid, onOpen, onPreview, onError }: { path: string; size?: number; sid: string; onOpen?: (p: string) => void; onPreview?: (p: string) => void; onError: (e: unknown) => void }) {
+/** A file a tool wrote: small actions at the right end of the tool's own line. */
+function FileActions({ path, sid, onOpen, onPreview, onError }: { path: string; sid: string; onOpen?: (p: string) => void; onPreview?: (p: string) => void; onError: (e: unknown) => void }) {
   return (
-    <div className="file-card">
-      <IconFile size={16} />
-      <span className="file-path" title={path}>{path}</span>
-      {size !== undefined && <span className="file-size small muted">{fmtSize(size)}</span>}
-      {onPreview && <button type="button" className="hbtn" aria-label={`Preview ${path}`} onClick={() => onPreview(path)}>
-        <IconEye size={16} /><span>Preview</span></button>}
-      {onOpen && <button type="button" className="hbtn" aria-label={`Open ${path} in Files`} onClick={() => onOpen(path)}>
-        <IconFolder size={16} /><span>Open</span></button>}
-      <button type="button" className="hbtn" aria-label={`Download ${path}`}
-        onClick={() => downloadFile(sid, path).catch(onError)}><IconDownload size={16} /><span>Download</span></button>
-    </div>
+    <span className="file-actions">
+      {onPreview && <button type="button" className="icon-btn" aria-label={`Preview ${path}`} title="Preview" onClick={() => onPreview(path)}><IconEye size={15} /></button>}
+      {onOpen && <button type="button" className="icon-btn" aria-label={`Show ${path} in Files`} title="Show in Files" onClick={() => onOpen(path)}><IconFolder size={15} /></button>}
+      <button type="button" className="icon-btn" aria-label={`Download ${path}`} title="Download"
+        onClick={() => downloadFile(sid, path).catch(onError)}><IconDownload size={15} /></button>
+    </span>
   );
 }
 
@@ -145,10 +178,11 @@ function Tool({ call, state, send, sid, onOpenFile, onPreviewFile, onError }: {
   const cards = call.name === "show_cards" && result && !result.is_error ? parseCards(result.content) : [];
   if (cards.length) return <LinkCards cards={cards} />;
   const files = call.name === "present_files" && result && !result.is_error ? presentedFiles(result.content) : [];
-  if (files.length) return <div className="file-cards">{files.map((f) =>
-    <FileCard key={f.path} path={f.path} size={f.size} sid={sid} onOpen={onOpenFile} onPreview={onPreviewFile} onError={onError} />)}</div>;
+  if (files.length) return <div className="deliverables">{files.map((f) =>
+    <Deliverable key={f.path} path={f.path} size={f.size} sid={sid} onOpen={onOpenFile} onPreview={onPreviewFile} onError={onError} />)}</div>;
   return (
     <>
+    <div className="tool-row">
     <details className={`tool ${status}`}>
       <summary>
         <span className={`tstat ${status}`} title={dotLabel[status]} role="img" aria-label={dotLabel[status]}>
@@ -163,10 +197,11 @@ function Tool({ call, state, send, sid, onOpenFile, onPreviewFile, onError }: {
         {output && <pre className={`output ${result?.is_error ? "err" : ""}`}>{output}</pre>}
       </div>
     </details>
+    {file && <FileActions path={file} sid={sid} onOpen={onOpenFile} onPreview={onPreviewFile} onError={onError} />}
+    </div>
     {/* the question stands on its own under the row, not nested in the tool's output */}
     {state.pending?.call_id === call.id && <Approval p={state.pending} send={send} />}
     {result?.is_error && output && <p className="tool-err small">{oneLine(output)}</p>}
-    {file && <FileCard path={file} sid={sid} onOpen={onOpenFile} onPreview={onPreviewFile} onError={onError} />}
     </>
   );
 }
