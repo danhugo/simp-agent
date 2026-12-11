@@ -154,7 +154,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
       const into = it.msg.text && owner !== null ? owner : null;
       if (into !== null) { groupSteps.get(into)!.push({ lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls: [] }); movedThoughts.add(it.seq); }
       groupSteps.set(it.seq, [it.msg.text ? { raw: "", calls } : { lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls }]);
-      owner = calls.length ? it.seq : null;
+      owner = it.msg.tool_calls.length ? it.seq : null;  // hidden (memory) calls still keep the stretch going
     }
   }
   // still working on that stretch: the step thinking right now joins its block (not a loose line under it)
@@ -199,12 +199,12 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
               : absorbed.has(it.seq) ? null  // its tool calls are shown in the group above
               : (
                 <div key={it.seq} className="msg assistant">
-                  {!movedThoughts.has(it.seq) && (it.msg.text || !groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live)) && <Thoughts lines={state.thoughts[it.msg.msg_id]} raw={it.msg.thinking} summarized={summarized} />}
+                  {!movedThoughts.has(it.seq) && (it.msg.text || !groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live || (st.lines?.length && it.msg.tool_calls.length))) && <Thoughts lines={state.thoughts[it.msg.msg_id]} raw={it.msg.thinking} summarized={summarized} />}
                   {it.msg.text && (smoothShown.has(it.msg.msg_id)  // was being written just now: let the rest out evenly
                     ? <SmoothMd id={it.msg.msg_id} text={it.msg.text} done images={it.msg.images ?? {}} />
                     : <Md text={it.msg.text} images={it.msg.images ?? {}} />)}
                   {it.msg.error && it.msg.error !== "aborted" && <div className="notice error">{it.msg.error}</div>}
-                  {groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live) &&
+                  {groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live || (st.lines?.length && it.msg.tool_calls.length)) &&
                     <Work steps={groupSteps.get(it.seq)!} live={it.seq === liveOwner} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
                   {turnCards.has(it.seq) && <Cards calls={turnCards.get(it.seq)!} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
                   {/* copy only the answer, not an in-between step that called tools (its button landed under the tool) */}
