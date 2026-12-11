@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 // The chat is a fixed, finished turn served in place of the server's event stream.
 
 const token = () => readFileSync("/tmp/simp-e2e/token", "utf8").trim();
-const GAP = 20;  // px between the parts of an answer
+const GAP = 31;  // visible px between the parts of an answer
 
 const call = (id: string, name: string, args: object) => ({ id, name, arguments: args });
 const msg = (seq: number, msg_id: string, text: string, calls: ReturnType<typeof call>[], thinking = "") =>
@@ -43,15 +43,22 @@ test("answer parts are evenly spaced", async ({ page }) => {
   await page.goto(`/#${s.id}`);
   await expect(page.locator(".deliverables")).toBeVisible();
 
-  // every part of the answer in page order, with the gap to the part before it
+  // the visible gap: from the letters (or the cards) of one part to the next, not the boxes; line spacing
+  // and the title's padding are part of a box but not of what the eye sees
   const gaps = await page.evaluate(() => {
+    const ink = (e: Element) => {
+      if (e.classList.contains("deliverables")) return e.getBoundingClientRect();
+      const r = document.createRange();
+      r.selectNodeContents(e.classList.contains("work") ? e.querySelector(".work-head .tool-label")! : e);
+      const rs = [...r.getClientRects()].filter((x) => x.height);
+      return { top: Math.min(...rs.map((x) => x.top)), bottom: Math.max(...rs.map((x) => x.bottom)) };
+    };
     const parts = [...document.querySelectorAll(".msg.assistant .work, .msg.assistant .md > *, .msg.assistant .deliverables")]
-      .map((e) => ({ kind: e.classList.contains("work") ? "block" : e.classList.contains("deliverables") ? "cards" : "text",
-                     r: e.getBoundingClientRect() }))
-      .filter((x) => x.r.height > 0);
+      .filter((e) => e.getBoundingClientRect().height > 0)
+      .map((e) => ({ kind: e.classList.contains("work") ? "block" : e.classList.contains("deliverables") ? "cards" : "text", r: ink(e) }));
     return parts.slice(1).map((x, i) => ({ pair: `${parts[i].kind} → ${x.kind}`, gap: Math.round(x.r.top - parts[i].r.bottom) }));
   });
   const pairs = gaps.map((g) => g.pair);
   for (const p of ["block → text", "text → block", "block → cards", "cards → text"]) expect(pairs).toContain(p);
-  for (const g of gaps.filter((g) => g.pair !== "text → text")) expect(g, g.pair).toEqual({ pair: g.pair, gap: GAP });
+  for (const g of gaps.filter((g) => g.pair !== "text → text")) expect(Math.abs(g.gap - GAP), `${g.pair}: ${g.gap}px`).toBeLessThanOrEqual(1);
 });

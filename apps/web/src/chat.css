@@ -199,7 +199,7 @@ details[open] > summary .chev { transform: rotate(90deg); }
 }
 
 /* ---- files the agent handed over (present_files): compact chips that wrap, so six files take two lines ---- */
-.deliverables { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; margin: 0; }
+.deliverables { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; margin: 4px 0 6px; }  /* text has line spacing and the block title padding, the cards have neither: these margins even the visible gaps (e2e/spacing.spec.ts) */
 .deliverable { display: flex; align-items: center; min-width: 0; height: 44px; border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--text) 6%, var(--bg)); transition: background-color .15s; }
 .deliverable:hover { background: color-mix(in srgb, var(--text) 10%, var(--bg)); }
