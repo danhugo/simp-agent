@@ -288,15 +288,17 @@ function MoreMenu({ actions }: { actions: Action[] }) {
 function Thoughts({ lines = [], raw, live = false, summarized = false }: { lines?: string[]; raw: string; live?: boolean; summarized?: boolean }) {
   // a chat with summaries: a step without its own line (a few words of reasoning) shows nothing, not a bare "Thoughts"
   if (!lines.length && (!raw.trim() || (summarized && !live))) return null;
+  // a step of the work, drawn like a tool row: a hollow dot, the newest line; earlier lines open above it on a thread
+  const last = lines[lines.length - 1], earlier = lines.slice(0, -1);
+  const row = (text: string, pulse = false) => (
+    <><span className="think-dot" aria-hidden /><span className={`think-text ${pulse ? "think-label" : ""}`}>{text}</span></>
+  );
+  if (!lines.length) return <div className={`thinking ${live ? "live" : ""}`}><div className="think-row">{row(live ? "Thinking…" : "Thought", live)}</div></div>;
+  if (!earlier.length) return <div className={`thinking ${live ? "live" : ""}`}><div className="think-row">{row(last, live)}</div></div>;
   return (
     <details className={`thinking ${live ? "live" : ""}`}>
-      <summary>
-        {lines.length ? <span className="think-lines">{lines.map((l, i) =>
-          <span key={i} className={`think-line ${live && i === lines.length - 1 ? "think-label" : ""}`}>{l}</span>)}</span>
-          : <span className="think-label">{live ? "Thinking…" : "Thoughts"}</span>}
-        {raw.trim() && <IconChevron size={16} className="chev" />}
-      </summary>
-      {raw.trim() && <div>{raw}</div>}
+      <summary className="think-row">{row(last, live)}<span className="think-more">{earlier.length} more</span><IconChevron size={14} className="chev" /></summary>
+      <ol className="think-thread">{earlier.map((l, i) => <li key={i} className="think-row">{row(l)}</li>)}</ol>
     </details>
   );
 }

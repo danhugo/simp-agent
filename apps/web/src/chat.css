@@ -94,20 +94,25 @@
 .msg-actions { display: flex; gap: var(--sp-1); margin-top: calc(-1 * var(--sp-1)); opacity: 0; transition: opacity .15s; }
 .msg.assistant:hover .msg-actions, .msg.assistant:focus-within .msg-actions, .msg-actions.last { opacity: 1; }
 
-.thinking { color: var(--muted); font-size: var(--fs-sm); }
-.thinking summary {
-  display: inline-flex; align-items: center; gap: var(--sp-1); cursor: pointer; list-style: none;
-  border-radius: var(--radius-sm); padding: 2px var(--sp-1) 2px 0;
-}
+/* ---- what the agent thought, one step at a time: rows like the tool rows (a hollow dot where a tool has its tick) ---- */
+.thinking { color: var(--muted); font-size: var(--fs-xs); display: flex; flex-direction: column; }
+.think-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; min-width: 0; line-height: 1.45; }
+.think-dot { flex: none; width: 16px; height: 16px; display: grid; place-items: center; }
+.think-dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .7; }
+.think-text { min-width: 0; }
+.think-more { flex: none; opacity: .75; }
+.thinking summary { cursor: pointer; list-style: none; width: fit-content; max-width: 100%; border-radius: var(--radius-sm); }
 .thinking summary::-webkit-details-marker, .tool summary::-webkit-details-marker { display: none; }
 .thinking summary:hover { color: var(--text); }
+.thinking summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* opened: the earlier lines come in above the newest one (time order), on a thin thread through the dots */
+details.thinking > summary { order: 1; }
+details.thinking > .think-thread { order: 0; }
+.think-thread { list-style: none; margin: 0; padding: 0; position: relative; }
+.think-thread::before { content: ""; position: absolute; left: 7.5px; top: 0; bottom: 0; width: 1px; background: var(--border); }
+.think-thread .think-dot::before { background: var(--bg); position: relative; }
 .thinking.live .think-label { animation: run-pulse 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .thinking.live .think-label { animation: none; } }
-.thinking > div {
-  white-space: pre-wrap; margin-top: var(--sp-1); padding-left: var(--sp-3); border-left: 2px solid var(--border);
-}
-.thinking summary:has(.think-lines) { align-items: flex-end; }
-.think-lines { display: flex; flex-direction: column; gap: 2px; line-height: 1.5; }  /* one line per summary, oldest first */
 .chev { flex: none; transition: transform .15s; }
 details[open] > summary .chev { transform: rotate(90deg); }
 
