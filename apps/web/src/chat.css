@@ -9,7 +9,6 @@
 .chat > header .title { font-size: var(--fs-md); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat > header .badge { flex: none; }
 .chat > header .conn { font-size: var(--fs-xs); color: var(--warn); white-space: nowrap; }
-.chat > header .spend { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hbtn {
   display: inline-flex; align-items: center; gap: 6px; border-color: transparent; background: transparent;
   padding: 6px var(--sp-2); border-radius: var(--radius-sm); font-size: var(--fs-sm); color: var(--text);
@@ -249,7 +248,6 @@ details[open] > summary .chev { transform: rotate(90deg); }
 
 @media (max-width: 767px) {
   .chat > header { padding: var(--sp-1) var(--sp-2); gap: var(--sp-1); }
-  .chat > header .spend { display: none; }
   .thread { padding: var(--sp-4) var(--sp-3) calc(var(--sp-6) + 40px); gap: var(--sp-4); }
   .composer { padding: 0 var(--sp-3) var(--sp-3); }
   .msg.user { max-width: 90%; }
