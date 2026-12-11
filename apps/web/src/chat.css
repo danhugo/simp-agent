@@ -123,6 +123,7 @@ details[open] > summary .chev { transform: rotate(90deg); }
 .work-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .work-head[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .tool-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.work .tool-label { color: var(--muted); }  /* the block is secondary to the answer; --muted is set for both themes */
 .tool .chev { color: var(--muted); }
 .tool-body { margin: var(--sp-1) 0 0; }  /* flush with its row: no indent, no rule */
 .tool-body pre { margin: var(--sp-2) 0; font-size: var(--fs-xs); }
