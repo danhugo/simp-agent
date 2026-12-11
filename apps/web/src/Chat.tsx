@@ -165,7 +165,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
   if (liveInBlock) groupSteps.get(liveOwner)!.push({ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: thinkingNow });
   // a turn's file and link cards go under its last answer: what was handed over comes after the words about it
   const turnCards = new Map<number, ToolCall[]>();
-  let liveCardsKey: number | null = null;  // the running turn: its cards stay at the very bottom, so they never jump
+  let liveCardsKey: number | null = null;  // the running turn: its cards wait until it is done, then show under the answer
   { let last: number | null = null, acc: ToolCall[] = [];
     const flush = () => { if (last !== null && acc.length) turnCards.set(ownerOf.get(last) ?? last, acc); acc = []; last = null; };  // still working: under the block shown last
     for (const it of state.items) {
@@ -234,7 +234,6 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
                 {f.text && <SmoothMd id={f.msg_id ?? "live"} text={f.text} />}
               </div>
             )}
-            {liveCardsKey !== null && <div className="msg assistant"><Cards calls={turnCards.get(liveCardsKey)!} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} /></div>}
             {busy || (!!firstPrompt && !state.items.some((i) => i.kind === "user")) ? <RunStatus sid={sid} started={state.runStarted} asking={state.runState === "waiting_approval"} />
               : <div className="msg assistant idle-mascot" aria-hidden><Mascot3D size={32} pixels={48} mood={state.runState === "error" ? "error" : after} /></div>}
             {pendingSteers.map((p) => (
