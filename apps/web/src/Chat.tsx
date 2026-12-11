@@ -139,7 +139,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
 
   // Tool calls in a row (across the model's steps, until it writes text again) form one group,
   // so 20 page opens are one line ("Searched the web 2 times, opened 18 pages") instead of 20.
-  const groupSteps = new Map<number, Step[]>(), absorbed = new Set<number>();
+  const groupSteps = new Map<number, Step[]>(), absorbed = new Set<number>(), movedThoughts = new Set<number>();
   const batches = parallelBatches(state.items.flatMap((it) => it.kind === "assistant" ? [it.msg.tool_calls] : []),
     new Set(state.parallelTools));
   let owner: number | null = null;
@@ -148,7 +148,11 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
     const calls = it.msg.tool_calls.filter((c) => !HIDDEN_TOOL.test(c.name));  // memory: the agent's own notes, not shown
     if (owner !== null && !it.msg.text && !it.msg.error) {
       groupSteps.get(owner)!.push({ lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls }); absorbed.add(it.seq);
-    } else {  // no text of its own: its thoughts open the block too
+    } else {
+      // it writes text: its thoughts came right after the block above (its tools' results), so they close that block;
+      // with no block above, or no text, they open its own block
+      const into = it.msg.text && owner !== null ? owner : null;
+      if (into !== null) { groupSteps.get(into)!.push({ lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls: [] }); movedThoughts.add(it.seq); }
       groupSteps.set(it.seq, [it.msg.text ? { raw: "", calls } : { lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls }]);
       owner = calls.length ? it.seq : null;
     }
@@ -157,8 +161,8 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
   const liveOwner = busy ? owner : null;
   const thinkingNow = busy && !!f.thinking && !f.text;
   const summarized = Object.keys(state.thoughts).length > 0;
-  const liveInBlock = liveOwner !== null && thinkingNow;
-  if (liveInBlock) groupSteps.get(liveOwner)!.push({ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: true });
+  const liveInBlock = liveOwner !== null && !!f.thinking;
+  if (liveInBlock) groupSteps.get(liveOwner)!.push({ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: thinkingNow });
   // the latest answer gets its actions shown (not only on hover), plus "try again" with the last question
   const lastUserItem = [...state.items].reverse().find((i) => i.kind === "user");
   const lastUser = lastUserItem?.kind === "user" ? lastUserItem.text : "";
@@ -186,7 +190,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
               : absorbed.has(it.seq) ? null  // its tool calls are shown in the group above
               : (
                 <div key={it.seq} className="msg assistant">
-                  {(it.msg.text || !groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live)) && <Thoughts lines={state.thoughts[it.msg.msg_id]} raw={it.msg.thinking} summarized={summarized} />}
+                  {!movedThoughts.has(it.seq) && (it.msg.text || !groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live)) && <Thoughts lines={state.thoughts[it.msg.msg_id]} raw={it.msg.thinking} summarized={summarized} />}
                   {it.msg.text && (smoothShown.has(it.msg.msg_id)  // was being written just now: let the rest out evenly
                     ? <SmoothMd id={it.msg.msg_id} text={it.msg.text} done images={it.msg.images ?? {}} />
                     : <Md text={it.msg.text} images={it.msg.images ?? {}} />)}
@@ -211,7 +215,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
             {firstPrompt && !state.items.some((i) => i.kind === "user") && <UserMsg text={firstPrompt} sid={sid} onError={onError} plain />}
             {(f.text || (f.thinking && !liveInBlock)) && (
               <div className="msg assistant streaming" aria-live="off" aria-busy="true">
-                <Thoughts lines={f.msg_id ? state.thoughts[f.msg_id] : undefined} raw={f.thinking} live={thinkingNow} />
+                {!liveInBlock && <Thoughts lines={f.msg_id ? state.thoughts[f.msg_id] : undefined} raw={f.thinking} live={thinkingNow} />}
                 {f.text && <SmoothMd id={f.msg_id ?? "live"} text={f.text} />}
               </div>
             )}
