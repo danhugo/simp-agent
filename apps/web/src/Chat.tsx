@@ -11,7 +11,7 @@ import { canContinue, type ChatState } from "./state";
 import { Mascot3D, type Mood } from "./Mascot3D";
 import { IdleSimp } from "./IdleSimp";
 import { Md, smoothShown, SmoothMd } from "./Markdown";
-import { Approval, parallelBatches, Thoughts, Work, type Step } from "./Tools";
+import { Approval, Cards, isCard, parallelBatches, Thoughts, Work, type Step } from "./Tools";
 
 interface Props {
   sid: string;
@@ -139,7 +139,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
 
   // Tool calls in a row (across the model's steps, until it writes text again) form one group,
   // so 20 page opens are one line ("Searched the web 2 times, opened 18 pages") instead of 20.
-  const groupSteps = new Map<number, Step[]>(), absorbed = new Set<number>(), movedThoughts = new Set<number>();
+  const groupSteps = new Map<number, Step[]>(), absorbed = new Set<number>(), movedThoughts = new Set<number>(), ownerOf = new Map<number, number>();
   const batches = parallelBatches(state.items.flatMap((it) => it.kind === "assistant" ? [it.msg.tool_calls] : []),
     new Set(state.parallelTools));
   let owner: number | null = null;
@@ -147,7 +147,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
     if (it.kind !== "assistant") { owner = null; continue; }
     const calls = it.msg.tool_calls.filter((c) => !HIDDEN_TOOL.test(c.name));  // memory: the agent's own notes, not shown
     if (owner !== null && !it.msg.text && !it.msg.error) {
-      groupSteps.get(owner)!.push({ lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls }); absorbed.add(it.seq);
+      groupSteps.get(owner)!.push({ lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls }); absorbed.add(it.seq); ownerOf.set(it.seq, owner);
     } else {
       // it writes text: its thoughts came right after the block above (its tools' results), so they close that block;
       // with no block above, or no text, they open its own block
@@ -163,6 +163,15 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
   const summarized = Object.keys(state.thoughts).length > 0;
   const liveInBlock = liveOwner !== null && !!f.thinking;
   if (liveInBlock) groupSteps.get(liveOwner)!.push({ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: thinkingNow });
+  // a turn's file and link cards go under its last answer: what was handed over comes after the words about it
+  const turnCards = new Map<number, ToolCall[]>();
+  { let last: number | null = null, acc: ToolCall[] = [];
+    const flush = () => { if (last !== null && acc.length) turnCards.set(ownerOf.get(last) ?? last, acc); acc = []; last = null; };  // still working: under the block shown last
+    for (const it of state.items) {
+      if (it.kind === "user") flush();
+      else if (it.kind === "assistant") { last = it.seq; acc.push(...it.msg.tool_calls.filter(isCard)); }
+    }
+    flush(); }
   // the latest answer gets its actions shown (not only on hover), plus "try again" with the last question
   const lastUserItem = [...state.items].reverse().find((i) => i.kind === "user");
   const lastUser = lastUserItem?.kind === "user" ? lastUserItem.text : "";
@@ -197,6 +206,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
                   {it.msg.error && it.msg.error !== "aborted" && <div className="notice error">{it.msg.error}</div>}
                   {groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live) &&
                     <Work steps={groupSteps.get(it.seq)!} live={it.seq === liveOwner} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
+                  {turnCards.has(it.seq) && <Cards calls={turnCards.get(it.seq)!} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
                   {/* copy only the answer, not an in-between step that called tools (its button landed under the tool) */}
                   {((it.msg.text && it.msg.tool_calls.length === 0) || it.msg.error === "aborted") && (
                     <div className={`msg-actions ${it.seq === lastAnswer || it.msg.error === "aborted" ? "last" : ""}`}>

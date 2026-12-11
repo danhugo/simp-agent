@@ -164,9 +164,16 @@ export type Step = { lines?: string[]; raw: string; calls: ToolCall[]; live?: bo
 /** A stretch of work between two bits of text: thoughts and tool rows in time order, in one block that opens and
  * closes. Open while it runs (or waits for you); closed to one line ("Searched the web, wrote 1 file") once done.
  * File and link cards stay outside: they are part of the answer. Two rows or fewer: shown as they are. */
-export function Work({ steps, live, summarized, batches, ...p }: ToolProps & { steps: Step[]; live: boolean; summarized: boolean; batches: Map<string, number> }) {
-  const card = (c: ToolCall) => c.name === "show_cards" || c.name === "present_files";
-  const cards = steps.flatMap((s) => s.calls.filter(card)), inner = steps.map((s) => ({ ...s, calls: s.calls.filter((c) => !card(c)) }));
+export const isCard = (c: ToolCall) => c.name === "show_cards" || c.name === "present_files";
+
+/** File and link cards: the things handed over. The chat puts a turn's cards under its last answer. */
+export function Cards({ calls, ...p }: ToolProps & { calls: ToolCall[] }) {
+  return <>{calls.map((c) => <Tool key={c.id} call={c} {...p} />)}</>;
+}
+
+export function Work({ steps, live, summarized, batches, cardsHere = false, ...p }: ToolProps & { steps: Step[]; live: boolean; summarized: boolean; batches: Map<string, number>; cardsHere?: boolean }) {
+  const card = isCard;
+  const cards = cardsHere ? steps.flatMap((s) => s.calls.filter(card)) : [], inner = steps.map((s) => ({ ...s, calls: s.calls.filter((c) => !card(c)) }));
   const calls = inner.flatMap((s) => s.calls);
   const waiting = calls.some((c) => p.state.pending?.call_id === c.id);
   const [open, setOpen] = useState(live || waiting);
@@ -177,7 +184,7 @@ export function Work({ steps, live, summarized, batches, ...p }: ToolProps & { s
       {s.calls.length > 0 && <Rows calls={s.calls} batches={batches} {...p} />}
     </Fragment>
   ));
-  const cardEls = cards.map((c) => <Tool key={c.id} call={c} {...p} />);
+  const cardEls = cards.length ? <Cards calls={cards} {...p} /> : null;
   const rows = inner.reduce((n, s) => n + s.calls.length + (s.lines?.length ? 1 : 0), 0);
   if (rows <= 2) return <>{body}{cardEls}</>;
   const finished = calls.filter((c) => p.state.results[c.id]);
