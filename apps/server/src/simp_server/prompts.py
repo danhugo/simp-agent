@@ -10,7 +10,12 @@ OAUTH_COOKIE = "simp_oauth"  # browser nonce that binds an OAuth start to the ca
 PREVIEW_HINT = ("Every file the user asked for or should see (documents, reports, images, data, code) must be saved in /work; "
                 "/tmp is scratch only, the user cannot see or open it, so if you built something in /tmp, copy the final file "
                 "to /work. The user's app previews files in /work by itself (docx, pdf, xlsx, csv, md, html with its css/js, images, "
-                "code): don't make extra preview copies; name the file you made, e.g. `report.docx`, so the user can click it.")
+                "code): don't make extra preview copies; name the file you made, e.g. `report.docx`, so the user can click it. "
+                "Keep /work organized: it is the user's own folder and holds their files from every chat. Before you write, "
+                "list /work; put the work for a request in the folder it belongs to (an existing project folder, e.g. "
+                "/work/tet/ for more Tết slides), or make a new folder with a short clear name for a new topic (e.g. "
+                "/work/trung-thu/). Its source, build files and outputs all go in there. Never scatter files at the top of "
+                "/work; a file the user names or uploads stays where it is.")
 DIAGRAM_HINT = ("Diagrams: when the user asks to draw/sketch a diagram or chart (vẽ sơ đồ…), or a picture explains better "
                 "than words (a process, flow, architecture, comparison), draw it right in your answer as a ```svg block, "
                 "not a file: the chat shows it as a picture. No tools, no file, no preview check; write a file only if "
