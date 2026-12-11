@@ -207,8 +207,8 @@ export function Work({ steps, live, summarized, batches, cardsHere = false, ...p
   const cards = cardsHere ? steps.flatMap((s) => s.calls.filter(card)) : [], inner = steps.map((s) => ({ ...s, calls: s.calls.filter((c) => !card(c)) }));
   const calls = inner.flatMap((s) => s.calls);
   const waiting = calls.some((c) => p.state.pending?.call_id === c.id);
-  const [open, setOpen] = useState(live || waiting);
-  useEffect(() => { setOpen(live || waiting); }, [live, waiting]);
+  const [open, setOpen] = useState(waiting);  // closed by default; it opens itself only when a call waits for you
+  useEffect(() => { if (waiting) setOpen(true); }, [waiting]);
   const body = inner.map((s, i) => (
     <Fragment key={i}>
       <Thoughts lines={s.lines} raw={s.raw} live={s.live} summarized={summarized} />
@@ -221,11 +221,15 @@ export function Work({ steps, live, summarized, batches, cardsHere = false, ...p
   if (rows <= 2 && !live && !inner.some((st) => st.lines?.length || st.raw.trim())) return <>{body}{cardEls}</>;
   const finished = calls.filter((c) => p.state.results[c.id]);
   const failed = finished.filter((c) => p.state.results[c.id].is_error).length;
-  const lastLine = [...inner].reverse().find((s) => s.lines?.length)?.lines?.slice(-1)[0];
+  // the title is the last thing that happened: a thought line says itself; a tool says what it is while it runs,
+  // and once done the block says how many tools it used
+  const lastStep = [...inner].reverse().find((st) => st.calls.length || st.lines?.length || st.live);
+  const lastCall = lastStep?.calls[lastStep.calls.length - 1];
+  const lastLine = lastStep?.lines?.slice(-1)[0];
   const status = live ? "running" : failed ? "error" : "done";
-  const n = calls.length;
-  const label = live ? (lastLine ?? "Working…")
-    : n ? `Worked through ${n} ${n === 1 ? "step" : "steps"}${failed ? `, ${failed} failed` : ""}` : "Thought it through";
+  const n = calls.length, used = `Used ${n} ${n === 1 ? "tool" : "tools"}${failed ? `, ${failed} failed` : ""}`;
+  const label = lastCall ? (live ? toolLabel(lastCall, !!p.state.results[lastCall.id]) : used)
+    : lastLine ?? (live ? "Thinking…" : n ? used : "Thought it through");
   const detail = finished.length ? groupSummary(finished) : undefined;  // "Searched the web, wrote 1 file…" on hover
   return (
     <>
