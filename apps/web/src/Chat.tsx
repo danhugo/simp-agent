@@ -165,7 +165,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
   // tool calls still being written: with no text yet they continue the block above; after text, a block of their own
   const draftsInBlock = liveOwner !== null && !f.text && drafts.length > 0;
   const liveInBlock = liveOwner !== null && (!!f.thinking || draftsInBlock);
-  if (liveInBlock) groupSteps.get(liveOwner)!.push({ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: busy, drafts: draftsInBlock ? drafts : [] });
+  if (liveInBlock) groupSteps.get(liveOwner)!.push({ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: busy && !f.text, drafts: draftsInBlock ? drafts : [] });  // once it writes text, the block above is done
   // the latest answer gets its actions shown (not only on hover), plus "try again" with the last question
   const lastUserItem = [...state.items].reverse().find((i) => i.kind === "user");
   const lastUser = lastUserItem?.kind === "user" ? lastUserItem.text : "";
@@ -201,7 +201,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
                     : <Md text={it.msg.text} images={it.msg.images ?? {}} />)}
                   {it.msg.error && it.msg.error !== "aborted" && <div className="notice error">{it.msg.error}</div>}
                   {groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live || (st.lines?.length && it.msg.tool_calls.length)) &&
-                    <Work steps={groupSteps.get(it.seq)!} live={it.seq === liveOwner} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
+                    <Work steps={groupSteps.get(it.seq)!} live={it.seq === liveOwner && !f.text} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
                   {/* copy only the answer, not an in-between step that called tools (its button landed under the tool) */}
                   {((it.msg.text && it.msg.tool_calls.length === 0) || it.msg.error === "aborted") && (
                     <div className={`msg-actions ${it.seq === lastAnswer || it.msg.error === "aborted" ? "last" : ""}`}>
