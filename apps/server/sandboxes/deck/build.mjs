@@ -83,8 +83,19 @@ for (let round = 0; ; round++) try {
       fixed.push(`${loc.file.split("/").pop()}:${loc.line}`); continue;
     }
   }
-  const hint = (t) => /backslash in JSX/.test(t) ? ' (in JSX text write quotes as they are, " or \u201c\u201d; a backslash escape only works inside a {"string"})'
-    : /Expected "}" but found/.test(t) ? " (a { or } in text must be written as {'{'} / {'}'}; check the braces around this line)" : "";
+  const icons = (t) => {  // a react-icons name that does not exist: offer the nearest real ones
+    const m = /react-icons\/(\w+)\/[^"]*" for import "(\w+)"/.exec(t);
+    if (!m) return "";
+    try {
+      const names = Object.keys(createRequire(join(NODE, "x.js"))(`react-icons/${m[1]}`));
+      const words = m[2].replace(/^[A-Z][a-z]?(?=[A-Z])/, "").split(/(?=[A-Z])/).map((w) => w.toLowerCase()).filter((w) => w.length > 2);
+      const near = names.map((n) => [n, words.filter((w) => n.toLowerCase().includes(w)).length]).filter(([, k]) => k)
+        .sort((x, y) => y[1] - x[1] || x[0].length - y[0].length).slice(0, 8).map(([n]) => n);
+      return near.length ? ` (no such icon; in react-icons/${m[1]}: ${near.join(", ")})` : ` (no such icon in react-icons/${m[1]}: pick another)`;
+    } catch { return ""; }
+  };
+  const hint = (t) => icons(t) || (/backslash in JSX/.test(t) ? ' (in JSX text write quotes as they are, " or \u201c\u201d; a backslash escape only works inside a {"string"})'
+    : /Expected "}" but found/.test(t) ? " (a { or } in text must be written as {'{'} / {'}'}; check the braces around this line)" : "");
   const unclosed = (x) => {  // esbuild names the end of the file; the tag left open is what needs fixing
     const t = /opening "(\w+)" tag/.exec(x.text) || /closing "(\w+)" tag/.exec(x.text); const tag = t && t[1];
     if (!tag || !x.location || !/does not match|end of file before/.test(x.text)) return "";

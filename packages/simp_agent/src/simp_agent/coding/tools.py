@@ -95,7 +95,11 @@ async def look(paths: list, question: str | None, ctx) -> str:
         except Exception as e:  # missing, too big: the others are still looked at
             notes.append(f"Skipped {name}: {e}")
     notes += [f"Skipped {n}: at most {MAX_LOOK} pictures per read" for n in paths[MAX_LOOK:]]
-    if names:
+    if names and ctx.vision:  # the model sees them itself in its next step: no second model, no description to read
+        ctx.images.extend(zip(names, urls))
+        notes.append(f"Attached {', '.join(names)}: you see them in your next step. Look once, fix what is wrong in one "
+                     "edit, and do not look again.")
+    elif names:
         helper = ctx.state.get("look")
         text = ("Pictures, in order: " + ", ".join(f"{i + 1}) {n}" for i, n in enumerate(names))
                 + f"\n\nQuestion: {question or LOOK_QUESTION}")

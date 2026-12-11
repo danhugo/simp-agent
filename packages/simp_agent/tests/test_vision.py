@@ -1,4 +1,5 @@
-"""Pictures: the model sees them during the run only; history keeps text; `read` of an image attaches it."""
+"""Pictures: the model sees them during the run only; history keeps text; `read` of an image attaches it
+(a model without vision gets a helper's description instead)."""
 from __future__ import annotations
 
 import base64
@@ -46,16 +47,27 @@ class Helper:
         return self.reply
 
 
-async def read_with(tmp_path, args, helper):
+async def read_with(tmp_path, args, helper, vision=False):
     (tmp_path / "cat.png").write_bytes(PNG)
     (tmp_path / "dog.png").write_bytes(PNG + b"dog")
     fake = FakeProvider(AssistantMessage([ToolCall("r1", "read", args)], stop_reason="tool_use"), DONE)
     history = []
-    cfg = LoopConfig(Model(vision=True), make_tools(), stream_fn=fake, env=LocalEnv(), cwd=str(tmp_path),
+    cfg = LoopConfig(Model(vision=vision), make_tools(), stream_fn=fake, env=LocalEnv(), cwd=str(tmp_path),
                      tool_state={"look": helper} if helper else {})
     await agent_loop("sys", history, [UserMessage("look")], cfg)
-    assert not any(getattr(m, "images", None) for sent in fake.messages for m in sent)  # never in the chat
+    if not vision:  # a model that cannot see: the helper looks, only its words come back
+        assert not any(getattr(m, "images", None) for sent in fake.messages for m in sent)
+    read_with.fake = fake
     return next(m for m in history if m.role == "tool_result").content
+
+
+async def test_a_vision_model_sees_read_pictures_itself_next_step(tmp_path):
+    h = Helper()
+    out = await read_with(tmp_path, {"paths": ["cat.png", "dog.png"]}, h, vision=True)
+    assert not h.calls and "Attached cat.png, dog.png" in out
+    sent = read_with.fake.messages[1]
+    assert len(sent[-1].images) == 2  # on the next call, after the tool result
+    assert not any(getattr(m, "images", None) for m in read_with.fake.messages[0])
 
 
 async def test_read_images_one_helper_call_with_prompt(tmp_path):
