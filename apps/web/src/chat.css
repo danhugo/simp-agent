@@ -94,11 +94,9 @@
 .msg-actions { display: flex; gap: var(--sp-1); margin-top: calc(-1 * var(--sp-1)); opacity: 0; transition: opacity .15s; }
 .msg.assistant:hover .msg-actions, .msg.assistant:focus-within .msg-actions, .msg-actions.last { opacity: 1; }
 
-/* ---- what the agent thought, one step at a time: rows like the tool rows (a hollow dot where a tool has its tick) ---- */
+/* ---- what the agent thought, one step at a time: rows like the tool rows ---- */
 .thinking { color: var(--muted); font-size: var(--fs-xs); display: flex; flex-direction: column; }
 .think-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; min-width: 0; line-height: 1.45; }
-.think-dot { flex: none; width: 16px; height: 16px; display: grid; place-items: center; }
-.think-dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .7; }
 .think-text { min-width: 0; }
 .think-more { flex: none; opacity: .75; }
 .thinking summary { cursor: pointer; list-style: none; width: fit-content; max-width: 100%; border-radius: var(--radius-sm); }
@@ -109,8 +107,6 @@
 details.thinking > summary { order: 1; }
 details.thinking > .think-thread { order: 0; }
 .think-thread { list-style: none; margin: 0; padding: 0; position: relative; }
-.think-thread::before { content: ""; position: absolute; left: 7.5px; top: 0; bottom: 0; width: 1px; background: var(--border); }
-.think-thread .think-dot::before { background: var(--bg); position: relative; }
 .thinking.live .think-label { animation: run-pulse 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .thinking.live .think-label { animation: none; } }
 .chev { flex: none; transition: transform .15s; }
@@ -348,7 +344,7 @@ details[open] > summary .chev { transform: rotate(90deg); }
 .tool-code { font-size: 0.92em; padding: 1px 6px; border-radius: 4px; background: var(--code); }
 /* tool status: a spinner while running, then a check or a cross (clearer than a 8px dot) */
 .tstat { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; font-size: 11px; font-weight: 700; }
-.tstat.done { color: var(--ok); }
+.tstat.done { display: none; }  /* done is the normal case: no mark; only running, waiting and failed get one */
 .tstat.error { color: var(--err); }
 .tstat.approval { color: var(--warn); border: 1.5px solid currentColor; border-radius: 50%; width: 15px; height: 15px; }
 .tstat.running { border: 2px solid var(--border); border-top-color: var(--muted); border-radius: 50%; width: 13px; height: 13px; animation: spin .8s linear infinite; }

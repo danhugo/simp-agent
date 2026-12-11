@@ -149,10 +149,10 @@ export function ToolGroup({ calls: all, batches, ...p }: ToolProps & { calls: To
 export function Thoughts({ lines = [], raw, live = false, summarized = false }: { lines?: string[]; raw: string; live?: boolean; summarized?: boolean }) {
   // a chat with summaries: a step without its own line (a few words of reasoning) shows nothing, not a bare "Thoughts"
   if (!lines.length && (!raw.trim() || (summarized && !live))) return null;
-  // a step of the work, drawn like a tool row: a hollow dot, the newest line; earlier lines open above it on a thread
+  // a step of the work, a row like a tool row: the newest line; earlier lines open above it
   const last = lines[lines.length - 1], earlier = lines.slice(0, -1);
   const row = (text: string, pulse = false) => (
-    <><span className="think-dot" aria-hidden /><span className={`think-text ${pulse ? "think-label" : ""}`}>{text}</span></>
+    <span className={`think-text ${pulse ? "think-label" : ""}`}>{text}</span>
   );
   if (!lines.length) return <div className={`thinking ${live ? "live" : ""}`}><div className="think-row">{row(live ? "Thinking…" : "Thought", live)}</div></div>;
   if (!earlier.length) return <div className={`thinking ${live ? "live" : ""}`}><div className="think-row">{row(last, live)}</div></div>;
