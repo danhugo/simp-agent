@@ -476,8 +476,6 @@ details[open] > summary .chev { transform: rotate(90deg); }
 .model-btn .effort-tag { font-weight: 400; color: var(--muted); }
 
 /* calls that ran at the same time: one box */
-.tool-parallel { border-left: 2px solid var(--border); padding-left: 8px; margin: 4px 0; }
-.tool-parallel-label { display: block; margin: 2px 0; }
 
 /* ```images block in an answer: a strip of pictures with captions, in the flow of the text */
 .md .image-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 10px 0 14px; }

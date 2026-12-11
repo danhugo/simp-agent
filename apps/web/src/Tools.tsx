@@ -109,10 +109,41 @@ function Rows({ calls, batches, ...p }: ToolProps & { calls: ToolCall[]; batches
     if (last && b !== undefined && batches.get(last[0].id) === b) last.push(c); else chunks.push([c]);
   }
   return <>{chunks.map((ch) => ch.length === 1 ? <Tool key={ch[0].id} call={ch[0]} {...p} />
-    : <div key={ch[0].id} className="tool-parallel" aria-label={`${ch.length} at once`}>
-        <span className="tool-parallel-label small muted">{ch.length} at once</span>
-        {ch.map((c) => <Tool key={c.id} call={c} {...p} />)}
-      </div>)}</>;
+    : <Parallel key={ch[0].id} calls={ch} {...p} />)}</>;
+}
+
+// "2 searches, 3 bash": what ran side by side, by kind
+const NOUN: Record<string, [string, string]> = {
+  web_search: ["search", "searches"], web_fetch: ["page", "pages"], read: ["read", "reads"], bash: ["bash", "bash"],
+  grep: ["grep", "greps"], find: ["find", "finds"], ls: ["ls", "ls"], load_skill: ["skill", "skills"],
+};
+export function parallelLabel(calls: ToolCall[]): string {
+  const n = new Map<string, number>();
+  for (const c of calls) n.set(c.name, (n.get(c.name) ?? 0) + 1);
+  return [...n].map(([name, k]) => {
+    const [one, many] = NOUN[name] ?? [mcpLabel(name)?.split(" · ")[0] ?? name.replace(/_/g, " "), mcpLabel(name)?.split(" · ")[0] ?? name.replace(/_/g, " ")];
+    return `${k} ${k === 1 ? one : many}`;
+  }).join(", ");
+}
+
+/** Calls that ran at the same time: one line ("2 searches, 1 page"), opened to show each. */
+function Parallel({ calls, ...p }: ToolProps & { calls: ToolCall[] }) {
+  const running = calls.some((c) => !p.state.results[c.id]);
+  const failed = calls.filter((c) => p.state.results[c.id]?.is_error).length;
+  const waiting = calls.some((c) => p.state.pending?.call_id === c.id);
+  const status = running ? "running" : failed ? "error" : "done";
+  return (
+    <details className={`tool tool-group ${status}`} open={waiting || undefined}>
+      <summary>
+        <span className={`tstat ${status}`} role="img" aria-label={status === "running" ? "running" : failed ? `${failed} failed` : "done"}>
+          {status === "error" ? <IconClose size={14} strokeWidth={2.5} /> : null}
+        </span>
+        <span className="tool-label">{parallelLabel(calls)}{failed ? `, ${failed} failed` : ""}</span>
+        <IconChevron size={16} className="chev" />
+      </summary>
+      <div className="tool-group-body">{calls.map((c) => <Tool key={c.id} call={c} {...p} />)}</div>
+    </details>
+  );
 }
 
 export function ToolGroup({ calls: all, batches, ...p }: ToolProps & { calls: ToolCall[]; batches: Map<string, number> }) {
