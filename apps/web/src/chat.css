@@ -546,7 +546,8 @@ details[open] > summary .chev { transform: rotate(90deg); }
 [data-theme="dark"] .deliverable-ext { color: color-mix(in srgb, var(--kind) 45%, var(--text)); }
 
 /* rows running inside a work block: no spinner; a light sweeps across the label, left to right */
-.tool-group-body .tstat.running, .work-head .tstat.running { display: none; }
+.tool.running > summary .tstat, .tool-group-body .tstat.running, .work-head .tstat.running { display: none; }
+.tool.running > summary .tool-label,
 .tool-group-body summary:has(.tstat.running) .tool-label,
 .tool-group-body .draft-row .tool-label,
 .work-head:has(.tstat.running) .tool-label {
@@ -557,5 +558,5 @@ details[open] > summary .chev { transform: rotate(90deg); }
 }
 @keyframes row-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .tool-group-body summary:has(.tstat.running) .tool-label, .tool-group-body .draft-row .tool-label, .work-head:has(.tstat.running) .tool-label { animation: none; color: var(--muted); background: none; }
+  .tool.running > summary .tool-label, .tool-group-body summary:has(.tstat.running) .tool-label, .tool-group-body .draft-row .tool-label, .work-head:has(.tstat.running) .tool-label { animation: none; color: var(--muted); background: none; }
 }
