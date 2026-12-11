@@ -145,7 +145,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
   let owner: number | null = null;
   for (const it of state.items) {
     if (it.kind !== "assistant") { owner = null; continue; }
-    const calls = it.msg.tool_calls;
+    const calls = it.msg.tool_calls.filter((c) => !HIDDEN_TOOL.test(c.name));  // memory: the agent's own notes, not shown
     if (owner !== null && !it.msg.text && !it.msg.error) {
       groupSteps.get(owner)!.push({ lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls }); absorbed.add(it.seq);
     } else {  // no text of its own: its thoughts open the block too
@@ -186,7 +186,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
               : absorbed.has(it.seq) ? null  // its tool calls are shown in the group above
               : (
                 <div key={it.seq} className="msg assistant">
-                  {(it.msg.text || !it.msg.tool_calls.length) && <Thoughts lines={state.thoughts[it.msg.msg_id]} raw={it.msg.thinking} summarized={summarized} />}
+                  {(it.msg.text || !groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live)) && <Thoughts lines={state.thoughts[it.msg.msg_id]} raw={it.msg.thinking} summarized={summarized} />}
                   {it.msg.text && (smoothShown.has(it.msg.msg_id)  // was being written just now: let the rest out evenly
                     ? <SmoothMd id={it.msg.msg_id} text={it.msg.text} done images={it.msg.images ?? {}} />
                     : <Md text={it.msg.text} images={it.msg.images ?? {}} />)}
@@ -288,6 +288,9 @@ function MoreMenu({ actions }: { actions: Action[] }) {
     </div>
   );
 }
+
+/** Tools the chat never shows: the agent reading and writing its own memory is bookkeeping, not work for the user. */
+const HIDDEN_TOOL = /^memory_/;
 
 export type Send = (c: Parameters<typeof api.command>[1]) => void;
 
