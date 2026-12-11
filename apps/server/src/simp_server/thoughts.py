@@ -78,7 +78,7 @@ class ThoughtSummarizer:
     async def _summarize(self, msg_id: str, text: str) -> None:
         msgs = [*self.history, UserMessage(text)]
         try:
-            line = " ".join((await self.run.small_call(self.system, "", max_tokens=200, messages=msgs)).split())
+            line = " ".join((await self.run.small_call(self.system, "", max_tokens=200, messages=msgs, whole=True)).split())
         except Exception as e:  # a missed line is fine: the raw reasoning is still there
             log.warning("thought summary failed: %s", e, extra={"session": self.run.sid})
             return

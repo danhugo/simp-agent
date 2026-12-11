@@ -10,7 +10,7 @@ class FakeRun:
     def __init__(self):
         self.calls, self.lines = [], []
 
-    async def small_call(self, system, text, max_tokens=2000, messages=None):
+    async def small_call(self, system, text, max_tokens=2000, messages=None, whole=False):
         self.calls.append([m.content if isinstance(m.content, str) else m.content[0].text for m in messages])
         await asyncio.sleep(0)
         return f"line {len(self.calls)}"

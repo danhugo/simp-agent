@@ -318,7 +318,8 @@ class Run:
     async def on_thought(self, msg_id: str, text: str) -> None:
         await self.durable(p.ThoughtSummary, msg_id=msg_id, text=text)
 
-    async def small_call(self, system: str, text: str, max_tokens: int = 2000, images: list = (), messages: list | None = None) -> str:
+    async def small_call(self, system: str, text: str, max_tokens: int = 2000, images: list = (), messages: list | None = None,
+                         whole: bool = False) -> str:
         """One cheap side call (title, web_fetch extract): the title_profile model with reasoning off, else the chat
         model at low effort. Budget-guarded and recorded as usage. Raises on failure."""
         # title_profile (e.g. deepseek over openrouter): a model that can turn reasoning off, so "none".
@@ -342,6 +343,8 @@ class Run:
         await self.mgr.store.add_usage(self.user_id, self.sid, model.id, **u, cost=budget.cost(pr or self.profile, u))
         if not msg.text().strip():
             raise RuntimeError(f"empty reply (stop_reason={msg.stop_reason}, usage={u})")
+        if whole and msg.stop_reason == "length":  # cut off mid-sentence: better nothing than "…bảng màu: đ"
+            raise RuntimeError(f"reply cut off at max_tokens (usage={u})")
         return msg.text()
 
     async def extract(self, question: str, page: str) -> str:  # web_fetch(prompt=...): read the page, answer only that
