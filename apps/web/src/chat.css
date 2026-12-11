@@ -78,7 +78,6 @@
 .md th { background: var(--code); font-weight: 600; }
 .md tr:nth-child(even) td { background: color-mix(in srgb, var(--code) 50%, transparent); }
 .md img { max-width: 100%; height: auto; }
-.streaming .md > :last-child::after { content: "▍"; color: var(--accent); animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
 .code-block { position: relative; }
@@ -266,7 +265,7 @@ details[open] > summary .chev { transform: rotate(90deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .streaming .md > :last-child::after, .dot.running { animation: none; }
+  .dot.running { animation: none; }
   .chev, .msg-actions { transition: none; }
 }
 
