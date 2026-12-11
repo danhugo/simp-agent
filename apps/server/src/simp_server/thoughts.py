@@ -4,7 +4,7 @@ One summarizer per run, one multi-turn conversation:
   system: what to do + the user's request
   user: reasoning piece 1      assistant: summary 1
   user: reasoning piece 2      assistant: summary 2 ...
-The first piece of each step is cut short so its line shows up fast; later pieces wait for a few hundred tokens.
+The first piece of each step is cut short so its line shows up fast; later pieces wait for about a thousand tokens.
 Summaries are shown in the chat only: the agent's own messages never see them.
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ saying what it is working out or deciding now, in terms of the user's goal ("Che
 "Planning ten slides: cover, customs, food, wishes"). Write in the language of the user's request. No preamble, no quotes,
 no "The assistant"; do not repeat an earlier line: say what is new."""
 
-FIRST, NEXT, REST, KEEP, MAX_PIECE = 240, 1600, 120, 6, 6000
+FIRST, NEXT, REST, KEEP, MAX_PIECE = 240, 4000, 120, 6, 8000
 
 
 class ThoughtSummarizer:
