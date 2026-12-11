@@ -198,7 +198,7 @@ details[open] > summary .chev { transform: rotate(90deg); }
 }
 
 /* ---- files the agent handed over (present_files): compact chips that wrap, so six files take two lines ---- */
-.deliverables { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; margin: var(--sp-2) 0; }
+.deliverables { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; margin: 12px 0 0;  /* same gap above (to the block) as below (to the answer) */ }
 .deliverable { display: flex; align-items: center; min-width: 0; height: 44px; border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--text) 6%, var(--bg)); transition: background-color .15s; }
 .deliverable:hover { background: color-mix(in srgb, var(--text) 10%, var(--bg)); }
