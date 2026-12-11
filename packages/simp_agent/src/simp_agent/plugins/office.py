@@ -16,8 +16,11 @@ import json
 import os
 import re
 import shlex
+import time
 import uuid
 import xml.etree.ElementTree as ET
+
+import logging
 
 from ..agent import AgentTool
 from ..ai import UserMessage
@@ -72,6 +75,9 @@ Common: pptx d.add('/', 'slide', title=...) (a new .pptx has NO slides), then 's
 value=…) or formula='SUM(A1:A9)'.
 Each call is a new process: nothing (d, variables) carries over, so open the file again. Screenshots are looked at
 for you and their answer is in the result; the PNGs are temporary (pass out='/work/x.png' to keep one)."""
+
+
+_log = logging.getLogger(__name__)
 
 
 class SourceError(Exception):
@@ -733,15 +739,20 @@ class Office:
         checked = ctx.state.setdefault("deck_valid", {}).get(out)
         validate = "echo passed" if checked else f"officecli validate {tmp}.pptx 2>&1 | tail -20"
         cmd = (f"test -f {q(src)} || {{ echo '{{\"slides\":0,\"errors\":[\"{src} does not exist yet: write it first\"]}}'; exit 0; }}; "
-               f"cd {q(os.path.dirname(src))} && node {q(self.deck_dir)}/build.mjs {q(src)} {tmp}.json {q(html)} > {tmp}.log 2>&1; "
-               f"rc=$?; tail -40 {tmp}.log; if [ $rc = 0 ]; then {{ [ -s /tmp/.blank.pptx ] || officecli create /tmp/.blank.pptx >/dev/null; }} && "
+               f"T0=$(date +%s%N); cd {q(os.path.dirname(src))} && node {q(self.deck_dir)}/build.mjs {q(src)} {tmp}.json {q(html)} > {tmp}.log 2>&1; "
+               f"rc=$?; T1=$(date +%s%N); tail -40 {tmp}.log; if [ $rc = 0 ]; then {{ [ -s /tmp/.blank.pptx ] || officecli create /tmp/.blank.pptx >/dev/null; }} && "
                f"cp /tmp/.blank.pptx {tmp}.pptx && "
-               f"officecli batch {tmp}.pptx --input {tmp}.json --json > {tmp}.result.json; officecli close {tmp}.pptx >/dev/null; "
-               f"echo @@RESULT; cat {tmp}.result.json; echo @@VALID; {validate}; "
+               f"officecli batch {tmp}.pptx --input {tmp}.json --json > {tmp}.result.json; officecli close {tmp}.pptx >/dev/null; T2=$(date +%s%N); "
+               f"echo @@RESULT; cat {tmp}.result.json; echo @@VALID; {validate}; T3=$(date +%s%N); "
+               f"echo \"@@TIME node=$(( (T1-T0)/1000000 )) officecli=$(( (T2-T1)/1000000 )) validate=$(( (T3-T2)/1000000 ))\"; "
                f"officecli close {tmp}.pptx >/dev/null 2>&1; officecli close {q(out)} >/dev/null 2>&1; "
                f"mv -f {tmp}.pptx {q(out)} && echo @@HASH && sha256sum {q(out)} | cut -c1-64; fi; "
                f"rm -f {tmp}.log {tmp}.json {tmp}.result.json")
+        t0 = time.monotonic()
         _, log = await self._sh(ctx, cmd, 300)
+        m = re.search(r"@@TIME [^\n]*", log)
+        _log.info("deck build %s: total=%dms %s", out, (time.monotonic() - t0) * 1000, m.group(0)[7:] if m else "")
+        log = re.sub(r"@@TIME [^\n]*\n?", "", log)
         head, _, rest = log.partition("@@RESULT")
         result, _, rest = rest.partition("@@VALID")
         valid, _, digest = rest.partition("@@HASH")
@@ -845,6 +856,11 @@ class Office:
             rel = os.path.relpath(path, ctx.cwd) if path.startswith(ctx.cwd) else path
             parts.append(f"Check {rel}: " + ("no problems." if not problems else "\n" + "\n".join(f"- {p}" for p in problems)))
         if state.get("images"):
-            parts.append(await look(state["images"], args.get("look"), ctx))
+            looks = ctx.state.get("deck_looks", 0)
+            if looks >= 1:  # one look per turn: a second one cost a minute and found little new
+                parts.append("Not shown: you already looked once this turn. Answer the user now with the file.")
+            else:
+                ctx.state["deck_looks"] = looks + 1
+                parts.append(await look(state["images"], args.get("look"), ctx))
         await self._sh(ctx, f"rm -rf {q}", 30)
         return "\n\n".join(parts)

@@ -2,7 +2,7 @@
 name: pptx
 label: PowerPoint
 description: "Create or edit PowerPoint decks (.pptx): slides, presentations, decks of any length, in any language."
-version: 21
+version: 22
 ---
 
 # Slides
@@ -16,7 +16,7 @@ out in a browser and turns it into an editable .pptx plus a preview. Never write
    `read` calls as it takes (each returns up to 50 KB); do not jump around in it or read parts again. Otherwise research only what the content needs (the web
    tools say how). No photos unless the user asks for them or the design brief calls for them.
 2. **Pick a look**: a theme below for a plain deck, or a design brief (Designed decks) when the user wants a
-   designed, illustrated or branded look. Icons or artwork: save them all in ONE `office_run` first.
+   designed, illustrated or branded look. Icons come from `react-icons`, imported in the .jsx (no tool call).
 3. **Write the deck.** Up to about 12 slides: the whole deck in ONE `write` of `/work/<name>.jsx`. Longer: in parts,
    so the user has a first .pptx early. `/work/<name>.jsx` holds the CSS, the shared components (export them) and the
    cover as its `export default`. Parts are `/work/<name>-1.jsx`, `-2.jsx`…, 8–10 slides each, as
@@ -236,8 +236,7 @@ choose from the topic and audience:
 - **Mood**: 3 words (e.g. playful, bold, flat).
 - **Palette**: background, dark, 1–2 accents, text colour, as hex. One family, high contrast for text.
 - **Type**: heading style (uppercase? weight, size about 44–60px) and body size (≥ 20px); one font family is enough.
-- **Motif**: 5–8 subjects from the topic, drawn the same way every time (two-tone flat art in the palette via
-  `office.art(..., tint=(light, dark))`, or line icons), plus one shape language: waves, blobs, circles or angles.
+- **Motif**: 5–8 subjects from the topic, drawn the same way every time (one `react-icons` set in the palette's colours), plus one shape language: waves, blobs, circles or angles.
 - **Decoration rules**: where motifs sit (a band along the top or bottom, blobs bleeding off two corners), how many per
   slide (2–4), and that text never sits on them.
 - **Images**: none, or one treatment kept everywhere (black-and-white photos cropped to circles or half-slide panels).
@@ -247,10 +246,11 @@ When the user brings a reference (a picture, a .pptx, a brand), take the brief f
 (`read` an image, or `office_run` with `screenshot(grid=True)` for a deck) and write down its palette, type, motifs and
 decoration rules before building.
 
-- **Illustrations and icons**: `office.art_search("fish")` lists artwork names; `office.art("fish", out="/work/<name>/assets/fish.svg",
-  tint=("#9EEFBC", "#1E2A8A"))` saves one as SVG in the deck's colours (light parts, dark parts); no tint keeps its own
-  colours. `kind="icon"` gives one-colour line icons (`color="#9EEFBC"`). Thousands exist: objects, animals, plants,
-  buildings, vehicles, weather, food, people, symbols. Save them all in ONE `office_run`, then `<Art src=...svg/>`.
+- **Icons and illustrations**: `react-icons`, imported in the .jsx like any React app and coloured in place:
+  `import { GiPaperLantern } from "react-icons/gi"` then `<GiPaperLantern size={160} color="#C0243A"/>`. Use the names
+  you know; one set per deck: `gi` (Game Icons: thousands of drawn objects, animals, food, festivals), `fa6`/`fa`
+  (Font Awesome), `md` (Material), `lu` (Lucide line icons), `tb` (Tabler). A wrong name fails the build with the
+  line: pick another. No searching, no files, no tinting step.
 - **Waves, blobs, bands, custom drawings**: inline `<svg>` in the JSX (a component, e.g. `<Wave/>`), placed with CSS;
   decorations may run off the slide edge (it clips them), text stays inside.
 - **Photos**: only when the user wants them. `web_search(query, images=true)` (short English query, place +
@@ -259,7 +259,7 @@ decoration rules before building.
 - Keep text clear of decorations: a heading box tall enough for two lines, and cards below the heading's box.
 - Readable from the back of a room: body ≥ 24 px (32 px for a talk), headings ≥ 44 px, text contrast at least 4.5:1;
   one idea per slide and about a third of it empty (the `slide-design-brief` skill has the full rules and sources).
-- ONE `office_run` that saves all the artwork, then ONE `write` of the whole .jsx, then `office_build`.
+- ONE `write` of the whole .jsx (icons imported in it), then `office_build`.
 
 ## React deck (.jsx): complete reference, there is nothing else to look up (designed example)
 
@@ -269,6 +269,7 @@ reuse them; never compute coordinates.
 
 ```jsx
 import { Slide, Art, Chart } from "deck";
+import { FaLock, FaBolt, FaUsers } from "react-icons/fa6";
 
 export const css = `
 .slide { background:#F2F4F6; color:#191F28; font-family:Arial; padding:64px; display:flex; flex-direction:column; gap:32px }
@@ -285,7 +286,7 @@ h2 { font-size:44px; font-weight:700 }
 
 const Wave = () => <svg className="wave" viewBox="0 0 1280 120"><path d="M0 60 C320 0 640 120 1280 40 V120 H0Z" fill="#3182F6" opacity=".15"/></svg>;
 const Card = ({ icon, title, children }) => (
-  <div className="card"><Art src={icon} style={{ width: 56, height: 56 }}/><h3>{title}</h3><p>{children}</p></div>
+  <div className="card">{icon}<h3>{title}</h3><p>{children}</p></div>
 );
 
 export default function Deck() {
@@ -306,7 +307,7 @@ export default function Deck() {
     </Slide>
   </>;
 }
-const problems = [{ t: "Security", icon: "/work/helpy/assets/lock.svg", body: "…" } /* … */];
+const problems = [{ t: "Security", icon: <FaLock size={56} color="#3182F6"/>, body: "…" } /* … */];
 ```
 
 - Every slide is a `<Slide>` (1280×720 px; `bg`, `notes`). Sizes are px. Text: `h1`–`h3`, `p`, `div`, `li`; inline

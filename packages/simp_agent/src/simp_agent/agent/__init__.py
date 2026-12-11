@@ -360,6 +360,8 @@ class Agent:
             raise RuntimeError("Agent is already processing a prompt; wait for it or call abort() first")
         # not reset here: an abort that came while a session was still preparing this run must stick
         self.is_streaming = True
+        for k in [k for k in self.tool_state if k.startswith("deck_")]:  # per-turn counters (builds, looks): a new turn
+            del self.tool_state[k]
         start = len(self.messages)
         try:
             cfg = LoopConfig(

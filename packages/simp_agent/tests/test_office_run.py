@@ -153,6 +153,7 @@ async def test_office_run_tool(tmp_path):
 
     class Ctx:
         env, cwd, cancel, state = LocalEnv(), str(tmp_path), asyncio.Event(), {"look": helper}
+        vision, images = False, []  # a model that cannot see: the helper describes the shot
 
     api = Api()
     Office().setup(api, {})
