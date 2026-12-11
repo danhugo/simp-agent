@@ -28,12 +28,15 @@ async def run(tmp_path, replies, vision=True, images=()):
     return fake, history
 
 
-async def test_attached_picture_rides_the_first_call_only_and_not_history(tmp_path):
+async def test_attached_picture_stays_where_it_was_shown(tmp_path):
+    # dropping a picture later would cost the whole prompt cache (measured on GLM: 0 tokens cached), so it stays
     url = "data:image/png;base64," + base64.b64encode(PNG).decode()
     fake, history = await run(tmp_path, [read_call("notes.txt"), DONE], images=[("cat.png", url)])
-    assert fake.messages[0][-1].images == [url] and "cat.png" in fake.messages[0][-1].content
-    assert not any(getattr(m, "images", None) for m in fake.messages[1])  # sent once, then dropped
-    assert not any(getattr(m, "images", None) for m in history)  # history: text only
+    first = fake.messages[0][-1]
+    assert first.images == [url] and "cat.png" in first.content
+    assert fake.messages[1][len(fake.messages[0]) - 1].images == [url]  # same place in the next call: the prefix holds
+    pics = [m for m in history if getattr(m, "images", None)]
+    assert len(pics) == 1 and pics[0].meta  # kept for the model, not shown in the chat
 
 
 class Helper:
@@ -101,3 +104,15 @@ async def test_paths_mix_text_files_and_images(tmp_path):
 def test_openai_request_puts_the_picture_after_tool_results():
     msgs = to_openai("sys", [UserMessage("look", images=["data:image/png;base64,AAAA"])])
     assert msgs[-1]["content"][1] == {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
+
+
+def test_over_the_cap_the_oldest_pictures_leave_down_to_a_quarter(monkeypatch):
+    import simp_agent.agent as agent
+    monkeypatch.setattr(agent, "MAX_REQUEST_IMAGE_BYTES", 100)
+    monkeypatch.setattr(agent, "PRUNE_TO_BYTES", 35)
+    a, b, c = (UserMessage(f"[Pictures: {n}.png]", images=[n * k], meta=True) for n, k in (("a", 40), ("b", 40), ("c", 30)))
+    assert not agent.prune_pictures([a, UserMessage("hi"), b])  # 80: under the cap, nothing moves
+    assert agent.prune_pictures([a, UserMessage("hi"), b, c])  # 110: over, oldest first until <= 35 are left
+    assert (a.images, b.images, c.images) == ([], [], ["c" * 30])
+    assert a.content.startswith("[Pictures: a.png]") and "removed" in a.content  # the text about it stays
+    assert not agent.prune_pictures([a, b, c])  # pruned once, it stays pruned: the cache holds again

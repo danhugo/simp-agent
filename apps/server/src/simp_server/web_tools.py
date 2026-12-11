@@ -18,6 +18,7 @@ import urllib.request
 from html.parser import HTMLParser
 
 from simp_agent.agent import AgentTool
+from simp_agent.coding.tools import fit_image
 
 # browser-like: many sites answer 403 to an obvious bot UA
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
@@ -549,6 +550,7 @@ def make_tools(provider: str = "duckduckgo", key: str | None = None, extract=Non
                     host = urllib.parse.urlsplit(f["url"]).hostname or ""
                     refused[host] = refused.get(host, 0) + 1
                 return f"{f['url']}: error: {e}"
+            data = await asyncio.to_thread(fit_image, data, path)  # pictures are kept small, like uploads
             await ctx.env.write_bytes(path, data)
             return f"saved {len(data)} bytes to {path}"
         lines = await asyncio.gather(*(one(f) for f in files))

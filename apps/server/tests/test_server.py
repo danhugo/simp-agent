@@ -919,3 +919,28 @@ async def test_effort_pick_sets_reasoning_for_that_run_only(env):
     await wait_for(lambda: run.state == "idle" and stream.calls == 2)
     assert stream.models[0].compat["reasoning_effort"] == "high"
     assert stream.models[1].compat.get("reasoning_effort") == run.model.compat.get("reasoning_effort")
+
+
+async def test_upload_keeps_pictures_small(env):
+    import io
+    from PIL import Image
+    app, mgr, _, token, run = await env(Gated(["a"]))
+    big = io.BytesIO()
+    Image.new("RGB", (4000, 3000), "blue").save(big, "JPEG")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
+        h = {"Authorization": f"Bearer {token}"}
+        assert (await c.put(f"/api/sessions/{run.sid}/files/raw?path=photo.jpg", content=big.getvalue(), headers=h)).status_code == 200
+        got = (await c.get(f"/api/sessions/{run.sid}/files/raw?path=photo.jpg", headers=h)).content
+    assert Image.open(io.BytesIO(got)).size == (1568, 1176)
+
+
+async def test_a_message_with_over_20_mb_of_pictures_is_refused(env):
+    import os as _os
+    app, mgr, _, token, run = await env(Gated(["a"]))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
+        h = {"Authorization": f"Bearer {token}"}
+        for n in ("a.png", "b.png"):  # not real pictures: stored as they are, 11 MB each
+            assert (await c.put(f"/api/sessions/{run.sid}/files/raw?path={n}", content=_os.urandom(11_000_000), headers=h)).status_code == 200
+    with pytest.raises(HTTPException) as e:
+        await run.command(p.Prompt(text="look", images=["a.png", "b.png"]))
+    assert e.value.status_code == 413 and not run.busy

@@ -1,6 +1,6 @@
 import "./chat.css";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api, AuthError, errorText, type ConnStatus, type SkillItem } from "./api";
+import { api, AuthError, errorText, fitImage, IMAGE_NAME, MAX_REQUEST_BYTES, type ConnStatus, type SkillItem } from "./api";
 import { Badge, chatName, CopyButton, fmtDuration, ModelPicker, savedEffort, useEffort, useNow } from "./ui";
 import {
   IconArrowDown, IconArrowUp, IconBell, IconCheck, IconChevron, IconClose, IconCompact, IconFile, IconFolder, IconMore, IconPlus, IconRefresh,
@@ -394,7 +394,15 @@ export function Composer({ busy, send, variant, disabled, tools, sid, onError, o
       if (!sid) onQueueFiles?.(pending);  // home: the caller uploads them once the session exists
       else {
         setUploading(true);
-        try { for (const f of pending) await api.upload(sid, f.name, f); }
+        // one message carries at most MAX_REQUEST_BYTES: each file, and its pictures together (made small first)
+        const fitted = await Promise.all(pending.map((f) => fitImage(f.name, f)));
+        const pics = fitted.filter((b, i) => IMAGE_NAME.test(pending[i].name)).reduce((n, b) => n + b.size, 0);
+        const big = pending.find((_, i) => fitted[i].size > MAX_REQUEST_BYTES);
+        if (big || pics > MAX_REQUEST_BYTES) {
+          onError?.(new Error(big ? `${big.name} is over ${MAX_REQUEST_BYTES / 1e6} MB` : `Pictures in one message must be under ${MAX_REQUEST_BYTES / 1e6} MB together`));
+          setUploading(false); return;
+        }
+        try { for (const [i, f] of pending.entries()) await api.upload(sid, f.name, fitted[i]); }
         catch (e) { onError?.(e); setUploading(false); return; }  // keep the files and the text: nothing was sent
         setUploading(false);
       }
@@ -402,7 +410,7 @@ export function Composer({ busy, send, variant, disabled, tools, sid, onError, o
     const files = `[Attached files in the workspace: ${names.join(", ")}]`;  // so the agent knows
     const note = !names.length ? "" : t ? `\n\n${files}` : files;
     // pictures go with a new prompt for the model to look at (a message sent while busy only names them)
-    const images = names.filter((n) => /\.(png|jpe?g|webp|gif)$/i.test(n)).slice(0, 6);
+    const images = names.filter((n) => IMAGE_NAME.test(n)).slice(0, 6);
     send(!busy ? { type: "prompt", text: t + note, images, skills: picked, effort } : { type: "steer", text: t + note });
     setText("");
     setPending([]);

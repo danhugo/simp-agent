@@ -124,8 +124,8 @@ export const api = {
   download: async (sid: string, path: string): Promise<Blob> =>
     (await call(`${filesBase(sid)}/files/raw?path=${encodeURIComponent(path)}`)).blob(),
   /** path is relative to the workspace root. */
-  upload: (sid: string, path: string, data: Blob) =>
-    call(`${filesBase(sid)}/files/raw?path=${encodeURIComponent(path)}`, { method: "PUT", body: data }),
+  upload: async (sid: string, path: string, data: Blob) =>
+    call(`${filesBase(sid)}/files/raw?path=${encodeURIComponent(path)}`, { method: "PUT", body: await fitImage(path, data) }),
   /** A file or a whole folder. Returns the workspace usage after the delete. */
   deleteFile: async (sid: string, path: string): Promise<WorkspaceUsage> =>
     (await call(`${filesBase(sid)}/files?path=${encodeURIComponent(path)}`, { method: "DELETE" })).json(),
@@ -231,3 +231,30 @@ export function errorText(e: unknown): string {
   } catch { /* not JSON */ }
   return m;
 }
+
+/** Longest side every picture is kept at (the server's FIT_SIDE): a big photo is made small before it is sent. */
+export const FIT_SIDE = 1568;
+const FIT_TYPE: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
+
+/** The picture at most FIT_SIDE on its longest side, same format; anything else (or a failure) unchanged. */
+export async function fitImage(name: string, data: Blob): Promise<Blob> {
+  const type = FIT_TYPE[name.split(".").pop()?.toLowerCase() ?? ""];
+  if (!type || typeof createImageBitmap !== "function") return data;
+  try {
+    const bmp = await createImageBitmap(data);  // follows EXIF orientation
+    const k = FIT_SIDE / Math.max(bmp.width, bmp.height);
+    if (k >= 1) { bmp.close(); return data; }
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    const out = await new Promise<Blob | null>((ok) => c.toBlob(ok, type, 0.85));
+    return out && out.type === type ? out : data;
+  } catch {
+    return data;
+  }
+}
+
+/** One request (an upload, or the pictures of one message together) carries at most this much: the server's limit too. */
+export const MAX_REQUEST_BYTES = 20_000_000;
+export const IMAGE_NAME = /\.(png|jpe?g|webp|gif)$/i;

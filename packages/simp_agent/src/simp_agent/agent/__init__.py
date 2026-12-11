@@ -37,6 +37,25 @@ class ToolContext:
     messages: list = field(default_factory=list)  # a tool may add messages here: they go in right after this turn's tool results
 
 
+MAX_REQUEST_IMAGE_BYTES = 20_000_000  # all pictures in one LLM request together (base64 included)
+PRUNE_TO_BYTES = MAX_REQUEST_IMAGE_BYTES // 4  # over the cap, prune down to a quarter: each prune costs the cache once, so prune rarely
+
+
+def prune_pictures(messages: list) -> bool:
+    """Over MAX_REQUEST_IMAGE_BYTES of pictures in history: drop the oldest attachments until PRUNE_TO_BYTES are left.
+    Only the picture goes: its message keeps its text, with a note. Changes the messages in place; True if it pruned."""
+    held = [m for m in messages if getattr(m, "images", None)]
+    total = sum(len(u) for m in held for u in m.images)
+    if total <= MAX_REQUEST_IMAGE_BYTES:
+        return False
+    for m in held:
+        if total <= PRUNE_TO_BYTES:
+            break
+        total -= sum(len(u) for u in m.images)
+        m.images = []
+        m.content += " [picture removed to save room; read the file again to see it]"
+    return True
+
 async def _maybe_await(r):
     return await r if inspect.isawaitable(r) else r
 
@@ -270,11 +289,15 @@ async def _llm_turn(system_prompt, messages, config, cancel, send, add) -> Assis
     config.declared_tools = names
     if callable(system_prompt):
         system_prompt = await _maybe_await(system_prompt())
+    if config.images and config.model.vision:
+        # the pictures stay in history where they were shown: dropping one later would cost the whole prompt cache
+        pics = UserMessage(f"[Pictures: {', '.join(n for n, _ in config.images)}]", images=[u for _, u in config.images], meta=True)
+        await add(pics)
+        view.append(pics)
+    prune_pictures(messages)  # history over the cap: the oldest pictures leave (their text stays)
+    prune_pictures(view)  # a view may hold other copies (a compacted context)
     llm_msgs = ai.transform_messages(config.convert_to_llm(config.transform_context(view)))
-    if config.images and config.model.vision:  # last, after any tool results, so the request stays valid
-        llm_msgs.append(UserMessage(f"[Pictures: {', '.join(n for n, _ in config.images)}. Shown in this step only; "
-                                    "read the file again to look again]", images=[u for _, u in config.images]))
-    config.images.clear()  # a picture is sent once (in place: tools hold this list); later calls see only the text
+    config.images.clear()  # in place: tools hold this list; the pictures now live in history
     msg = partial = None
     opts = await api_key_opts(config.get_api_key, config.model)
     async for ev in _stream(config.stream_fn, config.model, Context(system_prompt, llm_msgs, tools), cancel, opts):
