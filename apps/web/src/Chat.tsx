@@ -112,16 +112,23 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
     // an older page came in above: keep what the user is looking at where it was
     const top = state.items[0]?.seq ?? 0;
     if (top !== shown.current.top && shown.current.top && !stick.current) el.scrollTop += el.scrollHeight - shown.current.height;
-    if (stick.current) el.scrollTop = el.scrollHeight;
+    if (stick.current && el.scrollHeight !== shown.current.height) el.scrollTop = el.scrollHeight;  // follow only when it grew
     shown.current = { top, height: el.scrollHeight };
   }, [sid, state.items, f.text, f.thinking, state.toolOutputs, state.results, state.pending, steers]);
+  const lastTop = useRef(0);
   const onScroll = () => {
     const el = log.current!;
     const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-    stick.current = near;
+    const up = el.scrollTop < lastTop.current - 1;  // moved up by the user (our own follow only moves down)
+    lastTop.current = el.scrollTop;
+    stick.current = near && !up;
     setAway(!near);
     if (el.scrollTop < 2 * el.clientHeight) onOlder?.();  // nearing the top: the next older page
   };
+  // the user reaching up lets go at once: thinking updates come many times a second and would pull them back
+  const letGo = () => { stick.current = false; };
+  const onWheel = (e: React.WheelEvent) => { if (e.deltaY < 0) letGo(); };
+  const onKey = (e: React.KeyboardEvent) => { if (["ArrowUp", "PageUp", "Home"].includes(e.key)) letGo(); };
   const toBottom = () => {
     const el = log.current!;
     stick.current = true;
@@ -183,7 +190,7 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
         <MoreMenu actions={actions} />
       </header>
       <div className="chat-body">
-        <div className="messages" ref={log} onScroll={onScroll} role="log" aria-live="polite" aria-label="Conversation">
+        <div className="messages" ref={log} onScroll={onScroll} onWheel={onWheel} onKeyDown={onKey} onTouchMove={letGo} role="log" aria-live="polite" aria-label="Conversation">
           <div className="thread">
             {state.items.map((it) =>
               it.kind === "user" ? <UserMsg key={it.seq} text={it.text} sid={sid} onPreview={onPreviewFile} onError={onError} />
