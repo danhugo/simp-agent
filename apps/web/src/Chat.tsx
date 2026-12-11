@@ -197,8 +197,8 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
                 <div key={it.seq} className="msg assistant">
                   {turnOf.has(it.seq) && turnThinking(turnOf.get(it.seq)!, turnOf.get(it.seq) === turn)}
                   {it.msg.text && (smoothShown.has(it.msg.msg_id)  // was being written just now: let the rest out evenly
-                    ? <SmoothMd id={it.msg.msg_id} text={it.msg.text} done images={it.msg.images ?? {}} onFile={onPreviewFile} />
-                    : <Md text={it.msg.text} onFile={onPreviewFile} images={it.msg.images ?? {}} />)}
+                    ? <SmoothMd id={it.msg.msg_id} text={it.msg.text} done images={it.msg.images ?? {}} />
+                    : <Md text={it.msg.text} images={it.msg.images ?? {}} />)}
                   {it.msg.error && it.msg.error !== "aborted" && <div className="notice error">{it.msg.error}</div>}
                   {(groupCalls.get(it.seq)?.length ?? 0) > 0 &&
                     <ToolGroup calls={groupCalls.get(it.seq)!} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}

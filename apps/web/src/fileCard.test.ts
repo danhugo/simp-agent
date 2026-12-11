@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toolLabel, writtenFile } from "./Tools";
+import { presentedFiles, toolLabel, writtenFile } from "./Tools";
 
 const call = (name: string, args: Record<string, unknown>) => ({ id: "c1", name, arguments: args });
 const ok = { is_error: false }, err = { is_error: true };
@@ -38,4 +38,15 @@ it("mcp tools: app + action, args as short lines", async () => {
   expect(toolLabel(call("gmail__search_messages", { q: "x" }), true)).toBe("Gmail · search messages");
   expect(mcpLabel("read")).toBeUndefined();
   expect(argLines({ to: "a@b.c", body: "x".repeat(200) })[1]).toHaveLength(126);
+});
+
+describe("presentedFiles: present_files result -> cards", () => {
+  it("files with a path, name and size", () => {
+    expect(presentedFiles(JSON.stringify({ files: [{ path: "/work/tet.pptx", name: "tet.pptx", size: 61910 }, { name: "x" }], notes: [] })))
+      .toEqual([{ path: "/work/tet.pptx", name: "tet.pptx", size: 61910 }]);
+  });
+  it("anything else: none", () => {
+    expect(presentedFiles("Not shown: gone")).toEqual([]);
+    expect(presentedFiles(JSON.stringify({ cards: [] }))).toEqual([]);
+  });
 });

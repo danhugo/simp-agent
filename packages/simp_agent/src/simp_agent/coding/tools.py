@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import io
 import hashlib
+import json
 import math
 import os
 import shlex
@@ -347,10 +348,33 @@ def _p(type_: str, description: str) -> dict:
     return {"type": type_, "description": description}
 
 
+async def present_files(args: dict, ctx) -> str:
+    """Show finished files to the user as cards (open, preview, download). Only files that exist are shown."""
+    paths = args.get("paths") or []
+    if isinstance(paths, str):
+        paths = [paths]
+    if not paths:
+        raise ValueError("give paths: the files to show the user")
+    shown, notes = [], []
+    for name in paths[:20]:
+        p = os.path.normpath(_path(ctx, name))
+        try:
+            entry = next((e for e in await ctx.env.list(os.path.dirname(p)) if e["name"] == os.path.basename(p)), None)
+        except Exception:
+            entry = None
+        if entry is None or entry.get("is_dir"):
+            notes.append(f"Not shown: {name} does not exist")
+            continue
+        shown.append({"path": p, "name": os.path.basename(p), "size": entry.get("size")})
+    if not shown:
+        raise ValueError("; ".join(notes) or "nothing to show")
+    return json.dumps({"files": shown, "notes": notes}, ensure_ascii=False)
+
+
 def make_tools(bash_max_timeout_s: float | None = BASH_MAX_TIMEOUT_S) -> list:
     return [
         AgentTool("read", "Read a text file (output has line numbers; use offset/limit for big files), or look at "
-                          "images (png, jpg, webp, gif): a helper looks at them and answers per file. To check several "
+                          "images (png, jpg, webp, gif): you see them in your next step. To check several "
                           "pictures or files, pass them together in paths. Read again after a change to see the new version. "
                           "Use this instead of cat/head/tail in bash.",
                   _obj({"path": _p("string", "File path, relative to cwd or absolute"),
@@ -394,6 +418,11 @@ def make_tools(bash_max_timeout_s: float | None = BASH_MAX_TIMEOUT_S) -> list:
                   _obj({"pattern": _p("string", "Glob for file names, e.g. '*.py'"),
                         "path": _p("string", "Dir to search (default cwd)"),
                         "limit": _p("integer", "Max results (default 1000)")}, ["pattern"]), find, parallel=True),
+        AgentTool("present_files", "Show the user the files you made or changed for them, as cards they can open, "
+                                   "preview and download. Call it once at the end of the work, with the deliverables "
+                                   "only (the .pptx, not its .jsx source or scratch files).",
+                  _obj({"paths": {"type": "array", "items": {"type": "string"},
+                                  "description": "Files to show, e.g. ['/work/report.pptx']"}}, ["paths"]), present_files),
         AgentTool("ls", "List a directory, sorted. Dirs end with '/'. Includes dotfiles. Use this instead of ls in bash.",
                   _obj({"path": _p("string", "Dir to list (default cwd)"),
                         "limit": _p("integer", "Max entries (default 500)")}, []), ls, parallel=True),

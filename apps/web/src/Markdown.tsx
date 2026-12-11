@@ -5,8 +5,6 @@ import DOMPurify from "dompurify";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
-import { ext, kindOf } from "./fileKind";
-import { fileIcon } from "./icons";
 import { CopyButton, ImageStrip, PicsCtx, type Pic } from "./ui";
 
 function CodeBlock({ children }: { children?: ReactNode }) {
@@ -96,7 +94,7 @@ function svgEnd(text: string, pos: number): number {
   return close < 0 ? text.length : close + 3;
 }
 
-export function SmoothMd({ id, text, done = false, images, onFile }: { id: string; text: string; done?: boolean; images?: Record<string, Pic[]>; onFile?: (path: string) => void }) {
+export function SmoothMd({ id, text, done = false, images }: { id: string; text: string; done?: boolean; images?: Record<string, Pic[]> }) {
   const [shown, setShown] = useState(() => startPos(id, text.length));
   const shownRef = useRef(shown);
   const live = useRef({ text, done, rate: 120, at: performance.now(), len: text.length });
@@ -142,31 +140,14 @@ export function SmoothMd({ id, text, done = false, images, onFile }: { id: strin
       if (smoothShown.has(id)) smoothLeft.set(id, performance.now());
     };
   }, [id]);
-  return <Md text={done && shown >= text.length ? text : text.slice(0, shown)} images={images} onFile={done ? onFile : undefined} />;
+  return <Md text={done && shown >= text.length ? text : text.slice(0, shown)} images={images} />;
 }
 
-const OTHER_FILES = new Set(["pptx", "ppt", "doc", "xls", "zip", "odt", "ods", "mp3", "mp4", "wav"]);
-/** `report.docx` or `/work/a/b.py` in an answer: a workspace file name (one line, has an extension) */
-export const fileRef = (t: string) => {
-  const p = t.trim().replace(/^\/work\//, "");
-  const known = kindOf(p) !== "info" || OTHER_FILES.has(ext(p));  // `os.path`, `np.array` are code, not files
-  return known && /^[^\s/][^\n<>|*?"]*\.[A-Za-z][A-Za-z0-9]{0,4}$/.test(p) && !/^[a-z]+:\/\//i.test(p) && !p.split("/").includes("..") ? p : undefined;
-};
 // "$70 … $128.69" is money, not inline math: escape a $ that comes right before a digit (code spans and fences untouched).
 // $x^2$ and $$…$$ still render as math.
 export function escapeCurrency(md: string): string {
   return md.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((part, i) => i % 2 ? part : part.replace(/(^|[^\\$])\$(?=\d)/g, "$1\\$")).join("");
 }
 
-export const Md = ({ text, onFile, images }: { text: string; onFile?: (path: string) => void; images?: Record<string, Pic[]> }) => {
-  // with onFile, inline code that names a file becomes a button that opens the preview (a missing file says so there)
-  const components = useMemo<Components>(() => !onFile ? mdComponents : {
-    ...mdComponents,
-    code: ({ className, children }) => {
-      const t = String(children), p = !className && !t.includes("\n") ? fileRef(t) : undefined;
-      return p ? <button className="file-ref" onClick={() => onFile(p)} title={`Preview ${p}`}>{(() => { const I = fileIcon(p, kindOf(p)); return <I size={14} />; })()}<span>{children}</span></button>
-        : <code className={className}>{children}</code>;
-    },
-  }, [onFile]);
-  return <PicsCtx.Provider value={images}><div className="md"><Markdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false }]]} components={components}>{escapeCurrency(text)}</Markdown></div></PicsCtx.Provider>;
-};
+export const Md = ({ text, images }: { text: string; images?: Record<string, Pic[]> }) =>
+  <PicsCtx.Provider value={images}><div className="md"><Markdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false }]]} components={mdComponents}>{escapeCurrency(text)}</Markdown></div></PicsCtx.Provider>;

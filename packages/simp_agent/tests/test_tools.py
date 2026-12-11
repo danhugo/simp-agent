@@ -28,7 +28,7 @@ def test_truncate_lines_and_bytes():
 
 
 def test_all_tools():
-    assert [t.name for t in make_tools()] == ["read", "write", "edit", "bash", "grep", "find", "ls"]
+    assert [t.name for t in make_tools()] == ["read", "write", "edit", "bash", "grep", "find", "present_files", "ls"]
 
 
 async def test_read_offset_hint(tmp_path):

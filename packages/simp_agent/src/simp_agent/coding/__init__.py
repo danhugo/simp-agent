@@ -51,6 +51,20 @@ def clean_location(location) -> str | None:
         return None
 
 
+PRESENT_FILES = """# Showing files
+Whenever you create or change a file the user asked for (a deck, document, sheet, image, report, script...), end the
+work with ONE present_files call on the finished files, so they appear as cards the user can open and download. Show
+deliverables only: the .pptx and not its .jsx source, never scratch files in /tmp. Do it again after every later change
+to such a file. Then answer in a sentence or two; do not repeat the paths in your text.
+
+Example: the user asks "make a 10-slide deck about Tết" -> you write /work/tet.jsx, office_build it, then
+present_files(paths=["/work/tet.pptx"]) and say what is in it.
+Example: the user asks "change the title on slide 3 and add a budget sheet" -> you edit and build the deck, write the
+sheet, then present_files(paths=["/work/tet.pptx", "/work/budget.xlsx"]).
+
+"""
+
+
 def system_prompt(tools: list, cwd: str, context: tuple[str, str] | None = None,
                   locale: str | None = None, timezone: str | None = None, location=None) -> str:
     # tools are described to the model in the request's tool schemas, so they are not repeated here
@@ -59,6 +73,8 @@ def system_prompt(tools: list, cwd: str, context: tuple[str, str] | None = None,
         "Be concise. Use tools that interact with the environment (files, shell) only when the request needs them. "
         "When several tool calls do not depend on each other, make them all in one turn, not one per turn.\n\n"
     )
+    if any(getattr(t, "name", None) == "present_files" for t in tools):
+        out += PRESENT_FILES
     if context:
         out += f"# Project Context\n\n## {context[0]}\n\n{context[1]}\n\n"
     locale, timezone = clean_locale(locale, timezone)
