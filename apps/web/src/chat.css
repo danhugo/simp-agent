@@ -200,17 +200,22 @@ details[open] > summary .chev { transform: rotate(90deg); }
   .composer .model-btn { max-width: 30vw; }
 }
 
-/* ---- file card under a write/edit tool ---- */
-.file-card {
-  display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-1) 0; padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
-  border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); font-size: var(--fs-sm);
-}
-.file-card > svg { flex: none; color: var(--muted); }
-.file-cards { display: flex; flex-direction: column; gap: 6px; }
-.file-cards .file-card { margin: 0; }
-.file-card .file-size { flex: none; }
-.file-card .file-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-xs); }
-.file-card .hbtn { flex: none; }
+/* ---- files the agent handed over (present_files): compact chips that wrap, so six files take two lines ---- */
+.deliverables { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; margin: var(--sp-2) 0; }
+.deliverable { display: flex; align-items: center; min-width: 0; height: 44px; border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text) 6%, var(--bg)); transition: background-color .15s; }
+.deliverable:hover { background: color-mix(in srgb, var(--text) 10%, var(--bg)); }
+.deliverable-main { min-width: 0; flex: 1; height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 8px;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-sm); }
+.deliverable-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.deliverable-thumb { flex: none; width: 40px; height: 26px; border-radius: 5px; background: color-mix(in srgb, var(--kind) 18%, var(--bg)); display: grid; place-items: center; }
+.deliverable-ext { font-weight: 800; font-size: 10px; letter-spacing: .02em; color: var(--kind); }
+.deliverable-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.deliverable-name { font-weight: 600; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deliverable-meta { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.deliverable-actions { flex: none; display: flex; padding-right: 2px; }
+.deliverable-actions .icon-btn { width: 30px; height: 30px; min-width: 0; min-height: 0; padding: 0; }
+@media (prefers-reduced-motion: reduce) { .deliverable { transition: none; } }
 .files li.focus { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 
 /* ---- files panel ---- */
@@ -525,3 +530,20 @@ details[open] > summary .chev { transform: rotate(90deg); }
 .md .svg-block svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .md .svg-block .svg-in { animation: svg-in .45s ease-out both; }
 @keyframes svg-in { from { opacity: 0 } }
+/* the folder button shows on hover, so the name gets the room; touch screens always show it */
+@media (hover: hover) {
+  .deliverable-actions .show-in-files { display: none; }
+  .deliverable:hover .show-in-files, .deliverable:focus-within .show-in-files { display: inline-flex; }
+}
+/* a tool line that wrote a file: the file's actions sit at the right end of the same line */
+.tool-row { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.tool-row > .tool { flex: 1; min-width: 0; }
+.file-actions { flex: none; display: flex; gap: 2px; }
+.file-actions .icon-btn { width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0; }
+/* answers read like prose: a touch larger, airier lines (16/28) */
+.msg.assistant .md, .msg.user .md { font-size: 16px; line-height: 1.75; }
+/* the box reaches a little past the text column, so it reads as wide as the answers (its own padding insets the text) */
+@media (min-width: 820px) { .composer-card { margin-inline: -16px; } }
+/* dark: the format colours are dark brand hues, so lift the label toward the text colour */
+[data-theme="dark"] .deliverable-thumb { background: color-mix(in srgb, var(--kind) 30%, var(--bg)); }
+[data-theme="dark"] .deliverable-ext { color: color-mix(in srgb, var(--kind) 45%, var(--text)); }
