@@ -98,15 +98,7 @@
 .thinking { color: var(--muted); font-size: var(--fs-xs); display: flex; flex-direction: column; }
 .think-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; min-width: 0; line-height: 1.45; }
 .think-text { min-width: 0; }
-.think-more { flex: none; opacity: .75; }
-.thinking summary { cursor: pointer; list-style: none; width: fit-content; max-width: 100%; border-radius: var(--radius-sm); }
-.thinking summary::-webkit-details-marker, .tool summary::-webkit-details-marker { display: none; }
-.thinking summary:hover { color: var(--text); }
-.thinking summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* opened: the earlier lines come in above the newest one (time order), on a thin thread through the dots */
-details.thinking > summary { order: 1; }
-details.thinking > .think-thread { order: 0; }
-.think-thread { list-style: none; margin: 0; padding: 0; position: relative; }
+.tool summary::-webkit-details-marker { display: none; }
 .thinking.live .think-label { animation: run-pulse 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .thinking.live .think-label { animation: none; } }
 .chev { flex: none; transition: transform .15s; }
@@ -264,7 +256,7 @@ details[open] > summary .chev { transform: rotate(90deg); }
 }
 
 @media (pointer: coarse) {
-  .tool summary, .thinking summary { min-height: 44px; }
+  .tool summary { min-height: 44px; }
   .msg-actions { opacity: 1; }
   .icon-btn, .hbtn, .composer .round, .to-bottom { min-width: 44px; min-height: 44px; }
   .menu button, .model-btn, .model-menu li { min-height: 44px; }

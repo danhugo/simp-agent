@@ -149,18 +149,12 @@ export function ToolGroup({ calls: all, batches, ...p }: ToolProps & { calls: To
 export function Thoughts({ lines = [], raw, live = false, summarized = false }: { lines?: string[]; raw: string; live?: boolean; summarized?: boolean }) {
   // a chat with summaries: a step without its own line (a few words of reasoning) shows nothing, not a bare "Thoughts"
   if (!lines.length && (!raw.trim() || (summarized && !live))) return null;
-  // a step of the work, a row like a tool row: the newest line; earlier lines open above it
-  const last = lines[lines.length - 1], earlier = lines.slice(0, -1);
-  const row = (text: string, pulse = false) => (
-    <span className={`think-text ${pulse ? "think-label" : ""}`}>{text}</span>
-  );
-  if (!lines.length) return <div className={`thinking ${live ? "live" : ""}`}><div className="think-row">{row(live ? "Thinking…" : "Thought", live)}</div></div>;
-  if (!earlier.length) return <div className={`thinking ${live ? "live" : ""}`}><div className="think-row">{row(last, live)}</div></div>;
+  // every line, oldest first, each a row like a tool row (the work block around them is what opens and closes)
+  const shown = lines.length ? lines : [live ? "Thinking…" : "Thought"];
   return (
-    <details className={`thinking ${live ? "live" : ""}`}>
-      <summary className="think-row">{row(last, live)}<span className="think-more">{earlier.length} more</span><IconChevron size={14} className="chev" /></summary>
-      <ol className="think-thread">{earlier.map((l, i) => <li key={i} className="think-row">{row(l)}</li>)}</ol>
-    </details>
+    <div className={`thinking ${live ? "live" : ""}`}>
+      {shown.map((l, i) => <div key={i} className="think-row"><span className={`think-text ${live && i === shown.length - 1 ? "think-label" : ""}`}>{l}</span></div>)}
+    </div>
   );
 }
 
