@@ -120,6 +120,14 @@ class Notice(_M):
     text: str
 
 
+class ThoughtSummary(_M):
+    """A short line about what the agent is thinking in step msg_id (a small model reads its reasoning). UI only."""
+    type: Literal["thought_summary"] = "thought_summary"
+    seq: int
+    msg_id: str
+    text: str
+
+
 class SessionTitle(_M):
     type: Literal["session_title"] = "session_title"
     seq: int
@@ -177,7 +185,7 @@ class Snapshot(_M):
 DURABLE = (UserMessage, AssistantMessage, ToolResult, ApprovalRequest, ApprovalResolved, RunState, Compaction, Notice, SessionTitle)
 ServerEvent = Annotated[
     Union[UserMessage, AssistantMessage, ToolResult, ApprovalRequest, ApprovalResolved, RunState, Compaction, Notice,
-          SessionTitle, TextDelta, ThinkingDelta, ToolOutput, Snapshot],
+          SessionTitle, ThoughtSummary, TextDelta, ThinkingDelta, ToolOutput, Snapshot],
     Field(discriminator="type"),
 ]
 

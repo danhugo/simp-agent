@@ -106,6 +106,8 @@
 .thinking > div {
   white-space: pre-wrap; margin-top: var(--sp-1); padding-left: var(--sp-3); border-left: 2px solid var(--border);
 }
+.thinking summary:has(.think-lines) { align-items: flex-end; }
+.think-lines { display: flex; flex-direction: column; gap: 2px; line-height: 1.5; }  /* one line per summary, oldest first */
 .chev { flex: none; transition: transform .15s; }
 details[open] > summary .chev { transform: rotate(90deg); }
 

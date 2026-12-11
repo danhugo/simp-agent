@@ -105,3 +105,14 @@ describe("older pages", () => {
     expect([s.firstSeq, s.lastSeq]).toEqual([0, 3]);
   });
 });
+
+describe("thought_summary", () => {
+  it("keeps lines per step, in order, and skips repeats", () => {
+    let s = initialState();
+    s = reduce(s, { type: "thought_summary", seq: 1, msg_id: "a", text: "Checking dates" });
+    s = reduce(s, { type: "thought_summary", seq: 2, msg_id: "a", text: "Planning slides" });
+    s = reduce(s, { type: "thought_summary", seq: 2, msg_id: "a", text: "dup" });
+    s = reduce(s, { type: "thought_summary", seq: 3, msg_id: "b", text: "Fixing overflow" });
+    expect(s.thoughts).toEqual({ a: ["Checking dates", "Planning slides"], b: ["Fixing overflow"] });
+  });
+});

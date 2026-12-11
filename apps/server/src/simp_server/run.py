@@ -32,6 +32,7 @@ from .user_skills import UserSkills
 from .sandboxes.toolset import DECK_DIR, OFFICE_REFERENCE_DOCX
 from .connections import Connections, UserMcp, providers
 from . import web_tools
+from .thoughts import ThoughtSummarizer
 from .web_tools import Web
 from .prompts import DIAGRAM_HINT, EXTRACT_PROMPT, MAX_QUEUED, PREVIEW_HINT, QUEUE_MAX, TITLE_PROMPT
 from .preview import UserEdits, image_link
@@ -70,6 +71,7 @@ class Run:
         self.seq = entries[-1]["seq"] if entries else 0
         self.inflight, self.pending, self.answer = p.InFlight(), None, None
         self.subs, self.task, self.title_task = set(), None, None
+        self.thoughts: ThoughtSummarizer | None = None
         self.decisions: dict[str, str] = dict()  # call_id -> approval decision, for the MCP audit log
         profiles = mgr.settings["profiles"]  # a profile removed from settings falls back to the default one
         self.profile = profiles.get(row["profile"]) or profiles[mgr.settings["default_profile"]]
@@ -219,6 +221,12 @@ class Run:
                 for q in web_tools.image_queries(f.text, finished_lines=True):
                     if q not in self.image_tasks:
                         self.image_tasks[q] = web_tools.search_images(q, self.mgr.keys.get("TAVILY_API_KEY"))
+            if kind == "thinking" and delta and self.mgr.settings.get("thought_summary", True):
+                if self.thoughts is None:
+                    self.thoughts = ThoughtSummarizer(self, self._request())
+                self.thoughts.feed(f.msg_id, delta)
+            elif kind == "text" and self.thoughts:
+                self.thoughts.end(f.msg_id)
             cls = p.TextDelta if kind == "text" else p.ThinkingDelta
             self._send(cls(msg_id=f.msg_id, offset=off, delta=delta).model_dump())
         elif t == "tool_execution_update":
@@ -247,6 +255,8 @@ class Run:
                 await self.durable(p.UserMessage, text=m.content)
         elif m.role == "assistant":
             self.inflight = p.InFlight(tool_outputs=f.tool_outputs)
+            if self.thoughts and f.msg_id:
+                self.thoughts.end(f.msg_id)
             u = {"input": m.usage.get("input", 0), "output": m.usage.get("output", 0)}
             images = await web_tools.resolve_images(m.text(), self.mgr.keys.get("TAVILY_API_KEY"),
                                                     lambda x: image_link(self.mgr.image_key, x),
@@ -298,7 +308,17 @@ class Run:
         if call.name in self.mcp.names:  # only MCP calls are audited (and pop it), so the dict stays small
             self.decisions[call.id] = decision
 
-    async def small_call(self, system: str, text: str, max_tokens: int = 2000, images: list = ()) -> str:
+    def _request(self) -> str:
+        """What the user asked last (for the thought summaries): the newest user message the chat shows."""
+        for m in reversed(self.session.messages):
+            if m.role == "user" and not getattr(m, "meta", False) and isinstance(m.content, str):
+                return m.content
+        return ""
+
+    async def on_thought(self, msg_id: str, text: str) -> None:
+        await self.durable(p.ThoughtSummary, msg_id=msg_id, text=text)
+
+    async def small_call(self, system: str, text: str, max_tokens: int = 2000, images: list = (), messages: list | None = None) -> str:
         """One cheap side call (title, web_fetch extract): the title_profile model with reasoning off, else the chat
         model at low effort. Budget-guarded and recorded as usage. Raises on failure."""
         # title_profile (e.g. deepseek over openrouter): a model that can turn reasoning off, so "none".
@@ -312,7 +332,7 @@ class Run:
             raise RuntimeError("no model here can view images")
         model = dataclasses.replace(base, max_tokens=max_tokens, compat={**base.compat, "reasoning_effort": effort})
         msg = None
-        async for ev in self.guarded_stream(model, Context(system, [UserMessage(text, images=list(images))], []),
+        async for ev in self.guarded_stream(model, Context(system, messages or [UserMessage(text, images=list(images))], []),
                                             **await api_key_opts(self.mgr.api_key_for(model), model)):
             if ev["type"] in ("done", "error"):
                 msg = ev["message"]
@@ -401,6 +421,9 @@ class Run:
             await fn()
         except Exception as e:
             await self.durable(p.Notice, level="error", text=f"{type(e).__name__}: {e}")
+        if self.thoughts:  # the run's thinking is over: its last lines, then the summarizer goes
+            t, self.thoughts = self.thoughts, None
+            await t.close(wait=0 if self.state == "aborting" else 8.0)
         self.inflight = p.InFlight()
         agent = self.session.agent
         if self.state == "aborting":

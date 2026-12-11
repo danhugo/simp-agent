@@ -16,6 +16,7 @@ export interface Protocol {
     | Compaction
     | Notice
     | SessionTitle
+    | ThoughtSummary
     | TextDelta
     | ThinkingDelta
     | ToolOutput
@@ -162,6 +163,18 @@ export interface SessionTitle {
   type: "session_title";
   seq: number;
   title: string;
+}
+/**
+ * A short line about what the agent is thinking in step msg_id (a small model reads its reasoning). UI only.
+ *
+ * This interface was referenced by `Protocol`'s JSON-Schema
+ * via the `definition` "ThoughtSummary".
+ */
+export interface ThoughtSummary {
+  type: "thought_summary";
+  seq: number;
+  msg_id: string;
+  text: string;
 }
 /**
  * This interface was referenced by `Protocol`'s JSON-Schema

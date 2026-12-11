@@ -26,13 +26,15 @@ export interface ChatState {
   parallelTools: string[];  // this session's read-only tools: calls of them next to each other run at once
   /** durable events before this seq are not loaded yet (older pages come from api.history); 0 = all loaded */
   firstSeq: number;
+  /** msg_id -> short lines about what the agent thought in that step (thought_summary; a small model reads its reasoning) */
+  thoughts: Record<string, string[]>;
 }
 
 const emptyInFlight = (): InFlight => ({ msg_id: null, thinking: "", text: "", tool_outputs: {} });
 
 export const initialState = (): ChatState => ({
   lastSeq: 0, runState: "idle", items: [], inFlight: emptyInFlight(),
-  toolOutputs: {}, results: {}, decisions: {}, pending: null, title: "", runStarted: null, skew: 0, parallelTools: [], firstSeq: 0,
+  toolOutputs: {}, results: {}, decisions: {}, pending: null, title: "", runStarted: null, skew: 0, parallelTools: [], firstSeq: 0, thoughts: {},
 });
 
 /** Append `delta` only when it starts exactly at the end of `cur`; anything else is a dup or a gap. */
@@ -66,6 +68,8 @@ export function reduce(s: ChatState, ev: ServerEvent): ChatState {
     case "compaction":
       return { ...s, items: [...s.items, { kind: "notice", seq: ev.seq, level: "info",
         text: `Context compacted (${ev.tokens_before} → ${ev.tokens_after} tokens)` }] };
+    case "thought_summary":
+      return { ...s, thoughts: { ...s.thoughts, [ev.msg_id]: [...(s.thoughts[ev.msg_id] ?? []), ev.text] } };
     case "session_title":
       return { ...s, title: ev.title };
     case "text_delta":
@@ -103,6 +107,7 @@ export function prepend(s: ChatState, events: ServerEvent[], firstSeq: number): 
   return {
     ...s, firstSeq, items: [...old.items, ...s.items],
     results: { ...old.results, ...s.results }, decisions: { ...old.decisions, ...s.decisions },
+    thoughts: { ...old.thoughts, ...s.thoughts },
   };
 }
 
