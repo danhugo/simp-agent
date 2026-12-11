@@ -11,7 +11,7 @@ import { canContinue, type ChatState } from "./state";
 import { Mascot3D, type Mood } from "./Mascot3D";
 import { IdleSimp } from "./IdleSimp";
 import { Md, smoothShown, SmoothMd } from "./Markdown";
-import { Approval, Cards, isCard, parallelBatches, Thoughts, Work, type Step } from "./Tools";
+import { Approval, Cards, isCard, parallelBatches, Work, type Step } from "./Tools";
 
 interface Props {
   sid: string;
@@ -165,13 +165,16 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
   if (liveInBlock) groupSteps.get(liveOwner)!.push({ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: thinkingNow });
   // a turn's file and link cards go under its last answer: what was handed over comes after the words about it
   const turnCards = new Map<number, ToolCall[]>();
+  let liveCardsKey: number | null = null;  // the running turn: its cards stay at the very bottom, so they never jump
   { let last: number | null = null, acc: ToolCall[] = [];
     const flush = () => { if (last !== null && acc.length) turnCards.set(ownerOf.get(last) ?? last, acc); acc = []; last = null; };  // still working: under the block shown last
     for (const it of state.items) {
       if (it.kind === "user") flush();
       else if (it.kind === "assistant") { last = it.seq; acc.push(...it.msg.tool_calls.filter(isCard)); }
     }
+    if (last !== null && acc.length) liveCardsKey = ownerOf.get(last) ?? last;
     flush(); }
+  if (!busy) liveCardsKey = null;  // a finished turn: its cards sit under its last answer
   // the latest answer gets its actions shown (not only on hover), plus "try again" with the last question
   const lastUserItem = [...state.items].reverse().find((i) => i.kind === "user");
   const lastUser = lastUserItem?.kind === "user" ? lastUserItem.text : "";
@@ -199,14 +202,16 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
               : absorbed.has(it.seq) ? null  // its tool calls are shown in the group above
               : (
                 <div key={it.seq} className="msg assistant">
-                  {!movedThoughts.has(it.seq) && (it.msg.text || !groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live || (st.lines?.length && it.msg.tool_calls.length))) && <Thoughts lines={state.thoughts[it.msg.msg_id]} raw={it.msg.thinking} summarized={summarized} />}
+                  {!movedThoughts.has(it.seq) && (it.msg.text || !groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live || (st.lines?.length && it.msg.tool_calls.length)))
+                    && (state.thoughts[it.msg.msg_id]?.length || (it.msg.thinking.trim() && !summarized))
+                    && <Work steps={[{ lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls: [] }]} live={false} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
                   {it.msg.text && (smoothShown.has(it.msg.msg_id)  // was being written just now: let the rest out evenly
                     ? <SmoothMd id={it.msg.msg_id} text={it.msg.text} done images={it.msg.images ?? {}} />
                     : <Md text={it.msg.text} images={it.msg.images ?? {}} />)}
                   {it.msg.error && it.msg.error !== "aborted" && <div className="notice error">{it.msg.error}</div>}
                   {groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live || (st.lines?.length && it.msg.tool_calls.length)) &&
                     <Work steps={groupSteps.get(it.seq)!} live={it.seq === liveOwner} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
-                  {turnCards.has(it.seq) && <Cards calls={turnCards.get(it.seq)!} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
+                  {turnCards.has(it.seq) && it.seq !== liveCardsKey && <Cards calls={turnCards.get(it.seq)!} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
                   {/* copy only the answer, not an in-between step that called tools (its button landed under the tool) */}
                   {((it.msg.text && it.msg.tool_calls.length === 0) || it.msg.error === "aborted") && (
                     <div className={`msg-actions ${it.seq === lastAnswer || it.msg.error === "aborted" ? "last" : ""}`}>
@@ -225,10 +230,11 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
             {firstPrompt && !state.items.some((i) => i.kind === "user") && <UserMsg text={firstPrompt} sid={sid} onError={onError} plain />}
             {(f.text || (f.thinking && !liveInBlock)) && (
               <div className="msg assistant streaming" aria-live="off" aria-busy="true">
-                {!liveInBlock && <Thoughts lines={f.msg_id ? state.thoughts[f.msg_id] : undefined} raw={f.thinking} live={thinkingNow} />}
+                {!liveInBlock && f.thinking && <Work steps={[{ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: thinkingNow }]} live={thinkingNow} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
                 {f.text && <SmoothMd id={f.msg_id ?? "live"} text={f.text} />}
               </div>
             )}
+            {liveCardsKey !== null && <div className="msg assistant"><Cards calls={turnCards.get(liveCardsKey)!} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} /></div>}
             {busy || (!!firstPrompt && !state.items.some((i) => i.kind === "user")) ? <RunStatus sid={sid} started={state.runStarted} asking={state.runState === "waiting_approval"} />
               : <div className="msg assistant idle-mascot" aria-hidden><Mascot3D size={32} pixels={48} mood={state.runState === "error" ? "error" : after} /></div>}
             {pendingSteers.map((p) => (

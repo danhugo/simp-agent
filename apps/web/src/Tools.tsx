@@ -217,7 +217,8 @@ export function Work({ steps, live, summarized, batches, cardsHere = false, ...p
   ));
   const cardEls = cards.length ? <Cards calls={cards} {...p} /> : null;
   const rows = inner.reduce((n, s) => n + s.calls.length + (s.lines?.length ? 1 : 0), 0);
-  if (rows <= 2) return <>{body}{cardEls}</>;
+  // a short stretch of tools alone shows as it is; anything with thoughts is always a block, from its first line on
+  if (rows <= 2 && !live && !inner.some((st) => st.lines?.length || st.raw.trim())) return <>{body}{cardEls}</>;
   const finished = calls.filter((c) => p.state.results[c.id]);
   const failed = finished.filter((c) => p.state.results[c.id].is_error).length;
   const lastLine = [...inner].reverse().find((s) => s.lines?.length)?.lines?.slice(-1)[0];
