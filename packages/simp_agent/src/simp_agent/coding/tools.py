@@ -40,6 +40,32 @@ def is_image(path: str) -> bool:
 MAX_IMAGE_SIDE = 2000  # longer side after shrinking: plenty for the model to read text, far under every limit
 
 
+FIT_SIDE = 1568  # longest side every picture is kept at: sharp enough to see and for the model to read text, small to load
+_FIT_FORMAT = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WEBP"}
+
+
+def fit_image(data: bytes, name: str) -> bytes:
+    """The picture with its longest side at most FIT_SIDE, in the same format (so its name still fits).
+    Pictures already that small, gifs (animation), unreadable data, or no Pillow: the bytes unchanged."""
+    fmt = _FIT_FORMAT.get(os.path.splitext(name)[1].lower())
+    if not fmt:
+        return data
+    try:
+        from PIL import Image, ImageOps
+        im = Image.open(io.BytesIO(data))
+        if max(im.size) <= FIT_SIDE:
+            return data
+        im = ImageOps.exif_transpose(im)  # phone photos: keep them upright once the EXIF is gone
+        if fmt == "JPEG" and im.mode not in ("RGB", "L"):
+            im = im.convert("RGB")
+        im.thumbnail((FIT_SIDE, FIT_SIDE))
+        out = io.BytesIO()
+        im.save(out, fmt, **({"quality": 85, "optimize": True} if fmt in ("JPEG", "WEBP") else {"optimize": True}))
+        return out.getvalue()
+    except Exception:
+        return data
+
+
 def shrink_image(data: bytes) -> bytes | None:
     """A JPEG under MAX_IMAGE_BYTES (longest side <= MAX_IMAGE_SIDE), or None without Pillow or for unreadable data."""
     try:
@@ -68,6 +94,7 @@ def shrink_image(data: bytes) -> bytes | None:
 async def load_image(env, path: str) -> str:
     data = await env.read_bytes(path)
     mime = IMAGE_TYPES[os.path.splitext(path)[1].lower()]
+    data = fit_image(data, path)  # the model sees every picture at the same size, whatever came in
     if len(data) > MAX_IMAGE_BYTES:
         small = shrink_image(data)
         if small is None or len(small) > MAX_IMAGE_BYTES:

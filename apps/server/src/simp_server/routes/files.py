@@ -18,6 +18,7 @@ from fastapi.responses import Response
 from .. import protocol as p
 from ..preview import XLSX_EDITOR, cells_of, edit_op, with_edit_script
 from ..prompts import FREEZE_OFF, RENDER_FAILED
+from simp_agent.coding.tools import fit_image
 
 PREVIEW_TTL = 600  # seconds a preview token lives
 
@@ -158,7 +159,7 @@ def mount(app: FastAPI, settings: dict, mgr, user, files, quota, sandbox) -> Non
     async def upload(path: str, request: Request, sid: str = "", u=Depends(user)):
         if sid:
             await mgr.get(u, sid)
-        limit = settings.get("files_max_bytes", 50 * 2**20)
+        limit = settings.get("files_max_bytes", 20_000_000)  # one request: ~20 MB (the web app checks the same)
         if int(request.headers.get("content-length") or 0) > limit:
             raise HTTPException(413, f"file larger than {limit} bytes")
         data = bytearray()
@@ -166,6 +167,7 @@ def mount(app: FastAPI, settings: dict, mgr, user, files, quota, sandbox) -> Non
             data += chunk
             if len(data) > limit:
                 raise HTTPException(413, f"file larger than {limit} bytes")
+        data = await asyncio.to_thread(fit_image, bytes(data), path)  # a picture is kept small from the start
         if not await quota.fits(u["id"], len(data)):
             raise HTTPException(507, "workspace full: delete some files first")
         await fs(files.write(u["id"], path, bytes(data)))

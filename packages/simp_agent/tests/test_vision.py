@@ -101,3 +101,13 @@ async def test_paths_mix_text_files_and_images(tmp_path):
 def test_openai_request_puts_the_picture_after_tool_results():
     msgs = to_openai("sys", [UserMessage("look", images=["data:image/png;base64,AAAA"])])
     assert msgs[-1]["content"][1] == {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
+
+
+async def test_one_request_carries_at_most_20_mb_of_pictures(tmp_path, monkeypatch):
+    import simp_agent.agent as agent
+    monkeypatch.setattr(agent, "MAX_REQUEST_IMAGE_BYTES", 100)
+    a, b, c = ("a.png", "x" * 60), ("b.png", "y" * 60), ("c.png", "z" * 30)
+    fake, _ = await run(tmp_path, [DONE], images=[a, b, c])
+    sent = fake.messages[0][-1]
+    assert sent.images == [a[1], c[1]]  # b would go over: left out, and the model is told to read it later
+    assert "Not shown" in sent.content and "b.png" in sent.content.split("Not shown")[1]

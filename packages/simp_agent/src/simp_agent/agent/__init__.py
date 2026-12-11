@@ -37,6 +37,8 @@ class ToolContext:
     messages: list = field(default_factory=list)  # a tool may add messages here: they go in right after this turn's tool results
 
 
+MAX_REQUEST_IMAGE_BYTES = 20_000_000  # all pictures in one LLM request together (base64 included)
+
 async def _maybe_await(r):
     return await r if inspect.isawaitable(r) else r
 
@@ -272,8 +274,14 @@ async def _llm_turn(system_prompt, messages, config, cancel, send, add) -> Assis
         system_prompt = await _maybe_await(system_prompt())
     llm_msgs = ai.transform_messages(config.convert_to_llm(config.transform_context(view)))
     if config.images and config.model.vision:  # last, after any tool results, so the request stays valid
-        llm_msgs.append(UserMessage(f"[Pictures: {', '.join(n for n, _ in config.images)}. Shown in this step only; "
-                                    "read the file again to look again]", images=[u for _, u in config.images]))
+        shown, left, room = [], [], MAX_REQUEST_IMAGE_BYTES  # one request carries at most this much picture data
+        for n, u in config.images:
+            (shown if len(u) <= room else left).append((n, u))
+            room -= len(u) if len(u) <= room else 0
+        more = f" Not shown (over {MAX_REQUEST_IMAGE_BYTES // 1_000_000} MB of pictures in one step): {', '.join(n for n, _ in left)}; read them in a later step." if left else ""
+        if shown:
+            llm_msgs.append(UserMessage(f"[Pictures: {', '.join(n for n, _ in shown)}. Shown in this step only; "
+                                        f"read the file again to look again.{more}]", images=[u for _, u in shown]))
     config.images.clear()  # a picture is sent once (in place: tools hold this list); later calls see only the text
     msg = partial = None
     opts = await api_key_opts(config.get_api_key, config.model)
