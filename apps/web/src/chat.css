@@ -9,7 +9,6 @@
 .chat > header .title { font-size: var(--fs-md); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat > header .badge { flex: none; }
 .chat > header .conn { font-size: var(--fs-xs); color: var(--warn); white-space: nowrap; }
-.chat > header .spend { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hbtn {
   display: inline-flex; align-items: center; gap: 6px; border-color: transparent; background: transparent;
   padding: 6px var(--sp-2); border-radius: var(--radius-sm); font-size: var(--fs-sm); color: var(--text);
@@ -52,7 +51,7 @@
 .msg.user:not(:first-child) { margin-top: var(--sp-3); }  /* a new turn starts a little further down */
 .msg.user.failed { opacity: 1; outline: 1px solid var(--err); }
 .msg-status { display: block; font-size: var(--fs-xs); opacity: 0.9; margin-top: 2px; text-align: right; }
-.msg.assistant { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; position: relative; }
+.msg.assistant { display: flex; flex-direction: column; gap: 20px;  /* one gap between the parts of an answer (block, text, cards); e2e/spacing.spec.ts */ min-width: 0; position: relative; }
 /* hover-only actions float in the gap below the answer instead of taking a row of space (that made gaps uneven) */
 .msg-actions:not(.last) { position: absolute; left: 0; bottom: calc(-1 * var(--sp-5) - 6px); }
 @media (hover: none) { .msg-actions:not(.last) { position: static; } }
@@ -78,7 +77,6 @@
 .md th { background: var(--code); font-weight: 600; }
 .md tr:nth-child(even) td { background: color-mix(in srgb, var(--code) 50%, transparent); }
 .md img { max-width: 100%; height: auto; }
-.streaming .md > :last-child::after { content: "▍"; color: var(--accent); animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
 .code-block { position: relative; }
@@ -94,18 +92,11 @@
 .msg-actions { display: flex; gap: var(--sp-1); margin-top: calc(-1 * var(--sp-1)); opacity: 0; transition: opacity .15s; }
 .msg.assistant:hover .msg-actions, .msg.assistant:focus-within .msg-actions, .msg-actions.last { opacity: 1; }
 
-.thinking { color: var(--muted); font-size: var(--fs-sm); }
-.thinking summary {
-  display: inline-flex; align-items: center; gap: var(--sp-1); cursor: pointer; list-style: none;
-  border-radius: var(--radius-sm); padding: 2px var(--sp-1) 2px 0;
-}
-.thinking summary::-webkit-details-marker, .tool summary::-webkit-details-marker { display: none; }
-.thinking summary:hover { color: var(--text); }
-.thinking.live .think-label { animation: run-pulse 1.6s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .thinking.live .think-label { animation: none; } }
-.thinking > div {
-  white-space: pre-wrap; margin-top: var(--sp-1); padding-left: var(--sp-3); border-left: 2px solid var(--border);
-}
+/* ---- what the agent thought, one step at a time: rows like the tool rows ---- */
+.thinking { color: var(--muted); font-size: 14px; display: flex; flex-direction: column; }
+.think-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; min-width: 0; line-height: 1.45; }
+.think-text { min-width: 0; }
+.tool summary::-webkit-details-marker { display: none; }
 .chev { flex: none; transition: transform .15s; }
 details[open] > summary .chev { transform: rotate(90deg); }
 
@@ -120,14 +111,18 @@ details[open] > summary .chev { transform: rotate(90deg); }
 /* ---- tool steps ---- */
 .tool { font-size: var(--fs-sm); }
 /* the row hugs its label so the chevron sits right next to it (not at the far edge) */
-.tool summary {
+.tool summary, .work-head {
   display: flex; width: fit-content; max-width: calc(100% + 2 * var(--sp-2)); align-items: center; gap: var(--sp-2); cursor: pointer; list-style: none;
   padding: var(--sp-1) var(--sp-2); margin: 0 calc(-1 * var(--sp-2)); border-radius: var(--radius-sm);
 }
-.tool summary:hover { background: var(--hover); }
-.tool-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); }
+.tool summary:hover, .work-head:hover { background: var(--hover); }
+.work-head { border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.work-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.work-head[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.tool-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.work .tool-label { color: var(--muted); }  /* the block is secondary to the answer; --muted is set for both themes */
 .tool .chev { color: var(--muted); }
-.tool-body { margin: var(--sp-1) 0 0 7px; padding-left: var(--sp-4); border-left: 2px solid var(--border); }
+.tool-body { margin: var(--sp-1) 0 0; }  /* flush with its row: no indent, no rule */
 .tool-body pre { margin: var(--sp-2) 0; font-size: var(--fs-xs); }
 .tool-body p { margin: var(--sp-1) 0; }
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
@@ -201,7 +196,7 @@ details[open] > summary .chev { transform: rotate(90deg); }
 }
 
 /* ---- files the agent handed over (present_files): compact chips that wrap, so six files take two lines ---- */
-.deliverables { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; margin: var(--sp-2) 0; }
+.deliverables { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; margin: 4px 0 6px; }  /* text has line spacing and the block title padding, the cards have neither: these margins even the visible gaps (e2e/spacing.spec.ts) */
 .deliverable { display: flex; align-items: center; min-width: 0; height: 44px; border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--text) 6%, var(--bg)); transition: background-color .15s; }
 .deliverable:hover { background: color-mix(in srgb, var(--text) 10%, var(--bg)); }
@@ -253,7 +248,6 @@ details[open] > summary .chev { transform: rotate(90deg); }
 
 @media (max-width: 767px) {
   .chat > header { padding: var(--sp-1) var(--sp-2); gap: var(--sp-1); }
-  .chat > header .spend { display: none; }
   .thread { padding: var(--sp-4) var(--sp-3) calc(var(--sp-6) + 40px); gap: var(--sp-4); }
   .composer { padding: 0 var(--sp-3) var(--sp-3); }
   .msg.user { max-width: 90%; }
@@ -261,14 +255,14 @@ details[open] > summary .chev { transform: rotate(90deg); }
 }
 
 @media (pointer: coarse) {
-  .tool summary, .thinking summary { min-height: 44px; }
+  .tool summary { min-height: 44px; }
   .msg-actions { opacity: 1; }
   .icon-btn, .hbtn, .composer .round, .to-bottom { min-width: 44px; min-height: 44px; }
   .menu button, .model-btn, .model-menu li { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .streaming .md > :last-child::after, .dot.running { animation: none; }
+  .dot.running { animation: none; }
   .chev, .msg-actions { transition: none; }
 }
 
@@ -341,14 +335,15 @@ details[open] > summary .chev { transform: rotate(90deg); }
 .tool-code { font-size: 0.92em; padding: 1px 6px; border-radius: 4px; background: var(--code); }
 /* tool status: a spinner while running, then a check or a cross (clearer than a 8px dot) */
 .tstat { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; font-size: 11px; font-weight: 700; }
-.tstat.done { color: var(--ok); }
-.tstat.error { color: var(--err); }
+.tstat.done { display: none; }  /* done is the normal case: no mark; only running, waiting and failed get one */
+.tstat.error { display: none; }  /* a failed call says so in words (its red line, "1 failed"), not with a mark */
 .tstat.approval { color: var(--warn); border: 1.5px solid currentColor; border-radius: 50%; width: 15px; height: 15px; }
 .tstat.running { border: 2px solid var(--border); border-top-color: var(--muted); border-radius: 50%; width: 13px; height: 13px; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .tstat.running { animation: none; } }
 /* a folded run of tool calls; open it to see each one */
 .tool-group-body { margin: var(--sp-1) 0 0 7px; padding-left: var(--sp-3); border-left: 2px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+.tool-group-body .tool-group-body { margin-left: 0; padding-left: 0; border-left: 0; }  /* parallel calls inside a block: flush, no second rule */
 .msg-actions .stopped { align-self: center; margin-right: var(--sp-1); font-size: var(--fs-xs); color: var(--muted); }
 
 /* ---- file preview panel ---- */
@@ -481,8 +476,6 @@ details[open] > summary .chev { transform: rotate(90deg); }
 .model-btn .effort-tag { font-weight: 400; color: var(--muted); }
 
 /* calls that ran at the same time: one box */
-.tool-parallel { border-left: 2px solid var(--border); padding-left: 8px; margin: 4px 0; }
-.tool-parallel-label { display: block; margin: 2px 0; }
 
 /* ```images block in an answer: a strip of pictures with captions, in the flow of the text */
 .md .image-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 10px 0 14px; }
@@ -547,3 +540,11 @@ details[open] > summary .chev { transform: rotate(90deg); }
 /* dark: the format colours are dark brand hues, so lift the label toward the text colour */
 [data-theme="dark"] .deliverable-thumb { background: color-mix(in srgb, var(--kind) 30%, var(--bg)); }
 [data-theme="dark"] .deliverable-ext { color: color-mix(in srgb, var(--kind) 45%, var(--text)); }
+
+/* running rows, the running block title and the live summary line: no spinner; the label fades in and out */
+.tool.running > summary .tstat, .tool-group-body .tstat.running, .work-head .tstat.running { display: none; }
+.tool.running > summary .tool-label, .thinking.live .think-label, .tool-group-body summary:has(.tstat.running) .tool-label,
+.tool-group-body .draft-row .tool-label, .work-head:has(.tstat.running) .tool-label { animation: run-pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .tool.running > summary .tool-label, .thinking.live .think-label, .tool-group-body summary:has(.tstat.running) .tool-label, .tool-group-body .draft-row .tool-label, .work-head:has(.tstat.running) .tool-label { animation: none; }
+}

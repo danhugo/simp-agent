@@ -11,7 +11,7 @@ import { canContinue, type ChatState } from "./state";
 import { Mascot3D, type Mood } from "./Mascot3D";
 import { IdleSimp } from "./IdleSimp";
 import { Md, smoothShown, SmoothMd } from "./Markdown";
-import { Approval, parallelBatches, ToolGroup } from "./Tools";
+import { Approval, parallelBatches, Work, type Step } from "./Tools";
 
 interface Props {
   sid: string;
@@ -137,41 +137,39 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
     { key: "files", label: "Files", icon: <IconFolder size={16} />, title: "Show files", pressed: filesOpen, onClick: onToggleFiles },
   ];
 
-  // One "Thinking" per turn (everything between two user messages), not one per model call:
-  // the turn's first assistant message shows all its thoughts, the later ones none.
-  const turnOf = new Map<number, number>(), thoughts = new Map<number, string[]>();
-  let turn = 0;
-  for (const it of state.items) {
-    if (it.kind === "user") turn = it.seq;
-    else if (it.kind === "assistant") {
-      if (!thoughts.has(turn)) { thoughts.set(turn, []); turnOf.set(it.seq, turn); }
-      if (it.msg.thinking.trim()) thoughts.get(turn)!.push(it.msg.thinking);
-    }
-  }
-  const liveTurnHasItems = thoughts.has(turn);
   // Tool calls in a row (across the model's steps, until it writes text again) form one group,
   // so 20 page opens are one line ("Searched the web 2 times, opened 18 pages") instead of 20.
-  const groupCalls = new Map<number, ToolCall[]>(), absorbed = new Set<number>();
+  const groupSteps = new Map<number, Step[]>(), absorbed = new Set<number>(), movedThoughts = new Set<number>(), ownerOf = new Map<number, number>();
   const batches = parallelBatches(state.items.flatMap((it) => it.kind === "assistant" ? [it.msg.tool_calls] : []),
     new Set(state.parallelTools));
   let owner: number | null = null;
   for (const it of state.items) {
     if (it.kind !== "assistant") { owner = null; continue; }
-    const calls = it.msg.tool_calls;
-    if (owner !== null && !it.msg.text && !it.msg.error) { groupCalls.get(owner)!.push(...calls); absorbed.add(it.seq); }
-    else { groupCalls.set(it.seq, [...calls]); owner = calls.length ? it.seq : null; }
+    const calls = it.msg.tool_calls.filter((c) => !HIDDEN_TOOL.test(c.name));  // memory: the agent's own notes, not shown
+    if (owner !== null && !it.msg.text && !it.msg.error) {
+      groupSteps.get(owner)!.push({ lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls }); absorbed.add(it.seq); ownerOf.set(it.seq, owner);
+    } else {
+      // it writes text: its thoughts came right after the block above (its tools' results), so they close that block;
+      // with no block above, or no text, they open its own block
+      const into = it.msg.text && owner !== null ? owner : null;
+      if (into !== null) { groupSteps.get(into)!.push({ lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls: [] }); movedThoughts.add(it.seq); }
+      groupSteps.set(it.seq, [it.msg.text ? { raw: "", calls } : { lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls }]);
+      owner = it.msg.tool_calls.length ? it.seq : null;  // hidden (memory) calls still keep the stretch going
+    }
   }
+  // still working on that stretch: the step thinking right now joins its block (not a loose line under it)
+  const liveOwner = busy ? owner : null;
+  const thinkingNow = busy && !!f.thinking && !f.text;
+  const summarized = Object.keys(state.thoughts).length > 0;
+  const drafts = f.drafts ?? [];
+  // tool calls still being written: with no text yet they continue the block above; after text, a block of their own
+  const draftsInBlock = liveOwner !== null && !f.text && drafts.length > 0;
+  const liveInBlock = liveOwner !== null && (!!f.thinking || draftsInBlock);
+  if (liveInBlock) groupSteps.get(liveOwner)!.push({ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: busy && !f.text, drafts: draftsInBlock ? drafts : [] });  // once it writes text, the block above is done
   // the latest answer gets its actions shown (not only on hover), plus "try again" with the last question
   const lastUserItem = [...state.items].reverse().find((i) => i.kind === "user");
   const lastUser = lastUserItem?.kind === "user" ? lastUserItem.text : "";
   const lastAnswer = [...state.items].reverse().find((i) => i.kind === "assistant")?.seq;
-  if (f.thinking.trim()) (thoughts.get(turn) ?? (thoughts.set(turn, []), thoughts.get(turn)!)).push(f.thinking);
-  const thinkingNow = busy && !!f.thinking && !f.text;
-  const thinkMs = useThinkTime(`${sid}:${turn}`, thinkingNow);
-  const turnThinking = (t: number, live: boolean) => {
-    const all = thoughts.get(t) ?? [];
-    return all.length > 0 && <Thinking text={all.join("\n\n")} live={live && thinkingNow} ms={thinkMs(t === turn ? `${sid}:${turn}` : `${sid}:${t}`)} />;
-  };
 
   return (
     <main className="chat">
@@ -181,7 +179,6 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
         <Badge state={state.runState} />
         {conn !== "live" && <span className={`conn ${conn}`} role="status">{conn === "reconnecting" ? "reconnecting…" : "connecting…"}</span>}
         {spend?.paused && <span className="pill warn small">Paused</span>}
-        {spend && <span className="spend">${spend.today_usd.toFixed(2)} today</span>}
         <span className="spacer" />
         <MoreMenu actions={actions} />
       </header>
@@ -195,13 +192,15 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
               : absorbed.has(it.seq) ? null  // its tool calls are shown in the group above
               : (
                 <div key={it.seq} className="msg assistant">
-                  {turnOf.has(it.seq) && turnThinking(turnOf.get(it.seq)!, turnOf.get(it.seq) === turn)}
+                  {!movedThoughts.has(it.seq) && (it.msg.text || !groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live || (st.lines?.length && it.msg.tool_calls.length)))
+                    && (state.thoughts[it.msg.msg_id]?.length || (it.msg.thinking.trim() && !summarized))
+                    && <Work steps={[{ lines: state.thoughts[it.msg.msg_id], raw: it.msg.thinking, calls: [] }]} live={false} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
                   {it.msg.text && (smoothShown.has(it.msg.msg_id)  // was being written just now: let the rest out evenly
                     ? <SmoothMd id={it.msg.msg_id} text={it.msg.text} done images={it.msg.images ?? {}} />
                     : <Md text={it.msg.text} images={it.msg.images ?? {}} />)}
                   {it.msg.error && it.msg.error !== "aborted" && <div className="notice error">{it.msg.error}</div>}
-                  {(groupCalls.get(it.seq)?.length ?? 0) > 0 &&
-                    <ToolGroup calls={groupCalls.get(it.seq)!} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
+                  {groupSteps.get(it.seq)?.some((st) => st.calls.length || st.live || (st.lines?.length && it.msg.tool_calls.length)) &&
+                    <Work steps={groupSteps.get(it.seq)!} live={it.seq === liveOwner && !f.text} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
                   {/* copy only the answer, not an in-between step that called tools (its button landed under the tool) */}
                   {((it.msg.text && it.msg.tool_calls.length === 0) || it.msg.error === "aborted") && (
                     <div className={`msg-actions ${it.seq === lastAnswer || it.msg.error === "aborted" ? "last" : ""}`}>
@@ -218,10 +217,11 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
               ))}
             {/* aria-live off + aria-busy: don't announce every streamed token; the finished message is announced once */}
             {firstPrompt && !state.items.some((i) => i.kind === "user") && <UserMsg text={firstPrompt} sid={sid} onError={onError} plain />}
-            {(f.text || (f.thinking && !liveTurnHasItems)) && (
+            {(!!f.text || ((!!f.thinking || drafts.length > 0) && !liveInBlock)) && (
               <div className="msg assistant streaming" aria-live="off" aria-busy="true">
-                {!liveTurnHasItems && turnThinking(turn, true)}
+                {!liveInBlock && (f.thinking || (!f.text && drafts.length > 0)) && <Work steps={[{ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: busy, drafts: f.text ? [] : drafts }]} live={busy} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
                 {f.text && <SmoothMd id={f.msg_id ?? "live"} text={f.text} />}
+                {f.text && drafts.length > 0 && <Work steps={[{ raw: "", calls: [], live: busy, drafts }]} live={busy} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
               </div>
             )}
             {busy || (!!firstPrompt && !state.items.some((i) => i.kind === "user")) ? <RunStatus sid={sid} started={state.runStarted} asking={state.runState === "waiting_approval"} />
@@ -298,26 +298,8 @@ function MoreMenu({ actions }: { actions: Action[] }) {
   );
 }
 
-/** "Thinking…" while the model thinks, then "Thought for 4s" (or "Thoughts" when the time isn't known, e.g. after a reload). */
-function Thinking({ text, live = false, ms }: { text: string; live?: boolean; ms?: number }) {
-  const label = live ? "Thinking…" : ms && ms >= 1000 ? `Thought for ${fmtDuration(ms)}` : "Thoughts";
-  return (
-    <details className={`thinking ${live ? "live" : ""}`}>
-      <summary><IconChevron size={16} className="chev" /><span className="think-label">{label}</span></summary>
-      <div>{text}</div>
-    </details>
-  );
-}
-
-// Time spent thinking per turn, measured in this tab (it adds up over the turn's model calls).
-const thinkTimes = new Map<string, { ms: number; since?: number }>();
-function useThinkTime(key: string, thinking: boolean) {
-  const now = useNow(thinking);
-  let t = thinkTimes.get(key);
-  if (thinking) { if (!t) thinkTimes.set(key, (t = { ms: 0 })); if (t.since === undefined) t.since = now; }
-  else if (t?.since !== undefined) { t.ms += now - t.since; t.since = undefined; }
-  return (k: string) => { const x = thinkTimes.get(k); return x ? x.ms + (x.since !== undefined ? now - x.since : 0) : undefined; };
-}
+/** Tools the chat never shows: the agent reading and writing its own memory is bookkeeping, not work for the user. */
+const HIDDEN_TOOL = /^memory_/;
 
 export type Send = (c: Parameters<typeof api.command>[1]) => void;
 

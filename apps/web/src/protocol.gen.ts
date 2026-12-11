@@ -16,9 +16,11 @@ export interface Protocol {
     | Compaction
     | Notice
     | SessionTitle
+    | ThoughtSummary
     | TextDelta
     | ThinkingDelta
     | ToolOutput
+    | ToolDraftUpdate
     | Snapshot;
   command: Prompt | Steer | FollowUp | Abort | Approve | Compact | Continue;
   session: SessionInfo;
@@ -164,6 +166,18 @@ export interface SessionTitle {
   title: string;
 }
 /**
+ * A short line about what the agent is thinking in step msg_id (a small model reads its reasoning). UI only.
+ *
+ * This interface was referenced by `Protocol`'s JSON-Schema
+ * via the `definition` "ThoughtSummary".
+ */
+export interface ThoughtSummary {
+  type: "thought_summary";
+  seq: number;
+  msg_id: string;
+  text: string;
+}
+/**
  * This interface was referenced by `Protocol`'s JSON-Schema
  * via the `definition` "TextDelta".
  */
@@ -195,6 +209,27 @@ export interface ToolOutput {
 }
 /**
  * This interface was referenced by `Protocol`'s JSON-Schema
+ * via the `definition` "ToolDraftUpdate".
+ */
+export interface ToolDraftUpdate {
+  type: "tool_draft";
+  msg_id: string;
+  index: number;
+  draft: ToolDraft;
+}
+/**
+ * A tool call the model is still writing: its name, the path once its arguments name one, how much is written.
+ *
+ * This interface was referenced by `Protocol`'s JSON-Schema
+ * via the `definition` "ToolDraft".
+ */
+export interface ToolDraft {
+  name: string;
+  path: string;
+  chars: number;
+}
+/**
+ * This interface was referenced by `Protocol`'s JSON-Schema
  * via the `definition` "Snapshot".
  */
 export interface Snapshot {
@@ -220,6 +255,7 @@ export interface InFlight {
   tool_outputs: {
     [k: string]: string;
   };
+  drafts: ToolDraft[];
 }
 /**
  * This interface was referenced by `Protocol`'s JSON-Schema

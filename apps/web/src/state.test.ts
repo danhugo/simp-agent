@@ -40,7 +40,7 @@ describe("snapshot apply", () => {
     const s = run([
       { type: "user_message", seq: 1, text: "hi" },
       { type: "snapshot", parallel_tools: [], first_seq: 0, run_started: null, server_now: 0, last_seq: 1, run_state: "running", pending_approval: null, title: "",
-        in_flight: { msg_id: "m1", thinking: "t", text: "Let me look", tool_outputs: { c1: "out" } } },
+        in_flight: { msg_id: "m1", thinking: "t", text: "Let me look", tool_outputs: { c1: "out" }, drafts: [] } },
       td(8, "look"), // stale, already in the snapshot
       td(11, " here"),
     ], before);
@@ -52,7 +52,7 @@ describe("snapshot apply", () => {
 
   it("restores a pending approval after reload", () => {
     const s = run([{ type: "snapshot", parallel_tools: [], first_seq: 0, run_started: null, server_now: 0, last_seq: 5, run_state: "waiting_approval", title: "", in_flight:
-      { msg_id: null, thinking: "", text: "", tool_outputs: {} },
+      { msg_id: null, thinking: "", text: "", tool_outputs: {}, drafts: [] },
       pending_approval: { call_id: "call_1", tool: "bash", args: { command: "ls" } } }]);
     expect(s.pending?.call_id).toBe("call_1");
     expect(s.lastSeq).toBe(5);
@@ -64,7 +64,7 @@ describe("snapshot apply", () => {
 
 describe("title, continue", () => {
   const snap = (title: string): ServerEvent => ({ type: "snapshot", parallel_tools: [], first_seq: 0, run_started: null, server_now: 0, last_seq: 0, run_state: "idle",
-    pending_approval: null, title, in_flight: { msg_id: null, thinking: "", text: "", tool_outputs: {} } });
+    pending_approval: null, title, in_flight: { msg_id: null, thinking: "", text: "", tool_outputs: {}, drafts: [] } });
 
   it("takes title from the snapshot, then live events", () => {
     let s = run([snap("Old")]);
@@ -87,7 +87,7 @@ describe("run timer", () => {
   it("keeps the server's run start (on this clock), so a remount keeps counting", () => {
     const now = Date.now();
     const s = run([{ type: "snapshot", parallel_tools: [], first_seq: 0, run_started: (now - 90_000 - 5_000) / 1000, server_now: (now - 5_000) / 1000, last_seq: 1,
-      run_state: "running", pending_approval: null, title: "", in_flight: { msg_id: null, thinking: "", text: "", tool_outputs: {} } }]);
+      run_state: "running", pending_approval: null, title: "", in_flight: { msg_id: null, thinking: "", text: "", tool_outputs: {}, drafts: [] } }]);
     expect(Math.round((now - s.runStarted!) / 1000)).toBe(90);  // the server clock is 5 s behind: lined up
     expect(run([{ type: "run_state", seq: 2, state: "idle", started: null }]).runStarted).toBeNull();
   });
@@ -103,5 +103,26 @@ describe("older pages", () => {
     ] as ServerEvent[], 0);
     expect(s.items.map((i) => i.kind === "user" && i.text)).toEqual(["old", "new"]);
     expect([s.firstSeq, s.lastSeq]).toEqual([0, 3]);
+  });
+});
+
+describe("thought_summary", () => {
+  it("keeps lines per step, in order, and skips repeats", () => {
+    let s = initialState();
+    s = reduce(s, { type: "thought_summary", seq: 1, msg_id: "a", text: "Checking dates" });
+    s = reduce(s, { type: "thought_summary", seq: 2, msg_id: "a", text: "Planning slides" });
+    s = reduce(s, { type: "thought_summary", seq: 2, msg_id: "a", text: "dup" });
+    s = reduce(s, { type: "thought_summary", seq: 3, msg_id: "b", text: "Fixing overflow" });
+    expect(s.thoughts).toEqual({ a: ["Checking dates", "Planning slides"], b: ["Fixing overflow"] });
+  });
+});
+
+describe("tool_draft", () => {
+  it("shows a tool call while the model writes it", () => {
+    let s = initialState();
+    s = reduce(s, { type: "tool_draft", msg_id: "m", index: 0, draft: { name: "write", path: "", chars: 0 } });
+    s = reduce(s, { type: "tool_draft", msg_id: "m", index: 0, draft: { name: "write", path: "/work/tet.jsx", chars: 3200 } });
+    expect(s.inFlight.msg_id).toBe("m");
+    expect(s.inFlight.drafts).toEqual([{ name: "write", path: "/work/tet.jsx", chars: 3200 }]);
   });
 });

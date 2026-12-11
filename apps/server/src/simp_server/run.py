@@ -8,6 +8,7 @@ import functools
 import hashlib
 import logging
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -32,10 +33,12 @@ from .user_skills import UserSkills
 from .sandboxes.toolset import DECK_DIR, OFFICE_REFERENCE_DOCX
 from .connections import Connections, UserMcp, providers
 from . import web_tools
+from .thoughts import ThoughtSummarizer
 from .web_tools import Web
 from .prompts import DIAGRAM_HINT, EXTRACT_PROMPT, MAX_QUEUED, PREVIEW_HINT, QUEUE_MAX, TITLE_PROMPT
 from .preview import UserEdits, image_link
 
+_PATH_ARG = re.compile(r'"(?:path|file|file_path)"\s*:\s*"([^"]{1,300})"')
 log = logging.getLogger("simp_server")
 
 
@@ -70,6 +73,7 @@ class Run:
         self.seq = entries[-1]["seq"] if entries else 0
         self.inflight, self.pending, self.answer = p.InFlight(), None, None
         self.subs, self.task, self.title_task = set(), None, None
+        self.thoughts: ThoughtSummarizer | None = None
         self.decisions: dict[str, str] = dict()  # call_id -> approval decision, for the MCP audit log
         profiles = mgr.settings["profiles"]  # a profile removed from settings falls back to the default one
         self.profile = profiles.get(row["profile"]) or profiles[mgr.settings["default_profile"]]
@@ -219,8 +223,32 @@ class Run:
                 for q in web_tools.image_queries(f.text, finished_lines=True):
                     if q not in self.image_tasks:
                         self.image_tasks[q] = web_tools.search_images(q, self.mgr.keys.get("TAVILY_API_KEY"))
+            if kind == "thinking" and delta and self.mgr.settings.get("thought_summary", True):
+                if self.thoughts is None:
+                    self.thoughts = ThoughtSummarizer(self, self._request())
+                self.thoughts.feed(f.msg_id, delta)
+            elif kind == "text" and self.thoughts:
+                self.thoughts.end(f.msg_id)
             cls = p.TextDelta if kind == "text" else p.ThinkingDelta
             self._send(cls(msg_id=f.msg_id, offset=off, delta=delta).model_dump())
+        elif t == "message_update" and e["event"]["type"] in ("toolcall_start", "toolcall_delta") and f.msg_id:
+            # the model is writing a tool call (a whole file for write): show the row now, not when it is done
+            ev = e["event"]
+            if ev["type"] == "toolcall_start":
+                f.drafts.append(p.ToolDraft(name=ev.get("name") or ""))
+                self.draft_args, self.draft_sent = "", 0
+            elif f.drafts:
+                self.draft_args += ev.get("delta") or ""
+                d = f.drafts[-1]
+                d.chars = len(self.draft_args)
+                if not d.path and (m := _PATH_ARG.search(self.draft_args)):
+                    d.path = m.group(1)
+                elif d.chars - self.draft_sent < 1500:  # a nudge per ~1.5 KB written is enough
+                    return
+            else:
+                return
+            self.draft_sent = f.drafts[-1].chars
+            self._send(p.ToolDraftUpdate(msg_id=f.msg_id, index=len(f.drafts) - 1, draft=f.drafts[-1]).model_dump())
         elif t == "tool_execution_update":
             cid, old = e["call"].id, f.tool_outputs.get(e["call"].id, "")
             f.tool_outputs[cid] = old + e["text"]
@@ -247,6 +275,8 @@ class Run:
                 await self.durable(p.UserMessage, text=m.content)
         elif m.role == "assistant":
             self.inflight = p.InFlight(tool_outputs=f.tool_outputs)
+            if self.thoughts and f.msg_id:
+                self.thoughts.end(f.msg_id)
             u = {"input": m.usage.get("input", 0), "output": m.usage.get("output", 0)}
             images = await web_tools.resolve_images(m.text(), self.mgr.keys.get("TAVILY_API_KEY"),
                                                     lambda x: image_link(self.mgr.image_key, x),
@@ -298,7 +328,18 @@ class Run:
         if call.name in self.mcp.names:  # only MCP calls are audited (and pop it), so the dict stays small
             self.decisions[call.id] = decision
 
-    async def small_call(self, system: str, text: str, max_tokens: int = 2000, images: list = ()) -> str:
+    def _request(self) -> str:
+        """What the user asked last (for the thought summaries): the newest user message the chat shows."""
+        for m in reversed(self.session.messages):
+            if m.role == "user" and not getattr(m, "meta", False) and isinstance(m.content, str):
+                return m.content
+        return ""
+
+    async def on_thought(self, msg_id: str, text: str) -> None:
+        await self.durable(p.ThoughtSummary, msg_id=msg_id, text=text)
+
+    async def small_call(self, system: str, text: str, max_tokens: int = 2000, images: list = (), messages: list | None = None,
+                         whole: bool = False) -> str:
         """One cheap side call (title, web_fetch extract): the title_profile model with reasoning off, else the chat
         model at low effort. Budget-guarded and recorded as usage. Raises on failure."""
         # title_profile (e.g. deepseek over openrouter): a model that can turn reasoning off, so "none".
@@ -312,7 +353,7 @@ class Run:
             raise RuntimeError("no model here can view images")
         model = dataclasses.replace(base, max_tokens=max_tokens, compat={**base.compat, "reasoning_effort": effort})
         msg = None
-        async for ev in self.guarded_stream(model, Context(system, [UserMessage(text, images=list(images))], []),
+        async for ev in self.guarded_stream(model, Context(system, messages or [UserMessage(text, images=list(images))], []),
                                             **await api_key_opts(self.mgr.api_key_for(model), model)):
             if ev["type"] in ("done", "error"):
                 msg = ev["message"]
@@ -320,8 +361,12 @@ class Run:
             raise RuntimeError(msg.error if msg else "no response")
         u = {"input": msg.usage.get("input", 0), "output": msg.usage.get("output", 0)}
         await self.mgr.store.add_usage(self.user_id, self.sid, model.id, **u, cost=budget.cost(pr or self.profile, u))
+        log.info("small call: input=%d cached=%d output=%d", u["input"], msg.usage.get("cached", 0), u["output"],
+                 extra={"session": self.sid})
         if not msg.text().strip():
             raise RuntimeError(f"empty reply (stop_reason={msg.stop_reason}, usage={u})")
+        if whole and msg.stop_reason == "length":  # cut off mid-sentence: better nothing than "…bảng màu: đ"
+            raise RuntimeError(f"reply cut off at max_tokens (usage={u})")
         return msg.text()
 
     async def extract(self, question: str, page: str) -> str:  # web_fetch(prompt=...): read the page, answer only that
@@ -401,6 +446,9 @@ class Run:
             await fn()
         except Exception as e:
             await self.durable(p.Notice, level="error", text=f"{type(e).__name__}: {e}")
+        if self.thoughts:  # the run's thinking is over: its last lines, then the summarizer goes
+            t, self.thoughts = self.thoughts, None
+            await t.close(wait=0 if self.state == "aborting" else 8.0)
         self.inflight = p.InFlight()
         agent = self.session.agent
         if self.state == "aborting":

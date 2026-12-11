@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { presentedFiles, toolLabel, writtenFile } from "./Tools";
+import { parallelLabel, presentedFiles, toolLabel, writtenFile } from "./Tools";
 
 const call = (name: string, args: Record<string, unknown>) => ({ id: "c1", name, arguments: args });
 const ok = { is_error: false }, err = { is_error: true };
@@ -48,5 +48,14 @@ describe("presentedFiles: present_files result -> cards", () => {
   it("anything else: none", () => {
     expect(presentedFiles("Not shown: gone")).toEqual([]);
     expect(presentedFiles(JSON.stringify({ cards: [] }))).toEqual([]);
+  });
+});
+
+describe("parallelLabel", () => {
+  it("counts what ran side by side, by kind", () => {
+    const c = (name: string) => ({ id: name + Math.random(), name, arguments: {} });
+    expect(parallelLabel([c("web_search"), c("web_search")])).toBe("2 searches");
+    expect(parallelLabel([c("web_search"), c("bash"), c("bash"), c("bash")])).toBe("1 search, 3 bash");
+    expect(parallelLabel([c("read"), c("web_fetch")])).toBe("1 read, 1 page");
   });
 });
