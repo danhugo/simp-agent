@@ -8,6 +8,7 @@ import functools
 import hashlib
 import logging
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -37,6 +38,7 @@ from .web_tools import Web
 from .prompts import DIAGRAM_HINT, EXTRACT_PROMPT, MAX_QUEUED, PREVIEW_HINT, QUEUE_MAX, TITLE_PROMPT
 from .preview import UserEdits, image_link
 
+_PATH_ARG = re.compile(r'"(?:path|file|file_path)"\s*:\s*"([^"]{1,300})"')
 log = logging.getLogger("simp_server")
 
 
@@ -229,6 +231,24 @@ class Run:
                 self.thoughts.end(f.msg_id)
             cls = p.TextDelta if kind == "text" else p.ThinkingDelta
             self._send(cls(msg_id=f.msg_id, offset=off, delta=delta).model_dump())
+        elif t == "message_update" and e["event"]["type"] in ("toolcall_start", "toolcall_delta") and f.msg_id:
+            # the model is writing a tool call (a whole file for write): show the row now, not when it is done
+            ev = e["event"]
+            if ev["type"] == "toolcall_start":
+                f.drafts.append(p.ToolDraft(name=ev.get("name") or ""))
+                self.draft_args, self.draft_sent = "", 0
+            elif f.drafts:
+                self.draft_args += ev.get("delta") or ""
+                d = f.drafts[-1]
+                d.chars = len(self.draft_args)
+                if not d.path and (m := _PATH_ARG.search(self.draft_args)):
+                    d.path = m.group(1)
+                elif d.chars - self.draft_sent < 1500:  # a nudge per ~1.5 KB written is enough
+                    return
+            else:
+                return
+            self.draft_sent = f.drafts[-1].chars
+            self._send(p.ToolDraftUpdate(msg_id=f.msg_id, index=len(f.drafts) - 1, draft=f.drafts[-1]).model_dump())
         elif t == "tool_execution_update":
             cid, old = e["call"].id, f.tool_outputs.get(e["call"].id, "")
             f.tool_outputs[cid] = old + e["text"]

@@ -161,8 +161,11 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
   const liveOwner = busy ? owner : null;
   const thinkingNow = busy && !!f.thinking && !f.text;
   const summarized = Object.keys(state.thoughts).length > 0;
-  const liveInBlock = liveOwner !== null && !!f.thinking;
-  if (liveInBlock) groupSteps.get(liveOwner)!.push({ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: thinkingNow });
+  const drafts = f.drafts ?? [];
+  // tool calls still being written: with no text yet they continue the block above; after text, a block of their own
+  const draftsInBlock = liveOwner !== null && !f.text && drafts.length > 0;
+  const liveInBlock = liveOwner !== null && (!!f.thinking || draftsInBlock);
+  if (liveInBlock) groupSteps.get(liveOwner)!.push({ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: busy, drafts: draftsInBlock ? drafts : [] });
   // the latest answer gets its actions shown (not only on hover), plus "try again" with the last question
   const lastUserItem = [...state.items].reverse().find((i) => i.kind === "user");
   const lastUser = lastUserItem?.kind === "user" ? lastUserItem.text : "";
@@ -215,10 +218,11 @@ export function Chat({ sid, created, state, conn, onError, onToggleFiles, filesO
               ))}
             {/* aria-live off + aria-busy: don't announce every streamed token; the finished message is announced once */}
             {firstPrompt && !state.items.some((i) => i.kind === "user") && <UserMsg text={firstPrompt} sid={sid} onError={onError} plain />}
-            {(f.text || (f.thinking && !liveInBlock)) && (
+            {(!!f.text || ((!!f.thinking || drafts.length > 0) && !liveInBlock)) && (
               <div className="msg assistant streaming" aria-live="off" aria-busy="true">
-                {!liveInBlock && f.thinking && <Work steps={[{ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: thinkingNow }]} live={thinkingNow} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
+                {!liveInBlock && (f.thinking || (!f.text && drafts.length > 0)) && <Work steps={[{ lines: f.msg_id ? state.thoughts[f.msg_id] : undefined, raw: f.thinking, calls: [], live: busy, drafts: f.text ? [] : drafts }]} live={busy} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
                 {f.text && <SmoothMd id={f.msg_id ?? "live"} text={f.text} />}
+                {f.text && drafts.length > 0 && <Work steps={[{ raw: "", calls: [], live: busy, drafts }]} live={busy} summarized={summarized} batches={batches} state={state} send={send} sid={sid} onOpenFile={onOpenFile} onPreviewFile={onPreviewFile} onError={onError} />}
               </div>
             )}
             {busy || (!!firstPrompt && !state.items.some((i) => i.kind === "user")) ? <RunStatus sid={sid} started={state.runStarted} asking={state.runState === "waiting_approval"} />

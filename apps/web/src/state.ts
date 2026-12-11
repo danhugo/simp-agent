@@ -30,7 +30,7 @@ export interface ChatState {
   thoughts: Record<string, string[]>;
 }
 
-const emptyInFlight = (): InFlight => ({ msg_id: null, thinking: "", text: "", tool_outputs: {} });
+const emptyInFlight = (): InFlight => ({ msg_id: null, thinking: "", text: "", tool_outputs: {}, drafts: [] });
 
 export const initialState = (): ChatState => ({
   lastSeq: 0, runState: "idle", items: [], inFlight: emptyInFlight(),
@@ -81,6 +81,13 @@ export function reduce(s: ChatState, ev: ServerEvent): ChatState {
       }
       const key = ev.type === "text_delta" ? "text" : "thinking";
       return { ...s, inFlight: { ...f, [key]: appendAt(f[key], ev.offset, ev.delta) } };
+    }
+    case "tool_draft": {  // a tool call the model is still writing
+      let f = s.inFlight;
+      if (f.msg_id !== ev.msg_id) f = { ...emptyInFlight(), msg_id: ev.msg_id };
+      const drafts = [...(f.drafts ?? [])];
+      drafts[ev.index] = ev.draft;
+      return { ...s, inFlight: { ...f, drafts } };
     }
     case "tool_output": {
       const cur = s.toolOutputs[ev.call_id] ?? "";

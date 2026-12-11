@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { IconCheck, IconChevron, IconClose, IconDownload, IconEye, IconFile, IconFolder } from "./icons";
 import type { PendingApproval, ToolCall } from "./protocol.gen";
+import type { ToolDraft } from "./protocol.gen";
 import type { ChatState } from "./state";
 import type { Send } from "./Chat";
 import { fmtDuration, useNow } from "./ui";
@@ -187,8 +188,22 @@ export function Thoughts({ lines = [], live = false }: { lines?: string[]; raw?:
   );
 }
 
+/** "Writing tet.jsx… 3.2 KB": a tool call still coming out of the model */
+export function draftLabel(d: ToolDraft): string {
+  const what = toolLabel({ id: "", name: d.name, arguments: d.path ? { path: d.path } : {} } as ToolCall, false);
+  return d.chars >= 1024 ? `${what} (${fmtSize(d.chars)})` : what;
+}
+function DraftRow({ d }: { d: ToolDraft }) {
+  return (
+    <div className="tool running draft-row">
+      <span className="tstat running" role="img" aria-label="being written" />
+      <span className="tool-label">{draftLabel(d)}</span>
+    </div>
+  );
+}
+
 /** One step of the work: what the agent thought (summary lines), then the tools it called. */
-export type Step = { lines?: string[]; raw: string; calls: ToolCall[]; live?: boolean };
+export type Step = { lines?: string[]; raw: string; calls: ToolCall[]; live?: boolean; drafts?: ToolDraft[] };
 
 /** A stretch of work between two bits of text: thoughts and tool rows in time order, in one block that opens and
  * closes. Open while it runs (or waits for you); closed to one line ("Searched the web, wrote 1 file") once done.
@@ -211,23 +226,25 @@ export function Work({ steps, live, summarized, batches, cardsHere = true, ...p 
     <Fragment key={i}>
       <Thoughts lines={s.lines} raw={s.raw} live={s.live} summarized={summarized} />
       {s.calls.length > 0 && <Rows calls={s.calls} batches={batches} {...p} />}
+      {s.drafts?.map((d, j) => <DraftRow key={`d${j}`} d={d} />)}
     </Fragment>
   ));
   const cardEls = cards.length ? <Cards calls={cards} {...p} /> : null;
-  const rows = inner.reduce((n, s) => n + s.calls.length + (s.lines?.length ? 1 : 0), 0);
+  const rows = inner.reduce((n, s) => n + s.calls.length + (s.drafts?.length ?? 0) + (s.lines?.length ? 1 : 0), 0);
   // a short stretch of tools alone shows as it is; anything with thoughts is always a block, from its first line on
   if (rows <= 2 && !live && !inner.some((st) => st.lines?.length || st.raw.trim())) return <>{body}{cardEls}</>;
   const finished = calls.filter((c) => p.state.results[c.id]);
   const failed = finished.filter((c) => p.state.results[c.id].is_error).length;
   // the title is the last thing that happened: a thought line says itself; a tool says what it is while it runs,
   // and once done the block says how many tools it used
-  const lastStep = [...inner].reverse().find((st) => st.calls.length || st.lines?.length);
+  const lastStep = [...inner].reverse().find((st) => st.calls.length || st.lines?.length || st.drafts?.length);
   if (!lastStep) return cardEls;  // only a thought whose line has not come yet: nothing to show
+  const lastDraft = lastStep?.drafts?.[lastStep.drafts.length - 1];
   const lastCall = lastStep?.calls[lastStep.calls.length - 1];
   const lastLine = lastStep?.lines?.slice(-1)[0];
   const status = live ? "running" : failed ? "error" : "done";
   const n = calls.length, used = `Used ${n} ${n === 1 ? "tool" : "tools"}${failed ? `, ${failed} failed` : ""}`;
-  const label = lastCall ? (live ? toolLabel(lastCall, !!p.state.results[lastCall.id]) : used)
+  const label = lastDraft ? draftLabel(lastDraft) : lastCall ? (live ? toolLabel(lastCall, !!p.state.results[lastCall.id]) : used)
     : lastLine ?? (n ? used : "Thought it through");
   const detail = finished.length ? groupSummary(finished) : undefined;  // "Searched the web, wrote 1 file…" on hover
   return (

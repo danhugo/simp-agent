@@ -149,6 +149,20 @@ class ThinkingDelta(_M):
     delta: str
 
 
+class ToolDraft(_M):
+    """A tool call the model is still writing: its name, the path once its arguments name one, how much is written."""
+    name: str
+    path: str = ""
+    chars: int = 0
+
+
+class ToolDraftUpdate(_M):
+    type: Literal["tool_draft"] = "tool_draft"
+    msg_id: str
+    index: int
+    draft: ToolDraft
+
+
 class ToolOutput(_M):
     type: Literal["tool_output"] = "tool_output"
     call_id: str
@@ -161,6 +175,7 @@ class InFlight(_M):
     thinking: str = ""
     text: str = ""
     tool_outputs: dict[str, str] = Field(default_factory=dict)
+    drafts: list[ToolDraft] = Field(default_factory=list)  # tool calls being written in this message
 
 
 class PendingApproval(_M):
@@ -185,7 +200,7 @@ class Snapshot(_M):
 DURABLE = (UserMessage, AssistantMessage, ToolResult, ApprovalRequest, ApprovalResolved, RunState, Compaction, Notice, SessionTitle)
 ServerEvent = Annotated[
     Union[UserMessage, AssistantMessage, ToolResult, ApprovalRequest, ApprovalResolved, RunState, Compaction, Notice,
-          SessionTitle, ThoughtSummary, TextDelta, ThinkingDelta, ToolOutput, Snapshot],
+          SessionTitle, ThoughtSummary, TextDelta, ThinkingDelta, ToolOutput, ToolDraftUpdate, Snapshot],
     Field(discriminator="type"),
 ]
 
