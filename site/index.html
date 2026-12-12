@@ -20,7 +20,7 @@
 <style>
 :root{
   --ground:#f5f5f5; --paper:#fff; --ink:#1f1f1f; --mute:#6b6b6b; --line:#e3e3e3;
-  --blush:#f08aa0; --violet:#8a68f2;
+  --blush:#f08aa0; --violet:#8a68f2; --accent:#6a48dc;
   --display:"Nunito",ui-rounded,system-ui,sans-serif;
   --text:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
 }
@@ -35,8 +35,8 @@ a{color:inherit}
 header{display:flex;align-items:center;justify-content:space-between;padding:22px 0}
 .brand{display:flex;align-items:center;gap:10px;font:800 22px var(--display);text-decoration:none}
 .brand img{width:30px;height:30px}
-.gh{font:700 15px var(--display);text-decoration:none;padding:8px 14px;border-radius:999px;border:1.5px solid var(--ink)}
-.gh:hover{background:var(--ink);color:var(--ground)}
+.gh{font:700 15px var(--display);text-decoration:none;padding:8px 14px;border-radius:999px;background:var(--ink);color:var(--paper)}
+.gh:hover{background:var(--accent)}
 
 /* hero: Simp is the page's one big thing */
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center;gap:40px;padding:56px 0 88px}
@@ -51,7 +51,8 @@ h1{font:900 clamp(40px,5.6vw,68px)/1.02 var(--display);letter-spacing:-.025em;ma
 .lede{margin:0 0 26px;color:var(--mute);font-size:19px;max-width:30em}
 .actions{display:flex;flex-wrap:wrap;gap:12px}
 .btn{font:800 16px var(--display);text-decoration:none;padding:12px 22px;border-radius:999px;background:var(--ink);color:var(--paper);border:0;cursor:pointer}
-.btn.alt{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.btn.alt{background:var(--accent)}
+.btn:hover{opacity:.88}
 
 /* films: one per row, the picture is the content */
 .film{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:40px;align-items:center;padding:40px 0}
