@@ -37,6 +37,8 @@ def classify(call, mcp_write: bool, available: str, net_blocked: bool = True) ->
         if net_blocked and NET.search(cmd):
             return "deny", NO_NET
         return "allow", ""
+    if call.name == "install_capability":  # adds a skill or portal for the user (market.py)
+        return "ask", "adds a skill or portal to your account"
     if "__" in call.name:  # MCP tools are named <app>__<tool>
         if mcp_write or MCP_WRITE.search(call.name.partition("__")[2]):
             return "ask", "changes data outside the sandbox"

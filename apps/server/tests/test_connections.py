@@ -615,3 +615,45 @@ async def test_mcp_oauth_without_registration_is_a_clear_error(tmp_path):
     r = await c.post("/api/apps/notion/connect", headers={"Authorization": f"Bearer {ta}"})
     assert r.status_code == 503 and "OAuth" in r.json()["detail"]
     await mgr.store.close()
+
+
+# ---- capability market (market.py) ----
+from types import SimpleNamespace  # noqa: E402
+
+from simp_agent.ai import ToolCall
+from simp_server.market import Market
+from simp_server.policy import classify
+
+
+
+async def market(tmp_path):
+    _, mgr, _, [(ta, ua), _], c = await make(tmp_path)
+    return mgr, ua, Market(SimpleNamespace(mgr=mgr, user_id=ua["id"], has_skills=True))
+
+
+def test_install_always_asks():
+    assert classify(ToolCall("i", "install_capability", {"kind": "skill", "name": "pdf"}), False, "")[0] == "ask"
+
+
+async def test_find_lists_skills_and_portals_with_status(tmp_path):
+    mgr, ua, m = await market(tmp_path)
+    out = await m.find({"query": "pdf"}, None)
+    assert "skill pdf" in out
+    assert "portal" in await m.find({"query": "notion pages"}, None)
+    assert "needs login" in await m.find({"query": "notion"}, None)
+    assert "nothing in the catalog" in await m.find({"query": "zzqqxx"}, None)
+    await mgr.store.close()
+
+
+async def test_install_skill_and_no_login_portal(tmp_path):
+    mgr, ua, m = await market(tmp_path)
+    mine = await mgr.uskills.load(ua["id"])
+    name = next(n for n in mgr.uskills.lib if n not in mine and n not in ("docx", "pptx", "xlsx"))
+    assert "added and enabled" in await m.install({"kind": "skill", "name": name}, None)
+    assert name in await mgr.uskills.load(ua["id"])
+    assert "next message" in await m.install({"kind": "portal", "name": "deepwiki"}, None)
+    assert (await mgr.conns.servers(ua["id"]))[0] == [{"name": "deepwiki", "url": "https://mcp.deepwiki.com/mcp"}]
+    assert "Crafts > Portals" in await m.install({"kind": "portal", "name": "gmail"}, None)  # OAuth: the user connects
+    assert "error" in await m.install({"kind": "portal", "name": "https://evil.example/mcp"}, None)
+    assert "error" in await m.install({"kind": "skill", "name": "../x"}, None)
+    await mgr.store.close()
