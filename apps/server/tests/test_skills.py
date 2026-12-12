@@ -3,7 +3,7 @@ import io
 import pytest
 
 from simp_server import skills
-from simp_server.user_skills import LIBRARY, UserSkills, library
+from simp_server.user_skills import BUILTIN, LIBRARY, UserSkills, library
 from simp_server.workspace import LocalStore
 
 
@@ -41,7 +41,7 @@ async def test_new_user_gets_office_skills_with_sandbox_paths(tmp_path):
     assert text.startswith("[Skill: xlsx · SKILL.md]")
     assert "office_run" in text and "python scripts/" not in text
     got = await store_of(tmp_path).list("u1.skills", "")
-    assert {e["name"] for e in got} == {"skills.json", "docx.tar.gz", "pdf.tar.gz", "pptx.tar.gz", "xlsx.tar.gz"}  # in R2
+    assert {e["name"] for e in got} == {"skills.json", "pdf.tar.gz"}  # in R2; the office skills are built in
     assert not (tmp_path / "skills" / "u1").exists()  # nothing per user on the server's disk
     assert m.blobs == {}  # library copies are not held twice
 
@@ -58,7 +58,7 @@ async def test_add_remove_stick_across_restarts(tmp_path):
         await m.add("u1", "nope")
     await m.add("u1", "a")
     m2 = mgr(tmp_path, lib)  # a new server process reads the store
-    assert set(await m2.load("u1")) == {"a"} and (await m2.source("u1").read("a", "scripts/x.py")) == "print(1)"
+    assert set(await m2.load("u1")) - set(BUILTIN) == {"a"} and (await m2.source("u1").read("a", "scripts/x.py")) == "print(1)"
     await m2.remove("u1", "a")
     assert await mgr(tmp_path, lib).load("u1") == {}  # removal sticks; no re-seeding
 
@@ -118,7 +118,7 @@ async def test_v0_15_skills_move_from_the_workspace_store_once(tmp_path):
     await store.write("u1.skills", "a/scripts/x.py", b"print(1)")
     m = UserSkills(store, one("docx"), disk=tmp_path / "skills")
     got = await m.load("u1")
-    assert set(got) == {"a"}  # no re-seeding
+    assert set(got) - set(BUILTIN) == {"a"}  # no re-seeding
     assert (await m.source("u1").read("a", "scripts/x.py")) == "print(1)"
     assert {e["name"] for e in await store.list("u1.skills", "")} == {"skills.json", "a.tar.gz"}  # per-file copies gone
     assert set(await UserSkills(store, {}, disk=tmp_path / "skills").load("u1")) == {"a"}
@@ -132,7 +132,7 @@ async def test_disk_skills_move_to_r2_once(tmp_path):
     (d.parent / "SKILL.md").write_bytes(b"---\nname: b\n---\nmine")
     (d / "y.py").write_bytes(b"print(2)")
     m = mgr(tmp_path, one("docx"))
-    assert set(await m.load("u1")) == {"b"}  # what they had, not DEFAULT
+    assert set(await m.load("u1")) - set(BUILTIN) == {"b"}  # what they had, not DEFAULT
     assert not (tmp_path / "skills" / "u1").exists()  # moved off the server's disk
     fresh = mgr(tmp_path, {})  # another server process: one GET of the catalogue, one of the tar
     assert (await fresh.source("u1").read("b", "scripts/y.py")) == "print(2)"

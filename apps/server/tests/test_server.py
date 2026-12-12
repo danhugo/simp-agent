@@ -852,12 +852,19 @@ async def test_skills_start_enabled_and_toggle_per_user(env):
     h, hb = {"Authorization": f"Bearer {token}"}, {"Authorization": f"Bearer {tok_b}"}
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as api:
         got = (await api.get("/api/skills", headers=h)).json()
-        assert {s["name"] for s in got} >= {"pptx", "docx", "xlsx", "pdf"} and all(s["enabled"] for s in got)
-        assert (await api.post("/api/skills/pptx/disable", headers=h)).status_code == 200
-        assert not next(s for s in (await api.get("/api/skills", headers=h)).json() if s["name"] == "pptx")["enabled"]
-        assert next(s for s in (await api.get("/api/skills", headers=hb)).json() if s["name"] == "pptx")["enabled"]
-        assert mgr.store.disabled_skills_sync(user["id"]) == {"pptx"}
-        assert (await api.post("/api/skills/pptx/enable", headers=h)).status_code == 200
+        assert "pdf" in {s["name"] for s in got} and all(s["enabled"] for s in got)
+        # the office skills are built in: not listed, not in the library, never turned off, always loaded
+        lib0 = {s["name"] for s in (await api.get("/api/skill-library", headers=h)).json()}
+        assert not {"pptx", "docx", "xlsx"} & ({s["name"] for s in got} | lib0)
+        for act in ("disable", "add"):
+            assert (await api.post(f"/api/skills/xlsx/{act}", headers=h)).status_code == 404
+        assert (await api.delete("/api/skills/xlsx", headers=h)).status_code == 404
+        assert {"pptx", "docx", "xlsx"} <= {s["name"] for s in mgr.uskills.source(user["id"]).list()}
+        assert (await api.post("/api/skills/pdf/disable", headers=h)).status_code == 200
+        assert not next(s for s in (await api.get("/api/skills", headers=h)).json() if s["name"] == "pdf")["enabled"]
+        assert next(s for s in (await api.get("/api/skills", headers=hb)).json() if s["name"] == "pdf")["enabled"]
+        assert mgr.store.disabled_skills_sync(user["id"]) == {"pdf"}
+        assert (await api.post("/api/skills/pdf/enable", headers=h)).status_code == 200
         assert mgr.store.disabled_skills_sync(user["id"]) == set()
         assert (await api.post("/api/skills/nope/enable", headers=h)).status_code == 404
         assert (await api.get("/api/skills")).status_code == 401
@@ -871,18 +878,18 @@ async def test_skills_start_enabled_and_toggle_per_user(env):
         assert other["name"] not in {s["name"] for s in (await api.get("/api/skills", headers=h)).json()}
         assert (await api.post("/api/skills/nope/add", headers=h)).status_code == 404
         # look inside: files of one of yours, one file's text, a library skill not added, a binary or missing one
-        inside = (await api.get("/api/skills/xlsx/files", headers=h)).json()
+        inside = (await api.get("/api/skills/pdf/files", headers=h)).json()
         paths = {f["path"]: f for f in inside["files"]}
-        assert inside["label"] == "Excel" and "SKILL.md" in paths and paths["SKILL.md"]["text"]
-        md = await api.get("/api/skills/xlsx/file", params={"path": "SKILL.md"}, headers=h)
-        assert md.status_code == 200 and "office_run" in md.text
+        assert inside["label"] and "SKILL.md" in paths and paths["SKILL.md"]["text"]
+        md = await api.get("/api/skills/pdf/file", params={"path": "SKILL.md"}, headers=h)
+        assert md.status_code == 200 and md.text
         assert (await api.get(f"/api/skills/{other['name']}/files", headers=h)).status_code == 404  # not yours (removed)
         assert (await api.get(f"/api/skills/{other['name']}/files", params={"library": 1}, headers=h)).status_code == 200
-        assert (await api.get("/api/skills/xlsx/file", params={"path": "nope.md"}, headers=h)).status_code == 404
+        assert (await api.get("/api/skills/pdf/file", params={"path": "nope.md"}, headers=h)).status_code == 404
         binary = next((p for p, f in paths.items() if not f["text"]), None)
         if binary:
-            assert (await api.get("/api/skills/xlsx/file", params={"path": binary}, headers=h)).status_code == 415
-        assert (await api.get("/api/skills/xlsx/files")).status_code == 401
+            assert (await api.get("/api/skills/pdf/file", params={"path": binary}, headers=h)).status_code == 415
+        assert (await api.get("/api/skills/pdf/files")).status_code == 401
 
 
 async def test_picked_skill_reaches_the_model_and_disabled_one_is_refused(env):
@@ -892,8 +899,8 @@ async def test_picked_skill_reaches_the_model_and_disabled_one_is_refused(env):
     _, mgr, user, _, _ = await env(stream)
     mgr.sandbox.has_skills = True
     run = await mgr.get(user, (await mgr.store.add_session(user["id"], "test", "t"))["id"])
-    await mgr.store.set_skill_disabled(user["id"], "docx", True)
-    for bad in (["docx"], ["nope"]):
+    await mgr.store.set_skill_disabled(user["id"], "pdf", True)
+    for bad in (["pdf"], ["nope"]):
         with pytest.raises(HTTPException) as e:
             await run.command(p.Prompt(text="hi", skills=bad))
         assert e.value.status_code == 400
@@ -904,7 +911,7 @@ async def test_picked_skill_reaches_the_model_and_disabled_one_is_refused(env):
     assert any(c.startswith("[Skill: pptx · SKILL.md]") for c in sent) and "make a deck" in sent
     assert [e["text"] for e in run.log if e["type"] == "user_message"] == ["make a deck"]  # skill text: hidden
     prompt = stream.ctxs[0].system_prompt  # plugins are set up on the first prompt
-    assert "- pptx:" in prompt and "- docx:" not in prompt and "/opt/simp/skills/pptx/SKILL.md" not in prompt
+    assert "- pptx:" in prompt and "- pdf:" not in prompt and "/opt/simp/skills/pptx/SKILL.md" not in prompt
     assert any(t.name == "load_skill" for t in run.session.agent.tools)
 
 

@@ -30,7 +30,9 @@ from simp_agent.plugins.skills import front
 from .sandboxes.toolset import SKILLS_DIR
 
 LIBRARY = Path(__file__).parents[2] / "skill_library"  # apps/server/skill_library
-DEFAULT = ("docx", "pdf", "pptx", "xlsx")
+DEFAULT = ("pdf",)
+# built into the server: every user has them, always the library's current version; not listed, edited or turned off
+BUILTIN = ("docx", "pptx", "xlsx")
 CATALOG = "skills.json"
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 CACHE_BYTES = 64 << 20  # skill files kept in RAM (beyond the library's own), least recently used dropped first
@@ -157,6 +159,8 @@ class UserSkills:
 
     async def browse(self, user_id: str, name: str, library: bool = False) -> tuple[dict, dict[str, bytes]]:
         """(meta, files) of one of the user's skills, or of a library skill (library=True). LookupError: unknown."""
+        if name in BUILTIN:
+            raise LookupError(name)
         if library:
             if name not in self.lib:
                 raise LookupError(name)
@@ -215,8 +219,20 @@ class UserSkills:
                 cat = json.loads(await self.store.read(sid, CATALOG))["skills"]
             except FileNotFoundError:
                 cat = await self._first_load(user_id)
-            self.catalogs[user_id] = cat
-            return cat
+            self.catalogs[user_id] = self._with_builtin(cat)
+            return self.catalogs[user_id]
+
+    def _with_builtin(self, cat: dict[str, dict]) -> dict[str, dict]:
+        """The user's own skills plus the built-in ones from the library (a stored copy of one is ignored)."""
+        out = {n: m for n, m in cat.items() if n not in BUILTIN}
+        for n in BUILTIN:
+            if n in self.lib:
+                out[n] = {k: v for k, v in self.lib[n].items() if k != "files"}
+        return out
+
+    @staticmethod
+    def _own(cat: dict[str, dict]) -> dict[str, dict]:
+        return {n: m for n, m in cat.items() if n not in BUILTIN}
 
     async def _first_load(self, user_id: str) -> dict[str, dict]:
         sid = self.sid(user_id)
@@ -248,21 +264,21 @@ class UserSkills:
 
     async def add(self, user_id: str, name: str) -> None:
         """Copy a library skill into the user's store (again = update to the library's version). LookupError: unknown."""
-        if name not in self.lib:
+        if name not in self.lib or name in BUILTIN:
             raise LookupError(f"no library skill {name!r}")
-        cat = dict(await self.load(user_id))
+        cat = self._own(await self.load(user_id))
         cat[name] = await self._put(user_id, name, self.lib[name]["files"])
         await self._save_catalog(user_id, cat)
-        self.catalogs[user_id] = cat
+        self.catalogs[user_id] = self._with_builtin(cat)
         await self._push(user_id)
 
     async def remove(self, user_id: str, name: str) -> None:
-        cat = dict(await self.load(user_id))
+        cat = self._own(await self.load(user_id))
         if name not in cat:
             raise LookupError(f"no skill {name!r}")
         del cat[name]
         await self._save_catalog(user_id, cat)
-        self.catalogs[user_id] = cat
+        self.catalogs[user_id] = self._with_builtin(cat)
         try:
             await self.store.delete(self.sid(user_id), f"{name}.tar.gz")
         except Exception:

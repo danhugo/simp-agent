@@ -5,6 +5,8 @@ from __future__ import annotations
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import PlainTextResponse
 
+from ..user_skills import BUILTIN
+
 
 def mount(app: FastAPI, mgr, store, user) -> None:
     def skill_row(s: dict) -> dict:
@@ -16,12 +18,13 @@ def mount(app: FastAPI, mgr, store, user) -> None:
         mine = await mgr.uskills.load(u["id"])
         return [{**skill_row(s), "enabled": n not in off,
                  "update": n in mgr.uskills.lib and mgr.uskills.lib[n]["version"] != s["version"]}
-                for n, s in sorted(mine.items(), key=lambda x: x[1]["label"].lower())]
+                for n, s in sorted(mine.items(), key=lambda x: x[1]["label"].lower()) if n not in BUILTIN]
 
     @app.get("/api/skill-library")  # the server's catalog; added = already in the user's skills
     async def skill_library(u=Depends(user)):
         mine = await mgr.uskills.load(u["id"])
-        return [{**skill_row(s), "added": n in mine} for n, s in sorted(mgr.uskills.lib.items(), key=lambda x: x[1]["label"].lower())]
+        return [{**skill_row(s), "added": n in mine} for n, s in sorted(mgr.uskills.lib.items(), key=lambda x: x[1]["label"].lower())
+                if n not in BUILTIN]
 
     TEXT_MAX = 512_000  # bigger files are listed but not shown
 
@@ -72,7 +75,7 @@ def mount(app: FastAPI, mgr, store, user) -> None:
             except LookupError:
                 raise HTTPException(404, "no such skill") from None
             return {"ok": True}
-        if action not in ("enable", "disable") or name not in await mgr.uskills.load(u["id"]):
+        if action not in ("enable", "disable") or name in BUILTIN or name not in await mgr.uskills.load(u["id"]):
             raise HTTPException(404, "no such skill")
         await store.set_skill_disabled(u["id"], name, action == "disable")
         return {"ok": True}

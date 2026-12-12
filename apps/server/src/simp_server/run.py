@@ -29,7 +29,7 @@ from simp_agent.session.profile import build_model
 
 from . import budget, persona as persona_mod, skills as skills_mod
 from . import protocol as p
-from .user_skills import UserSkills
+from .user_skills import BUILTIN, UserSkills
 from .sandboxes.toolset import DECK_DIR, OFFICE_REFERENCE_DOCX
 from .connections import Connections, UserMcp, providers
 from . import web_tools
@@ -109,7 +109,7 @@ class Run:
 
     def enabled_skills(self) -> set[str]:  # read every turn: a switch on the Crafts page reaches open chats
         off = self.mgr.store.disabled_skills_sync(self.user_id)
-        return {s["name"] for s in self.mgr.uskills.source(self.user_id).list() if s["name"] not in off} if self.has_skills else set()
+        return {s["name"] for s in self.mgr.uskills.source(self.user_id).list() if s["name"] not in off or s["name"] in BUILTIN} if self.has_skills else set()
 
     async def counted_stream(self, model, ctx, **kw):
         """The agent's own LLM calls: at most limits.run_turns per run (0: no limit), then the run stops as if the user aborted."""
