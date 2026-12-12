@@ -64,10 +64,46 @@ TOOLKITS = {
 }
 
 
+# Crafts > Portals groups (connections.CATEGORIES)
+CATEGORY = {
+    "facebook": "Social media",
+    "instagram": "Social media",
+    "linkedin": "Social media",
+    "reddit": "Social media",
+    "youtube": "Social media",
+    "pinterest": "Social media",
+    "whatsapp": "Chat & meetings",
+    "slack": "Chat & meetings",
+    "teams": "Chat & meetings",
+    "discord": "Chat & meetings",
+    "zoom": "Chat & meetings",
+    "outlook": "Email & calendar",
+    "calendly": "Email & calendar",
+    "figma": "Design",
+    "miro": "Design",
+    "asana": "Projects & tasks",
+    "trello": "Projects & tasks",
+    "clickup": "Projects & tasks",
+    "monday": "Projects & tasks",
+    "todoist": "Projects & tasks",
+    "airtable": "Projects & tasks",
+    "hubspot": "Sales & support",
+    "salesforce": "Sales & support",
+    "pipedrive": "Sales & support",
+    "zendesk": "Sales & support",
+    "intercom": "Sales & support",
+    "dropbox": "Files",
+    "onedrive": "Files",
+    "box": "Files",
+    "stripe": "Payments & marketing",
+    "mailchimp": "Payments & marketing",
+    "analytics": "Payments & marketing"}
+
+
 def apps() -> dict:
     """connections.APPS entries: provider = the app itself (one login per app), kind composio."""
     return {n: {"label": lab, "description": d, "icon": n, "provider": n, "url": "", "toolkit": slug,
-                "logo": f"https://logos.composio.dev/api/{slug}"}
+                "logo": f"https://logos.composio.dev/api/{slug}", "category": CATEGORY.get(n, "Other")}
             for n, (slug, lab, d) in TOOLKITS.items()}
 
 

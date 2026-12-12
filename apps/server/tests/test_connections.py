@@ -165,7 +165,7 @@ async def test_apps_one_login_toggle_disconnect(tmp_path):
     assert [a["app"] for a in apps][:3] == ["gmail", "drive", "calendar"]
     assert apps[1] == {"app": "drive", "label": "Google Drive", "description": apps[1]["description"], "icon": "drive",
                        "provider": "google", "auth": "oauth", "connected": True, "enabled": True, "email": "me@example.com",
-                       "status": "ok", "accounts": apps[1]["accounts"]}
+                       "status": "ok", "accounts": apps[1]["accounts"], "category": "Google"}
     assert [x["email"] for x in apps[1]["accounts"]] == ["me@example.com"]
     assert (await c.post("/api/apps/drive/disable", headers=h)).json() == {"ok": True}
     assert {s["name"] for s in (await mgr.conns.servers(ua["id"]))[0]} == {"gmail", "calendar"}  # next run: no drive__
@@ -184,7 +184,8 @@ async def test_no_login_apps_off_by_default_toggle(tmp_path):
     h = {"Authorization": f"Bearer {ta}"}
     dw = next(a for a in (await c.get("/api/apps", headers=h)).json() if a["app"] == "deepwiki")
     assert dw == {"app": "deepwiki", "label": "DeepWiki", "description": dw["description"], "icon": "deepwiki",
-                  "provider": None, "auth": None, "connected": True, "enabled": False, "email": None, "status": None}
+                  "provider": None, "auth": None, "connected": True, "enabled": False, "email": None, "status": None,
+                  "category": "Developer"}
     assert await mgr.conns.servers(ua["id"]) == ([], [])
     assert (await c.post("/api/apps/deepwiki/enable", headers=h)).json() == {"ok": True}  # no login needed
     assert (await mgr.conns.servers(ua["id"]))[0] == [{"name": "deepwiki", "url": "https://mcp.deepwiki.com/mcp"}]
@@ -682,6 +683,7 @@ async def test_install_waits_for_the_popup_login(tmp_path, monkeypatch):
 
 
 # ---- Composio portals (composio.py) ----
+from simp_server.connections import CATEGORIES  # noqa: E402
 
 class FakeComposio:
     def __init__(self):
@@ -721,7 +723,9 @@ async def test_composio_connect_servers_disconnect(tmp_path):
     mgr.conns.composio.http = httpx.AsyncClient(transport=httpx.MockTransport(fake))
     h = {"Authorization": f"Bearer {ta}"}
     fb = next(a for a in (await c.get("/api/apps", headers=h)).json() if a["app"] == "facebook")
-    assert fb["connected"] is False and fb["logo"].endswith("/facebook")
+    assert fb["connected"] is False and fb["logo"].endswith("/facebook") and fb["category"] == "Social media"
+    cats = [a["category"] for a in (await c.get("/api/apps", headers=h)).json()]
+    assert cats[0] == "Google" and cats == sorted(cats, key=lambda x: CATEGORIES.index(x))  # grouped, in order
     r = await c.post("/api/apps/facebook/connect", headers=h)
     assert r.json()["url"] == "https://connect.composio.dev/x"
     state = next(iter(mgr.conns.pending))

@@ -81,6 +81,15 @@ APPS = {  # the app name is also the MCP server name, so its tools are "<app>__<
                      "provider": None, "url": "https://knowledge-mcp.global.api.aws"},
     **{n: {"label": lab, "description": d, "icon": n, "provider": n, "url": url} for n, (lab, d, url) in _MCP_OAUTH.items()},
 }
+# Crafts > Portals shows the apps in these groups, in this order
+CATEGORIES = ("Google", "Email & calendar", "Chat & meetings", "Social media", "Docs & notes", "Projects & tasks", "Design",
+              "Sales & support", "Files", "Payments & marketing", "Developer", "Other")
+_CATEGORY = {"gmail": "Google", "drive": "Google", "calendar": "Google", "notion": "Docs & notes",
+             "atlassian": "Projects & tasks", "linear": "Projects & tasks", "canva": "Design", "github": "Developer",
+             "sentry": "Developer", "deepwiki": "Developer", "context7": "Developer", "mslearn": "Developer",
+             "cfdocs": "Developer", "awsknowledge": "Developer"}
+for _n, _a in APPS.items():
+    _a.setdefault("category", _CATEGORY.get(_n, "Other"))
 STATE_TTL = 600  # s: an OAuth start must finish within 10 minutes
 REFRESH_EARLY = 300  # s: refresh tokens that expire within 5 minutes
 
@@ -466,7 +475,10 @@ class Connections:
                         "status": row and row["status"], "accounts": [
                             {"link_id": r["link_id"], "email": r["account_email"], "status": r["status"],
                              "created": r["created"]} for r in ok]})
-        return out
+        for o in out:
+            o["category"] = self.app_list[o["app"]].get("category", "Other")
+        rank = {c: i for i, c in enumerate(CATEGORIES)}
+        return sorted(out, key=lambda o: rank.get(o["category"], len(rank)))  # stable: order within a group kept
 
     async def set_enabled(self, user_id: str, name: str, on: bool) -> None:
         """LookupError: unknown app; PermissionError: enabling an app whose provider is not connected."""

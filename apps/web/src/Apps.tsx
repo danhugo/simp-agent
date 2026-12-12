@@ -221,7 +221,12 @@ export function Apps({ onError, menuButton }: { onError: (e: unknown) => void; m
             const needle = q.trim().toLowerCase();
             const shown = needle ? items.filter((a) => `${a.label} ${a.description}`.toLowerCase().includes(needle)) : items;
             return shown.length === 0 ? <p className="muted">No portals match “{q.trim()}”.</p> : <>
-              <ul className="app-tiles" aria-label="Portals">{shown.map(tile)}</ul>
+              {[...new Set(shown.map((a) => a.category ?? "Other"))].map((c) => (  // server sends them in group order
+                <section key={c} className="app-group" aria-label={c}>
+                  <div className="skill-head"><h3>{c}</h3></div>
+                  <ul className="app-tiles">{shown.filter((a) => (a.category ?? "Other") === c).map(tile)}</ul>
+                </section>
+              ))}
             </>;
           })()}
         </>}
