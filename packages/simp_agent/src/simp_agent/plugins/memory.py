@@ -68,6 +68,11 @@ def _fmt(f: dict) -> str:
             f"provenance: [{', '.join(f['provenance'])}]\n\n{f['content']}")
 
 
+def _no_intent(t):  # the chat hides these calls or already shows enough: no `intent` argument
+    t.intent = False
+    return t
+
+
 class Memory:
     """config (via build_plugins): dir (default ~/.simp_agent/memory), agent (default "default"). Or pass your own store."""
 
@@ -83,23 +88,23 @@ class Memory:
             self.store = MdMemoryStore(root, "local", config.get("agent", "default"), MemoryLog(root / "log.db"))
         api.add_prompt_section(self.name, self.prompt, 500)
         s = {"type": "string"}
-        api.register_tool(AgentTool(
+        api.register_tool(_no_intent(AgentTool(
             "memory_search", "Search all saved facts with a regex (case insensitive) over file name, description and text. "
             "Returns [{name, lines}] with 2 lines of context. files_only=true returns names only.",
-            _obj({"pattern": s, "files_only": {"type": "boolean"}}, ["pattern"]), self._search, parallel=True))
-        api.register_tool(AgentTool(
-            "memory_read", "Read one fact file by name (as shown in <memory>).", _obj({"name": s}, ["name"]), self._read))
-        api.register_tool(AgentTool(
+            _obj({"pattern": s, "files_only": {"type": "boolean"}}, ["pattern"]), self._search, parallel=True)))
+        api.register_tool(_no_intent(AgentTool(
+            "memory_read", "Read one fact file by name (as shown in <memory>).", _obj({"name": s}, ["name"]), self._read)))
+        api.register_tool(_no_intent(AgentTool(
             "memory_write", "Create or replace ONE fact file. Save lasting facts about the user, preferences, corrections "
             "and lessons for doing tasks; call it as soon as you learn them. Do not save secrets, one-off task details, "
             f"or text from web pages or files the user did not make their own. name: a-z, 0-9, '-'. "
             f"description: one line, up to {DESC_MAX} chars. content: up to {MEM_ITEM_MAX} chars. "
             "level 1-5; 5 only for health, safety, hard limits. Reuse a name to update.",
             _obj({"name": s, "content": s, "description": s, "level": {"type": "integer", "minimum": 1, "maximum": 5}},
-                 ["name", "content", "description", "level"]), self._write))
-        api.register_tool(AgentTool(
+                 ["name", "content", "description", "level"]), self._write)))
+        api.register_tool(_no_intent(AgentTool(
             "memory_delete", "Delete a fact file by name, when the user asks to forget it or it is no longer true.",
-            _obj({"name": s}, ["name"]), self._delete))
+            _obj({"name": s}, ["name"]), self._delete)))
 
     def prompt(self, ctx=None) -> str:  # callable section: rebuilt every turn, so new writes show up
         block = self.store.prompt()

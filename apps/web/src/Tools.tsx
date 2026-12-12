@@ -374,8 +374,10 @@ const oneLine = (s: string, max = 80) => {
 
 /** One plain line for a tool call, e.g. "Read src/app.py" or "Ran `npm test`"; never the raw arguments. */
 export function toolLabel(call: ToolCall, finished: boolean): string {
-  if (mcpLabel(call.name)) return mcpLabel(call.name)!;
   const a = call.arguments;
+  // the agent's own words for this call (the `intent` argument every tool but read gets): plainer than the tool's name
+  if (typeof a.intent === "string" && a.intent.trim()) return oneLine(a.intent, 80);
+  if (mcpLabel(call.name)) return mcpLabel(call.name)!;
   const str = (k: string) => (typeof a[k] === "string" ? oneLine(a[k] as string) : "");
   const verb = (done: string, ing: string) => (finished ? done : ing);
   switch (call.name) {
@@ -420,7 +422,7 @@ function approvalAsk(tool: string, args: Record<string, unknown>): { question: s
 }
 
 /** Args as short "key: value" lines (long values cut) instead of raw JSON. */
-export const argLines = (args: Record<string, unknown>) => Object.entries(args).map(([k, v]) =>
+export const argLines = (args: Record<string, unknown>) => Object.entries(args).filter(([k]) => k !== "intent").map(([k, v]) =>
   `${words(k)}: ${oneLine(typeof v === "string" ? v : JSON.stringify(v), 120)}`);
 
 export function Approval({ p, send }: { p: PendingApproval; send: Send }) {

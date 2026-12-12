@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import functools
 import inspect
 import os
@@ -23,6 +24,7 @@ class AgentTool(ai.Tool):
     execute: Callable[[dict, "ToolContext"], Awaitable[str]] | None = None  # (args, ctx) -> text
     prepare_arguments: Callable[[dict], dict] | None = None  # raw args -> args, before validation (pi prepareArguments)
     parallel: bool = False  # read-only: runs at the same time as the other read-only calls next to it in one message
+    intent: bool = True  # offered the `intent` argument; False where the chat already shows enough (a path, a query)
 
 
 @dataclass
@@ -99,6 +101,19 @@ async def api_key_opts(get_api_key, model) -> dict:
     return {"api_key": await _maybe_await(get_api_key(model.provider))} if get_api_key else {}
 
 
+INTENT = "intent"  # every tool gets it: the model says what this call does, the UI shows it instead of the tool name
+_INTENT = {"type": "string", "description": "What this call does, for the user: under 10 words, the user's language, "
+                                            "no tool names (e.g. 'Reading the sales report')"}
+
+
+def with_intent(t):
+    """The tool as sent to the model: its schema plus the optional `intent` (unless it has its own)."""
+    props = (t.parameters or dict()).get("properties", dict())
+    if INTENT in props or getattr(t, "intent", True) is False:
+        return t
+    return dataclasses.replace(t, parameters={**(t.parameters or {"type": "object"}), "properties": {**props, INTENT: _INTENT}})
+
+
 async def run_tool(tools: list, call: ai.ToolCall, ctx: ToolContext) -> ToolResultMessage:
     def err(text):
         return ToolResultMessage(call.id, call.name, text, is_error=True)
@@ -106,16 +121,19 @@ async def run_tool(tools: list, call: ai.ToolCall, ctx: ToolContext) -> ToolResu
     tool = next((t for t in tools if t.name == call.name), None)
     if tool is None:
         return err(f"Tool {call.name} not found")
+    args = call.arguments  # the call keeps its intent (the chat shows it); the tool never sees it
+    if isinstance(args, dict) and INTENT in args and INTENT not in (tool.parameters or dict()).get("properties", dict()):
+        args = {k: v for k, v in args.items() if k != INTENT}
     try:
         if tool.prepare_arguments:
-            call.arguments = tool.prepare_arguments(call.arguments)
-        jsonschema.validate(call.arguments, tool.parameters)
+            args = tool.prepare_arguments(args)
+        jsonschema.validate(args, tool.parameters)
     except jsonschema.ValidationError as e:
         return err(f"Invalid arguments for {call.name}: {e.message}")
     except Exception as e:
         return err(f"prepare_arguments failed: {type(e).__name__}: {e}")
     try:
-        return ToolResultMessage(call.id, call.name, await tool.execute(call.arguments, ctx))
+        return ToolResultMessage(call.id, call.name, await tool.execute(args, ctx))
     except Exception as e:
         return err("Interrupted by the user" if ctx.cancel.is_set() else f"{type(e).__name__}: {e}")
 
@@ -301,7 +319,7 @@ async def _llm_turn(system_prompt, messages, config, cancel, send, add) -> Assis
     config.images.clear()  # in place: tools hold this list; the pictures now live in history
     msg = partial = None
     opts = await api_key_opts(config.get_api_key, config.model)
-    async for ev in _stream(config.stream_fn, config.model, Context(system_prompt, llm_msgs, tools), cancel, opts):
+    async for ev in _stream(config.stream_fn, config.model, Context(system_prompt, llm_msgs, [with_intent(t) for t in tools]), cancel, opts):
         await send({"type": "message_update", "event": ev})
         partial = ev.get("partial", partial)
         if ev["type"] in ("done", "error"):
