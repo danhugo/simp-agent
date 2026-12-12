@@ -466,6 +466,30 @@ DOC_THEMES = {
 DOC_DEFAULT = "paper"
 
 
+# a style's shading lands on its runs (a fill behind the words only): move the Callout's to the paragraph (a box)
+CALLOUT_FILL = r"""
+import re, sys, zipfile, shutil
+p = sys.argv[1]
+z = zipfile.ZipFile(p)
+items = {i: z.read(i) for i in z.namelist()}
+z.close()
+x = items["word/styles.xml"].decode()
+i = x.find('w:styleId="Callout"')
+if i >= 0:
+    j = x.find("</w:style>", i)
+    st = x[i:j]
+    m = re.search(r"<w:shd [^>]*/>", st)
+    if m:
+        st = st.replace(m.group(0), "", 1).replace("</w:pBdr>", "</w:pBdr>" + m.group(0), 1)
+        x = x[:i] + st + x[j:]
+        items["word/styles.xml"] = x.encode()
+        with zipfile.ZipFile(p + ".tmp", "w", zipfile.ZIP_DEFLATED) as o:
+            for k, v in items.items():
+                o.writestr(k, v)
+        shutil.move(p + ".tmp", p)
+"""
+
+
 def _tint(hexc: str, k: float = 0.9) -> str:
     """hexc mixed with white (k = share of white): the soft fill behind a call-out."""
     r, g, b = (int(hexc[i:i + 2], 16) for i in (1, 3, 5))
@@ -876,7 +900,8 @@ class Office:
         await ctx.env.write_file(f"{path}.json", json.dumps(ops))
         q = shlex.quote
         code, log = await self._sh(ctx, f"cp {q(self.docx_reference)} {q(path)} && officecli batch {q(path)} --input "
-                                        f"{q(path)}.json 2>&1 | tail -3; officecli close {q(path)} >/dev/null 2>&1; rm -f {q(path)}.json", 60)
+                                        f"{q(path)}.json 2>&1 | tail -3; officecli close {q(path)} >/dev/null 2>&1; rm -f {q(path)}.json; "
+                                        f"python3 -c {q(CALLOUT_FILL)} {q(path)}", 60)
         if "failed" in log and "0 failed" not in log:
             return "", [f"the theme could not be applied: {log.strip()[-300:]}"]
         return path, []
