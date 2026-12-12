@@ -118,6 +118,8 @@ const SUGGESTIONS = [
   { text: "Help me plan my week", fill: "Help me plan my week. My main goals are: ", icon: <IconCalendar size={16} /> },
 ];
 
+// a login started from a chat's install card runs in a popup: once it succeeds, close it (the chat carries on)
+if (window.opener && /^#crafts\?ok=/.test(location.hash)) window.close();
 const isConnHash = () => /^#(crafts|apps|connections)\b/.test(location.hash);  // #connections: older OAuth return
 const hashSid = () => (isConnHash() ? "" : location.hash.slice(1));
 

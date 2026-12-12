@@ -14,7 +14,7 @@ from simp_agent.agent import AgentTool
 from .user_skills import BUILTIN
 
 INSTALL_TOOL = "install_capability"
-LOGIN_WAIT, LOGIN_POLL = 180.0, 2.0  # a portal login done from the card's popup
+LOGIN_WAIT, LOGIN_POLL = 10.0, 1.0  # the card answers when the login popup closes: only a short grace here
 HINT = ("When the user asks for something your tools, skills and portals cannot do (an app or service you have no access "
         "to, a file type or task you have no skill for), call find_capability before saying you can't. If it finds a "
         "match, explain it in one line and call install_capability: the user approves or declines on a card.")

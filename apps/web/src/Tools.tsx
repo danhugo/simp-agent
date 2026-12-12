@@ -460,8 +460,10 @@ function InstallCard({ p, answer, cardRef }: { p: PendingApproval; answer: (d: "
   const connect = async () => {  // OAuth in a popup (opened now, before any await, so it isn't blocked); the run waits for it
     const w = window.open("", "_blank", "popup,width=520,height=700");
     try { const { url } = await api.connect(a.name ?? ""); if (w) w.location.href = url; else window.open(url, "_blank"); }
-    catch { w?.close(); }
-    answer("allow");
+    catch { w?.close(); return answer("deny"); }
+    if (!w) return answer("allow");  // popup blocked: a tab instead; the server waits for the login
+    // answer once the popup closes: it closes itself after a successful login, or the user gave up
+    const t = setInterval(() => { if (w.closed) { clearInterval(t); answer("allow"); } }, 500);
   };
   return (
     <div ref={cardRef} tabIndex={-1} className="approval-card install-card" role="alertdialog" aria-label={`Add ${a.label ?? a.name}`}>
@@ -473,7 +475,7 @@ function InstallCard({ p, answer, cardRef }: { p: PendingApproval; answer: (d: "
           {a.description && <p className="install-desc">{a.description}</p>}
         </div>
       </div>
-      {a.needs_login && <p className="install-note">Sign in opens in a new window; Simp continues once you're connected.</p>}
+      {a.needs_login && <p className="install-note">Sign in opens in a new window; Simp continues when it closes.</p>}
       <div className="row">
         <button className="primary" onClick={a.needs_login ? connect : () => answer("allow")}>{skill ? "Add skill" : a.needs_login ? "Connect" : "Turn on"}</button>
         <button onClick={() => answer("deny")}>Not now</button>
