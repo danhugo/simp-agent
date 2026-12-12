@@ -7,6 +7,7 @@ export interface FileEntry { name: string; is_dir: boolean; size: number }
 /** REST-only (GET /api/apps). */
 export interface AppItem {
   app: string; label: string; description: string; icon: string; provider: string | null;  // null: no login needed, connected is always true
+  logo?: string;  // an image URL for apps without a built-in icon (Composio portals)
   connected: boolean; enabled: boolean; email: string | null; status: "ok" | "needs_reconnect" | null;
   auth: "oauth" | "token" | null; token_help_url: string | null;  // auth "token": paste a token (POST .../token)
   accounts?: Account[];  // linked accounts that can use this app, default (oldest) first

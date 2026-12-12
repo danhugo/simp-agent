@@ -455,7 +455,7 @@ export function Approval({ p, send }: { p: PendingApproval; send: Send }) {
 /** The agent asks to add a skill or turn on a portal (server market.py): the item itself, not raw arguments. */
 function InstallCard({ p, answer, cardRef }: { p: PendingApproval; answer: (d: "allow" | "deny") => void;
                        cardRef: React.RefObject<HTMLDivElement | null> }) {
-  const a = p.args as { kind?: string; name?: string; label?: string; description?: string; icon?: string; needs_login?: boolean };
+  const a = p.args as { kind?: string; name?: string; label?: string; description?: string; icon?: string; logo?: string; needs_login?: boolean };
   const skill = a.kind === "skill";
   const connect = async () => {  // OAuth in a popup (opened now, before any await, so it isn't blocked); the run waits for it
     const w = window.open("", "_blank", "popup,width=520,height=700");
@@ -468,7 +468,7 @@ function InstallCard({ p, answer, cardRef }: { p: PendingApproval; answer: (d: "
   return (
     <div ref={cardRef} tabIndex={-1} className="approval-card install-card" role="alertdialog" aria-label={`Add ${a.label ?? a.name}`}>
       <div className="install-head">
-        {skill ? <SkillIcon name={a.name ?? ""} /> : <AppIcon name={a.icon ?? a.name ?? ""} />}
+        {skill ? <SkillIcon name={a.name ?? ""} /> : <AppIcon name={a.icon ?? a.name ?? ""} logo={a.logo} />}
         <div className="install-text">
           <p className="install-kicker">{skill ? "Suggested skill" : "Suggested portal"}</p>
           <p className="install-title">{a.label ?? a.name}</p>

@@ -237,6 +237,7 @@ button.brand-mark:hover, button.brand-mark:focus-visible { background: var(--hov
   gap: 0; padding: var(--sp-2); text-align: center; min-width: 0; line-height: 1.3; }
 .app-card strong { font-size: var(--fs-sm); }
 .app-card .app-icon { flex-shrink: 0; }
+.app-logo { object-fit: contain; padding: 8px; border-radius: 12px; background: #fff; box-sizing: border-box; }
 .app-card .app-text { min-width: 0; width: 100%; }
 .app-desc { font-size: var(--fs-xs); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .app-card > button { position: relative; flex-shrink: 0; }

@@ -71,7 +71,9 @@ class Market:
         if i is None:
             return {"kind": kind, "name": name}
         icon = self.run.mgr.conns.app_list.get(name, dict()).get("icon", name) if kind == "portal" else name
+        logo = self.run.mgr.conns.app_list.get(name, dict()).get("logo") if kind == "portal" else None
         return {"kind": kind, "name": name, "label": i["label"], "description": i["description"], "icon": icon,
+                **({"logo": logo} if logo else dict()),
                 "needs_login": i["status"] == "needs login"}
 
     async def install(self, args, ctx):

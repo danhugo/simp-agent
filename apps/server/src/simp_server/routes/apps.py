@@ -81,9 +81,13 @@ def mount(app: FastAPI, settings: dict, mgr, store, user) -> None:
     async def connection_callback(request: Request, app_name: str, state: str = "", code: str = "", error: str = ""):
         web = settings.get("web_url", "http://localhost:5173/")
         try:
-            if error or not code:
-                raise ValueError(error or "no code")
-            mgr.portals_changed(await mgr.conns.callback(app_name, code, state, request.cookies.get(OAUTH_COOKIE, "")))
+            nonce = request.cookies.get(OAUTH_COOKIE, "")
+            if mgr.conns.is_composio(app_name):  # back from Composio's login page: no code, we ask Composio
+                mgr.portals_changed(await mgr.conns.composio_callback(app_name, state, nonce))
+            else:
+                if error or not code:
+                    raise ValueError(error or "no code")
+                mgr.portals_changed(await mgr.conns.callback(app_name, code, state, nonce))
             q = {"ok": app_name}
         except (ValueError, LookupError, RuntimeError, httpx.HTTPError) as e:
             log.warning("connect %s failed: %s", app_name, type(e).__name__ if isinstance(e, httpx.HTTPError) else e)

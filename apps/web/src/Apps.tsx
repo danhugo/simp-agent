@@ -58,7 +58,9 @@ export const SkillIcon = ({ name }: { name: string }) => {
   const [I, color] = hit;
   return <span className="app-icon skill-icon" style={{ "--tint": color } as React.CSSProperties} aria-hidden="true"><I size={26} strokeWidth={1.75} /></span>;
 };
-export const AppIcon = ({ name }: { name: string }) => (
+export const AppIcon = ({ name, logo }: { name: string; logo?: string }) => logo && !ICONS[name]
+  ? <img className="app-icon app-logo" src={logo} alt="" width="52" height="52" referrerPolicy="no-referrer" />
+  : (
   <svg className="app-icon" viewBox="0 0 24 24" width="52" height="52" aria-hidden="true">{ICONS[name] ?? <><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="var(--muted)" strokeWidth="1.5" /><circle cx="12" cy="12" r="2.5" fill="var(--muted)" /></>}</svg>
 );
 
@@ -159,7 +161,7 @@ export function Apps({ onError, menuButton }: { onError: (e: unknown) => void; m
     if (tokenFor === a.app) return <li key={a.app} className="app-tile editing" aria-label={a.label}><strong>{a.label}</strong>{tokenForm(a)}</li>;
     return (
       <li key={a.app} className={`app-tile ${a.enabled ? "on" : ""}`} aria-label={a.label} onClick={open(a)}>
-        <AppIcon name={a.icon} />
+        <AppIcon name={a.icon} logo={a.logo} />
         <div className="app-text"><strong>{a.label}</strong>
           <div className="muted small app-desc">{acc[0]?.email
             ? <>{acc[0].email}{acc.length > 1 && <span className="more">+{acc.length - 1}</span>}</>
@@ -317,7 +319,7 @@ function Detail({ app, onBack, fail, menuButton }: { app: string; onBack: () => 
       <div className="memory-body app-detail">
         {d === null ? <p className="muted">Loading…</p> : <>
           <div className="detail-hero">
-            <AppIcon name={d.icon} />
+            <AppIcon name={d.icon} logo={d.logo} />
             <div>
               <h1>{d.label}</h1>
               <p className="muted">{d.description}</p>

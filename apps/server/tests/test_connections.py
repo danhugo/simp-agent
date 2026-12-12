@@ -49,9 +49,9 @@ class Google:
         return httpx.Response(400, json={"error": "invalid_grant"})
 
 
-async def make(tmp_path, stream_fn=None):
+async def make(tmp_path, stream_fn=None, env=""):
     (tmp_path / "settings.toml").write_text('[profiles.test]\napi = "fake"\nmodel = "m"\n')
-    (tmp_path / ".env").write_text("GOOGLE_CLIENT_ID=cid\nGOOGLE_CLIENT_SECRET=csecret\n")
+    (tmp_path / ".env").write_text("GOOGLE_CLIENT_ID=cid\nGOOGLE_CLIENT_SECRET=csecret\n" + env)
     app = create_app(load_settings(tmp_path), stream_fn or FakeProvider())
     mgr = app.state.mgr
     await mgr.store.open()
@@ -678,4 +678,83 @@ async def test_install_waits_for_the_popup_login(tmp_path, monkeypatch):
     await connect(m.client, m.token)  # the user finishes the login in the popup
     assert "available now" in await asyncio.wait_for(job, 5)
     assert m.reloads == [1]
+    await mgr.store.close()
+
+
+# ---- Composio portals (composio.py) ----
+
+class FakeComposio:
+    def __init__(self):
+        self.accounts, self.calls, self.servers = list(), list(), list()
+
+    def __call__(self, req: httpx.Request):
+        path, q = req.url.path.removeprefix("/api/v3.1"), dict(req.url.params)
+        self.calls.append((req.method, path))
+        assert req.headers["x-api-key"] == "ck"
+        if path == "/auth_configs" and req.method == "GET":
+            return httpx.Response(200, json={"items": []})
+        if path == "/auth_configs":
+            return httpx.Response(201, json={"auth_config": {"id": "ac_1"}})
+        if path == "/tools":
+            return httpx.Response(200, json={"items": [{"slug": f"FACEBOOK_T{i}"} for i in range(40)]})
+        if path == "/mcp/servers" and req.method == "GET":
+            return httpx.Response(200, json={"items": self.servers})
+        if path.startswith("/mcp/") and req.method == "PATCH":
+            return httpx.Response(200, json={})
+        if path == "/mcp/servers/custom":
+            assert len(json.loads(req.content)["allowed_tools"]) == 30
+            return httpx.Response(201, json={"id": "srv1", "mcp_url": "https://backend.composio.dev/v3/mcp/srv1"})
+        if path == "/connected_accounts/link":
+            b = json.loads(req.content)
+            assert b["auth_config_id"] == "ac_1" and "state=" in b["callback_url"]
+            return httpx.Response(201, json={"redirect_url": "https://connect.composio.dev/x", "callback": b["callback_url"]})
+        if path == "/connected_accounts" and req.method == "GET":
+            return httpx.Response(200, json={"items": [{"id": a} for a in self.accounts if q["user_ids"]]})
+        if path.startswith("/connected_accounts/") and req.method == "DELETE":
+            return httpx.Response(200, json={})
+        return httpx.Response(404)
+
+
+async def test_composio_connect_servers_disconnect(tmp_path):
+    _, mgr, _, [(ta, ua), _], c = await make(tmp_path, env="COMPOSIO_API_KEY=ck\n")
+    fake = FakeComposio()
+    mgr.conns.composio.http = httpx.AsyncClient(transport=httpx.MockTransport(fake))
+    h = {"Authorization": f"Bearer {ta}"}
+    fb = next(a for a in (await c.get("/api/apps", headers=h)).json() if a["app"] == "facebook")
+    assert fb["connected"] is False and fb["logo"].endswith("/facebook")
+    r = await c.post("/api/apps/facebook/connect", headers=h)
+    assert r.json()["url"] == "https://connect.composio.dev/x"
+    state = next(iter(mgr.conns.pending))
+    bad = await c.get("/api/connections/facebook/callback", params={"state": state})  # not ACTIVE yet
+    assert "error" in bad.headers["location"]
+    r = await c.post("/api/apps/facebook/connect", headers=h)
+    state = next(iter(mgr.conns.pending))
+    fake.accounts = ["ca_9"]
+    ok = await c.get("/api/connections/facebook/callback", params={"state": state, "status": "success"})
+    assert "ok=facebook" in ok.headers["location"]
+    servers, problems = await mgr.conns.servers(ua["id"])
+    fbs = next(s for s in servers if s["name"] == "facebook")
+    assert fbs["url"] == f"https://backend.composio.dev/v3/mcp/srv1?user_id={ua['id']}" and fbs["headers"] == {"x-api-key": "ck"}
+    assert problems == []
+    assert fake.calls.count(("POST", "/mcp/servers/custom")) == 1  # made once, then cached
+    assert json.loads((tmp_path / "composio.json").read_text())["facebook"]["server"] == "srv1"
+    await c.post("/api/apps/facebook/disconnect", headers=h)
+    assert ("DELETE", "/connected_accounts/ca_9") in fake.calls
+    assert "facebook" not in {s["name"] for s in (await mgr.conns.servers(ua["id"]))[0]}
+    await mgr.store.close()
+
+
+async def test_no_composio_key_no_composio_apps(tmp_path):
+    _, mgr, _, [(ta, _), _], c = await make(tmp_path)
+    assert "facebook" not in {a["app"] for a in (await c.get("/api/apps", headers={"Authorization": f"Bearer {ta}"})).json()}
+    await mgr.store.close()
+
+
+async def test_composio_reuses_a_server_it_made_before(tmp_path):
+    _, mgr, _, [(ta, ua), _], c = await make(tmp_path, env="COMPOSIO_API_KEY=ck\n")
+    fake = FakeComposio()
+    fake.servers = [{"id": "old", "name": "simp-facebook", "mcp_url": "https://backend.composio.dev/v3/mcp/old"}]
+    mgr.conns.composio.http = httpx.AsyncClient(transport=httpx.MockTransport(fake))
+    assert (await mgr.conns.composio.server("u", "facebook"))["url"].startswith("https://backend.composio.dev/v3/mcp/old?")
+    assert ("PATCH", "/mcp/old") in fake.calls and ("POST", "/mcp/servers/custom") not in fake.calls
     await mgr.store.close()
