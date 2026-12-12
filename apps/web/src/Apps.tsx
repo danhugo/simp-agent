@@ -52,13 +52,13 @@ const SKILL_ICONS: Record<string, [LucideIcon, string]> = {
   "slide-outline": [ListOrdered, "#a142f4"], "slide-design-brief": [PaintRoller, "#a142f4"],
   "brainstorming": [Lightbulb, "#c5221f"], "writing-plans": [ListChecks, "#c5221f"], "study-notes": [GraduationCap, "#c5221f"],
 };
-const SkillIcon = ({ name }: { name: string }) => {
+export const SkillIcon = ({ name }: { name: string }) => {
   const hit = !ICONS[name] && SKILL_ICONS[name];
   if (!hit) return <AppIcon name={name} />;
   const [I, color] = hit;
   return <span className="app-icon skill-icon" style={{ "--tint": color } as React.CSSProperties} aria-hidden="true"><I size={26} strokeWidth={1.75} /></span>;
 };
-const AppIcon = ({ name }: { name: string }) => (
+export const AppIcon = ({ name }: { name: string }) => (
   <svg className="app-icon" viewBox="0 0 24 24" width="52" height="52" aria-hidden="true">{ICONS[name] ?? <><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="var(--muted)" strokeWidth="1.5" /><circle cx="12" cy="12" r="2.5" fill="var(--muted)" /></>}</svg>
 );
 

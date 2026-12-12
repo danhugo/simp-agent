@@ -628,7 +628,12 @@ from simp_server.policy import classify
 
 async def market(tmp_path):
     _, mgr, _, [(ta, ua), _], c = await make(tmp_path)
-    return mgr, ua, Market(SimpleNamespace(mgr=mgr, user_id=ua["id"], has_skills=True))
+    async def reload():
+        reloads.append(1)
+    reloads = list()
+    m = Market(SimpleNamespace(mgr=mgr, user_id=ua["id"], has_skills=True, mcp=SimpleNamespace(reload=reload)))
+    m.reloads, m.client, m.token = reloads, c, ta
+    return mgr, ua, m
 
 
 def test_install_always_asks():
@@ -645,15 +650,32 @@ async def test_find_lists_skills_and_portals_with_status(tmp_path):
     await mgr.store.close()
 
 
-async def test_install_skill_and_no_login_portal(tmp_path):
+async def test_install_skill_and_no_login_portal(tmp_path, monkeypatch):
     mgr, ua, m = await market(tmp_path)
     mine = await mgr.uskills.load(ua["id"])
     name = next(n for n in mgr.uskills.lib if n not in mine and n not in ("docx", "pptx", "xlsx"))
     assert "added and enabled" in await m.install({"kind": "skill", "name": name}, None)
     assert name in await mgr.uskills.load(ua["id"])
-    assert "next message" in await m.install({"kind": "portal", "name": "deepwiki"}, None)
+    assert "available now" in await m.install({"kind": "portal", "name": "deepwiki"}, None)
+    assert m.reloads == [1]  # this run's tools load at once
     assert (await mgr.conns.servers(ua["id"]))[0] == [{"name": "deepwiki", "url": "https://mcp.deepwiki.com/mcp"}]
-    assert "Crafts > Portals" in await m.install({"kind": "portal", "name": "gmail"}, None)  # OAuth: the user connects
+    import simp_server.market as mk
+    monkeypatch.setattr(mk, "LOGIN_WAIT", 0.05)
+    monkeypatch.setattr(mk, "LOGIN_POLL", 0.01)
+    assert "Crafts > Portals" in await m.install({"kind": "portal", "name": "gmail"}, None)  # login never finished
     assert "error" in await m.install({"kind": "portal", "name": "https://evil.example/mcp"}, None)
     assert "error" in await m.install({"kind": "skill", "name": "../x"}, None)
+    await mgr.store.close()
+
+
+async def test_install_waits_for_the_popup_login(tmp_path, monkeypatch):
+    import asyncio
+    import simp_server.market as mk
+    monkeypatch.setattr(mk, "LOGIN_POLL", 0.01)
+    mgr, ua, m = await market(tmp_path)
+    job = asyncio.create_task(m.install({"kind": "portal", "name": "gmail"}, None))
+    await asyncio.sleep(0.05)
+    await connect(m.client, m.token)  # the user finishes the login in the popup
+    assert "available now" in await asyncio.wait_for(job, 5)
+    assert m.reloads == [1]
     await mgr.store.close()

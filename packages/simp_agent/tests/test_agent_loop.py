@@ -32,3 +32,15 @@ async def test_read_only_calls_run_together_others_alone_results_in_order():
     assert at["r2", "start"] < at["r1", "end"]  # r1 and r2 together
     assert at["w", "start"] >= at["r2", "end"] and at["r3", "start"] >= at["w", "end"]  # w alone, r3 after it
     assert took < 0.75  # 3 rounds of 0.2s, not 4
+
+
+async def test_a_tool_waiting_on_the_user_skips_the_nudge():
+    async def wait(args, ctx):
+        ctx.state["waiting_user"] = True
+        return "log in first"
+    fake = FakeProvider(AssistantMessage([ToolCall("c1", "w", {})], stop_reason="tool_use"),
+                        AssistantMessage([TextContent("Connect it and I'll list them.")]),
+                        AssistantMessage([TextContent("nudged")]))
+    history = list()
+    await agent_loop("sys", history, [UserMessage("go")], LoopConfig(Model(), [AgentTool("w", "w", {"type": "object"}, wait)], stream_fn=fake))
+    assert not any("(automatic)" in str(m.content) for m in history if m.role == "user")
