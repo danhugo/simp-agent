@@ -6,6 +6,7 @@ import type { ToolDraft } from "./protocol.gen";
 import type { ChatState } from "./state";
 import type { Send } from "./Chat";
 import { fmtDuration, useNow } from "./ui";
+import { AppIcon, SkillIcon } from "./Apps";
 
 /** Tools that write a file; their `path` argument names it (see simp_agent/coding/tools.py). */
 const FILE_TOOLS = new Set(["write", "edit"]);
@@ -431,6 +432,7 @@ export function Approval({ p, send }: { p: PendingApproval; send: Send }) {
     const a = document.activeElement;
     if (!(a instanceof HTMLTextAreaElement || a instanceof HTMLInputElement)) card.current?.focus({ preventScroll: true });
   }, [p.call_id]);
+  if (p.tool === "install_capability") return <InstallCard p={p} answer={answer} cardRef={card} />;
   return (
     <div ref={card} tabIndex={-1} className="approval-card" role="alertdialog" aria-label="Approval needed">
       {(() => {
@@ -445,6 +447,38 @@ export function Approval({ p, send }: { p: PendingApproval; send: Send }) {
         <button className="primary" onClick={() => answer("allow")}>Allow</button>
         <button onClick={() => answer("always")}>Always allow {mcpLabel(p.tool)?.split(" · ")[0] ?? p.tool}</button>
         <button className="danger" onClick={() => answer("deny")}>Deny</button>
+      </div>
+    </div>
+  );
+}
+
+/** The agent asks to add a skill or turn on a portal (server market.py): the item itself, not raw arguments. */
+function InstallCard({ p, answer, cardRef }: { p: PendingApproval; answer: (d: "allow" | "deny") => void;
+                       cardRef: React.RefObject<HTMLDivElement | null> }) {
+  const a = p.args as { kind?: string; name?: string; label?: string; description?: string; icon?: string; logo?: string; needs_login?: boolean };
+  const skill = a.kind === "skill";
+  const connect = async () => {  // OAuth in a popup (opened now, before any await, so it isn't blocked); the run waits for it
+    const w = window.open("", "_blank", "popup,width=520,height=700");
+    try { const { url } = await api.connect(a.name ?? ""); if (w) w.location.href = url; else window.open(url, "_blank"); }
+    catch { w?.close(); return answer("deny"); }
+    if (!w) return answer("allow");  // popup blocked: a tab instead; the server waits for the login
+    // answer once the popup closes: it closes itself after a successful login, or the user gave up
+    const t = setInterval(() => { if (w.closed) { clearInterval(t); answer("allow"); } }, 500);
+  };
+  return (
+    <div ref={cardRef} tabIndex={-1} className="approval-card install-card" role="alertdialog" aria-label={`Add ${a.label ?? a.name}`}>
+      <div className="install-head">
+        {skill ? <SkillIcon name={a.name ?? ""} /> : <AppIcon name={a.icon ?? a.name ?? ""} logo={a.logo} />}
+        <div className="install-text">
+          <p className="install-kicker">{skill ? "Suggested skill" : "Suggested portal"}</p>
+          <p className="install-title">{a.label ?? a.name}</p>
+          {a.description && <p className="install-desc">{a.description}</p>}
+        </div>
+      </div>
+      {a.needs_login && <p className="install-note">Sign in opens in a new window; Simp continues when it closes.</p>}
+      <div className="row">
+        <button className="primary" onClick={a.needs_login ? connect : () => answer("allow")}>{skill ? "Add skill" : a.needs_login ? "Connect" : "Turn on"}</button>
+        <button onClick={() => answer("deny")}>Not now</button>
       </div>
     </div>
   );

@@ -49,9 +49,9 @@ class Google:
         return httpx.Response(400, json={"error": "invalid_grant"})
 
 
-async def make(tmp_path, stream_fn=None):
+async def make(tmp_path, stream_fn=None, env=""):
     (tmp_path / "settings.toml").write_text('[profiles.test]\napi = "fake"\nmodel = "m"\n')
-    (tmp_path / ".env").write_text("GOOGLE_CLIENT_ID=cid\nGOOGLE_CLIENT_SECRET=csecret\n")
+    (tmp_path / ".env").write_text("GOOGLE_CLIENT_ID=cid\nGOOGLE_CLIENT_SECRET=csecret\n" + env)
     app = create_app(load_settings(tmp_path), stream_fn or FakeProvider())
     mgr = app.state.mgr
     await mgr.store.open()
@@ -165,7 +165,7 @@ async def test_apps_one_login_toggle_disconnect(tmp_path):
     assert [a["app"] for a in apps][:3] == ["gmail", "drive", "calendar"]
     assert apps[1] == {"app": "drive", "label": "Google Drive", "description": apps[1]["description"], "icon": "drive",
                        "provider": "google", "auth": "oauth", "connected": True, "enabled": True, "email": "me@example.com",
-                       "status": "ok", "accounts": apps[1]["accounts"]}
+                       "status": "ok", "accounts": apps[1]["accounts"], "category": "Google"}
     assert [x["email"] for x in apps[1]["accounts"]] == ["me@example.com"]
     assert (await c.post("/api/apps/drive/disable", headers=h)).json() == {"ok": True}
     assert {s["name"] for s in (await mgr.conns.servers(ua["id"]))[0]} == {"gmail", "calendar"}  # next run: no drive__
@@ -184,7 +184,8 @@ async def test_no_login_apps_off_by_default_toggle(tmp_path):
     h = {"Authorization": f"Bearer {ta}"}
     dw = next(a for a in (await c.get("/api/apps", headers=h)).json() if a["app"] == "deepwiki")
     assert dw == {"app": "deepwiki", "label": "DeepWiki", "description": dw["description"], "icon": "deepwiki",
-                  "provider": None, "auth": None, "connected": True, "enabled": False, "email": None, "status": None}
+                  "provider": None, "auth": None, "connected": True, "enabled": False, "email": None, "status": None,
+                  "category": "Developer"}
     assert await mgr.conns.servers(ua["id"]) == ([], [])
     assert (await c.post("/api/apps/deepwiki/enable", headers=h)).json() == {"ok": True}  # no login needed
     assert (await mgr.conns.servers(ua["id"]))[0] == [{"name": "deepwiki", "url": "https://mcp.deepwiki.com/mcp"}]
@@ -614,4 +615,150 @@ async def test_mcp_oauth_without_registration_is_a_clear_error(tmp_path):
     mgr.conns.http = httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(404)))
     r = await c.post("/api/apps/notion/connect", headers={"Authorization": f"Bearer {ta}"})
     assert r.status_code == 503 and "OAuth" in r.json()["detail"]
+    await mgr.store.close()
+
+
+# ---- capability market (market.py) ----
+from types import SimpleNamespace  # noqa: E402
+
+from simp_agent.ai import ToolCall
+from simp_server.market import Market
+from simp_server.policy import classify
+
+
+
+async def market(tmp_path):
+    _, mgr, _, [(ta, ua), _], c = await make(tmp_path)
+    async def reload():
+        reloads.append(1)
+    reloads = list()
+    m = Market(SimpleNamespace(mgr=mgr, user_id=ua["id"], has_skills=True, mcp=SimpleNamespace(reload=reload)))
+    m.reloads, m.client, m.token = reloads, c, ta
+    return mgr, ua, m
+
+
+def test_install_always_asks():
+    assert classify(ToolCall("i", "install_capability", {"kind": "skill", "name": "pdf"}), False, "")[0] == "ask"
+
+
+async def test_find_lists_skills_and_portals_with_status(tmp_path):
+    mgr, ua, m = await market(tmp_path)
+    out = await m.find({"query": "pdf"}, None)
+    assert "skill pdf" in out
+    assert "portal" in await m.find({"query": "notion pages"}, None)
+    assert "needs login" in await m.find({"query": "notion"}, None)
+    assert "nothing in the catalog" in await m.find({"query": "zzqqxx"}, None)
+    await mgr.store.close()
+
+
+async def test_install_skill_and_no_login_portal(tmp_path, monkeypatch):
+    mgr, ua, m = await market(tmp_path)
+    mine = await mgr.uskills.load(ua["id"])
+    name = next(n for n in mgr.uskills.lib if n not in mine and n not in ("docx", "pptx", "xlsx"))
+    assert "added and enabled" in await m.install({"kind": "skill", "name": name}, None)
+    assert name in await mgr.uskills.load(ua["id"])
+    assert "available now" in await m.install({"kind": "portal", "name": "deepwiki"}, None)
+    assert m.reloads == [1]  # this run's tools load at once
+    assert (await mgr.conns.servers(ua["id"]))[0] == [{"name": "deepwiki", "url": "https://mcp.deepwiki.com/mcp"}]
+    import simp_server.market as mk
+    monkeypatch.setattr(mk, "LOGIN_WAIT", 0.05)
+    monkeypatch.setattr(mk, "LOGIN_POLL", 0.01)
+    assert "Crafts > Portals" in await m.install({"kind": "portal", "name": "gmail"}, None)  # login never finished
+    assert "error" in await m.install({"kind": "portal", "name": "https://evil.example/mcp"}, None)
+    assert "error" in await m.install({"kind": "skill", "name": "../x"}, None)
+    await mgr.store.close()
+
+
+async def test_install_waits_for_the_popup_login(tmp_path, monkeypatch):
+    import asyncio
+    import simp_server.market as mk
+    monkeypatch.setattr(mk, "LOGIN_POLL", 0.01)
+    mgr, ua, m = await market(tmp_path)
+    job = asyncio.create_task(m.install({"kind": "portal", "name": "gmail"}, None))
+    await asyncio.sleep(0.05)
+    await connect(m.client, m.token)  # the user finishes the login in the popup
+    assert "available now" in await asyncio.wait_for(job, 5)
+    assert m.reloads == [1]
+    await mgr.store.close()
+
+
+# ---- Composio portals (composio.py) ----
+from simp_server.connections import CATEGORIES  # noqa: E402
+
+class FakeComposio:
+    def __init__(self):
+        self.accounts, self.calls, self.servers = list(), list(), list()
+
+    def __call__(self, req: httpx.Request):
+        path, q = req.url.path.removeprefix("/api/v3.1"), dict(req.url.params)
+        self.calls.append((req.method, path))
+        assert req.headers["x-api-key"] == "ck"
+        if path == "/auth_configs" and req.method == "GET":
+            return httpx.Response(200, json={"items": []})
+        if path == "/auth_configs":
+            return httpx.Response(201, json={"auth_config": {"id": "ac_1"}})
+        if path == "/tools":
+            return httpx.Response(200, json={"items": [{"slug": f"FACEBOOK_T{i}"} for i in range(40)]})
+        if path == "/mcp/servers" and req.method == "GET":
+            return httpx.Response(200, json={"items": self.servers})
+        if path.startswith("/mcp/") and req.method == "PATCH":
+            return httpx.Response(200, json={})
+        if path == "/mcp/servers/custom":
+            assert len(json.loads(req.content)["allowed_tools"]) == 30
+            return httpx.Response(201, json={"id": "srv1", "mcp_url": "https://backend.composio.dev/v3/mcp/srv1"})
+        if path == "/connected_accounts/link":
+            b = json.loads(req.content)
+            assert b["auth_config_id"] == "ac_1" and "state=" in b["callback_url"]
+            return httpx.Response(201, json={"redirect_url": "https://connect.composio.dev/x", "callback": b["callback_url"]})
+        if path == "/connected_accounts" and req.method == "GET":
+            return httpx.Response(200, json={"items": [{"id": a} for a in self.accounts if q["user_ids"]]})
+        if path.startswith("/connected_accounts/") and req.method == "DELETE":
+            return httpx.Response(200, json={})
+        return httpx.Response(404)
+
+
+async def test_composio_connect_servers_disconnect(tmp_path):
+    _, mgr, _, [(ta, ua), _], c = await make(tmp_path, env="COMPOSIO_API_KEY=ck\n")
+    fake = FakeComposio()
+    mgr.conns.composio.http = httpx.AsyncClient(transport=httpx.MockTransport(fake))
+    h = {"Authorization": f"Bearer {ta}"}
+    fb = next(a for a in (await c.get("/api/apps", headers=h)).json() if a["app"] == "facebook")
+    assert fb["connected"] is False and fb["logo"].endswith("/facebook") and fb["category"] == "Social media"
+    cats = [a["category"] for a in (await c.get("/api/apps", headers=h)).json()]
+    assert cats[0] == "Google" and cats == sorted(cats, key=lambda x: CATEGORIES.index(x))  # grouped, in order
+    r = await c.post("/api/apps/facebook/connect", headers=h)
+    assert r.json()["url"] == "https://connect.composio.dev/x"
+    state = next(iter(mgr.conns.pending))
+    bad = await c.get("/api/connections/facebook/callback", params={"state": state})  # not ACTIVE yet
+    assert "error" in bad.headers["location"]
+    r = await c.post("/api/apps/facebook/connect", headers=h)
+    state = next(iter(mgr.conns.pending))
+    fake.accounts = ["ca_9"]
+    ok = await c.get("/api/connections/facebook/callback", params={"state": state, "status": "success"})
+    assert "ok=facebook" in ok.headers["location"]
+    servers, problems = await mgr.conns.servers(ua["id"])
+    fbs = next(s for s in servers if s["name"] == "facebook")
+    assert fbs["url"] == f"https://backend.composio.dev/v3/mcp/srv1?user_id={ua['id']}" and fbs["headers"] == {"x-api-key": "ck"}
+    assert problems == []
+    assert fake.calls.count(("POST", "/mcp/servers/custom")) == 1  # made once, then cached
+    assert json.loads((tmp_path / "composio.json").read_text())["facebook"]["server"] == "srv1"
+    await c.post("/api/apps/facebook/disconnect", headers=h)
+    assert ("DELETE", "/connected_accounts/ca_9") in fake.calls
+    assert "facebook" not in {s["name"] for s in (await mgr.conns.servers(ua["id"]))[0]}
+    await mgr.store.close()
+
+
+async def test_no_composio_key_no_composio_apps(tmp_path):
+    _, mgr, _, [(ta, _), _], c = await make(tmp_path)
+    assert "facebook" not in {a["app"] for a in (await c.get("/api/apps", headers={"Authorization": f"Bearer {ta}"})).json()}
+    await mgr.store.close()
+
+
+async def test_composio_reuses_a_server_it_made_before(tmp_path):
+    _, mgr, _, [(ta, ua), _], c = await make(tmp_path, env="COMPOSIO_API_KEY=ck\n")
+    fake = FakeComposio()
+    fake.servers = [{"id": "old", "name": "simp-facebook", "mcp_url": "https://backend.composio.dev/v3/mcp/old"}]
+    mgr.conns.composio.http = httpx.AsyncClient(transport=httpx.MockTransport(fake))
+    assert (await mgr.conns.composio.server("u", "facebook"))["url"].startswith("https://backend.composio.dev/v3/mcp/old?")
+    assert ("PATCH", "/mcp/old") in fake.calls and ("POST", "/mcp/servers/custom") not in fake.calls
     await mgr.store.close()

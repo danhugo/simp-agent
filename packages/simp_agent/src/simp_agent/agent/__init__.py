@@ -179,6 +179,7 @@ async def agent_loop(
     for p in prompts:
         await add(p)
     pending, has_calls, msg, nudged = config.get_steering(), True, None, False
+    config.tool_state.pop("waiting_user", None)  # a tool sets it when the next step is the user's (e.g. log in somewhere)
     while True:
         while has_calls or pending:
             await send({"type": "turn_start"})
@@ -234,7 +235,7 @@ async def agent_loop(
             await send({"type": "turn_end", "message": msg})
             has_calls, pending = bool(calls), config.get_steering()
         pending = config.get_follow_up()
-        if not pending and not nudged and msg is not None and unfinished(msg):
+        if not pending and not nudged and msg is not None and not config.tool_state.get("waiting_user") and unfinished(msg):
             nudged, pending = True, [UserMessage(CONTINUE)]  # it announced work and stopped: once, ask it to do it
         if not pending:
             break
@@ -283,7 +284,7 @@ async def _llm_turn(system_prompt, messages, config, cancel, send, add) -> Assis
         removed = [n for n in config.declared_tools if n not in names]
         if added or removed:
             note = UserMessage(f"<system-reminder>Tools added: {', '.join(added) or 'none'}; "
-                               f"removed: {', '.join(removed) or 'none'}</system-reminder>")
+                               f"removed: {', '.join(removed) or 'none'}</system-reminder>", meta=True)  # for the model, not the chat
             await add(note)  # in history, so replay and the prompt cache see the same thing
             view.append(note)
     config.declared_tools = names

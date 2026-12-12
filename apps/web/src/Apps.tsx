@@ -52,13 +52,15 @@ const SKILL_ICONS: Record<string, [LucideIcon, string]> = {
   "slide-outline": [ListOrdered, "#a142f4"], "slide-design-brief": [PaintRoller, "#a142f4"],
   "brainstorming": [Lightbulb, "#c5221f"], "writing-plans": [ListChecks, "#c5221f"], "study-notes": [GraduationCap, "#c5221f"],
 };
-const SkillIcon = ({ name }: { name: string }) => {
+export const SkillIcon = ({ name }: { name: string }) => {
   const hit = !ICONS[name] && SKILL_ICONS[name];
   if (!hit) return <AppIcon name={name} />;
   const [I, color] = hit;
   return <span className="app-icon skill-icon" style={{ "--tint": color } as React.CSSProperties} aria-hidden="true"><I size={26} strokeWidth={1.75} /></span>;
 };
-const AppIcon = ({ name }: { name: string }) => (
+export const AppIcon = ({ name, logo }: { name: string; logo?: string }) => logo && !ICONS[name]
+  ? <img className="app-icon app-logo" src={logo} alt="" width="52" height="52" referrerPolicy="no-referrer" />
+  : (
   <svg className="app-icon" viewBox="0 0 24 24" width="52" height="52" aria-hidden="true">{ICONS[name] ?? <><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="var(--muted)" strokeWidth="1.5" /><circle cx="12" cy="12" r="2.5" fill="var(--muted)" /></>}</svg>
 );
 
@@ -159,7 +161,7 @@ export function Apps({ onError, menuButton }: { onError: (e: unknown) => void; m
     if (tokenFor === a.app) return <li key={a.app} className="app-tile editing" aria-label={a.label}><strong>{a.label}</strong>{tokenForm(a)}</li>;
     return (
       <li key={a.app} className={`app-tile ${a.enabled ? "on" : ""}`} aria-label={a.label} onClick={open(a)}>
-        <AppIcon name={a.icon} />
+        <AppIcon name={a.icon} logo={a.logo} />
         <div className="app-text"><strong>{a.label}</strong>
           <div className="muted small app-desc">{acc[0]?.email
             ? <>{acc[0].email}{acc.length > 1 && <span className="more">+{acc.length - 1}</span>}</>
@@ -213,13 +215,19 @@ export function Apps({ onError, menuButton }: { onError: (e: unknown) => void; m
             </>;
           })()}
         </> : <>
+        <p className="muted small mem-about">Apps Simp can use for you, like Gmail, Slack or Facebook. Connect one and Simp can read and work in it; it asks you before changing anything.</p>
         {note && <p className={note.ok ? "ok" : "error"} role="status">{note.text}</p>}
         {items === null ? <p className="muted">Loading…</p> : items.length === 0 ? <p className="muted">No portals are set up on this server.</p> : <>
           {(() => {
             const needle = q.trim().toLowerCase();
             const shown = needle ? items.filter((a) => `${a.label} ${a.description}`.toLowerCase().includes(needle)) : items;
             return shown.length === 0 ? <p className="muted">No portals match “{q.trim()}”.</p> : <>
-              <ul className="app-tiles" aria-label="Portals">{shown.map(tile)}</ul>
+              {[...new Set(shown.map((a) => a.category ?? "Other"))].map((c) => (  // server sends them in group order
+                <section key={c} className="app-group" aria-label={c}>
+                  <div className="skill-head"><h3>{c}</h3></div>
+                  <ul className="app-tiles">{shown.filter((a) => (a.category ?? "Other") === c).map(tile)}</ul>
+                </section>
+              ))}
             </>;
           })()}
         </>}
@@ -317,7 +325,7 @@ function Detail({ app, onBack, fail, menuButton }: { app: string; onBack: () => 
       <div className="memory-body app-detail">
         {d === null ? <p className="muted">Loading…</p> : <>
           <div className="detail-hero">
-            <AppIcon name={d.icon} />
+            <AppIcon name={d.icon} logo={d.logo} />
             <div>
               <h1>{d.label}</h1>
               <p className="muted">{d.description}</p>

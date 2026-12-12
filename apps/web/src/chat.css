@@ -140,6 +140,16 @@ details[open] > summary .chev { transform: rotate(90deg); }
 .args-list { margin: 0 0 var(--sp-2); padding-left: var(--sp-5); overflow-wrap: anywhere; font-size: var(--fs-sm); }
 .approval-card p { margin: 0 0 var(--sp-2); }
 .approval-card .ask { font-weight: 600; }
+.install-card { padding: var(--sp-4); }
+.install-head { display: flex; gap: var(--sp-3); align-items: flex-start; margin-bottom: var(--sp-3); }
+.install-head .app-icon { width: 44px; height: 44px; flex: none; }
+.install-head .skill-icon { margin: 0; }
+.install-text { min-width: 0; }
+.install-card p { margin: 0; }
+.install-kicker { font-size: var(--fs-sm); color: var(--muted); }
+.install-title { font-weight: 600; font-size: 1.05em; }
+.install-desc { color: var(--muted); font-size: var(--fs-sm); margin-top: 2px !important; }
+.install-note { font-size: var(--fs-sm); color: var(--muted); margin-bottom: var(--sp-3) !important; }
 .approval-card .args { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
 
 .to-bottom {

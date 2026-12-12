@@ -24,6 +24,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from simp_agent.plugins.mcp import McpPlugin
 
+from . import composio as composio_mod
 from . import policy
 from . import protocol as p
 
@@ -80,6 +81,15 @@ APPS = {  # the app name is also the MCP server name, so its tools are "<app>__<
                      "provider": None, "url": "https://knowledge-mcp.global.api.aws"},
     **{n: {"label": lab, "description": d, "icon": n, "provider": n, "url": url} for n, (lab, d, url) in _MCP_OAUTH.items()},
 }
+# Crafts > Portals shows the apps in these groups, in this order
+CATEGORIES = ("Google", "Email & calendar", "Chat & meetings", "Social media", "Docs & notes", "Projects & tasks", "Design",
+              "Sales & support", "Files", "Payments & marketing", "Developer", "Other")
+_CATEGORY = {"gmail": "Google", "drive": "Google", "calendar": "Google", "notion": "Docs & notes",
+             "atlassian": "Projects & tasks", "linear": "Projects & tasks", "canva": "Design", "github": "Developer",
+             "sentry": "Developer", "deepwiki": "Developer", "context7": "Developer", "mslearn": "Developer",
+             "cfdocs": "Developer", "awsknowledge": "Developer"}
+for _n, _a in APPS.items():
+    _a.setdefault("category", _CATEGORY.get(_n, "Other"))
 STATE_TTL = 600  # s: an OAuth start must finish within 10 minutes
 REFRESH_EARLY = 300  # s: refresh tokens that expire within 5 minutes
 
@@ -140,11 +150,16 @@ def new_link_id() -> str:
 class Connections:
     def __init__(self, settings: dict, store, keys: dict):
         self.settings, self.store, self.keys = settings, store, keys
-        self.apps = providers(settings)  # OAuth providers; the user-facing apps are self.app_list
-        self.app_list = _merged(APPS, settings.get("apps", dict()))
+        self.http = httpx.AsyncClient(timeout=20)
+        self.composio = None  # Composio portals (composio.py): only with COMPOSIO_API_KEY
+        extra_prov, extra_apps = dict(), dict()
+        if keys.get("COMPOSIO_API_KEY"):
+            self.composio = composio_mod.Composio(keys["COMPOSIO_API_KEY"], self.http, settings["data_dir"])
+            extra_prov, extra_apps = composio_mod.providers(), composio_mod.apps()
+        self.apps = {**extra_prov, **providers(settings)}  # OAuth providers; the user-facing apps are self.app_list
+        self.app_list = _merged({**APPS, **extra_apps}, settings.get("apps", dict()))  # ours first
         self.fernet = Fernet(secret_key(keys, settings["data_dir"]))
         self.pending: dict[str, tuple] = dict()  # ponytail: in memory, a restart drops OAuth starts in flight
-        self.http = httpx.AsyncClient(timeout=20)
         self.found: dict[str, dict] = dict()  # mcp_oauth provider -> its endpoints + our registered client
         self.clients_file = Path(settings["data_dir"]) / "mcp_clients.json"  # registered clients, encrypted
 
@@ -277,6 +292,13 @@ class Connections:
         a = self.app(name)
         if a.get("kind") == "token":
             raise LookupError(f"{name!r} takes a pasted token, not OAuth")
+        if a.get("kind") == "composio":  # Composio runs the OAuth; it sends the browser back to our callback
+            now = time.time()
+            self.pending = {s: v for s, v in self.pending.items() if v[3] > now}
+            state, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+            self.pending[state] = (user_id, name, "", now + STATE_TTL, app_name, _hash(nonce), None)
+            back = f"{self.redirect_uri(name)}?{urllib.parse.urlencode({'state': state})}"
+            return await self.composio.link(user_id, a["toolkit"], back), nonce
         o = await self._oauth(name)
         now = time.time()
         self.pending = {s: v for s, v in self.pending.items() if v[3] > now}
@@ -327,6 +349,24 @@ class Connections:
             t["access_token"].encode()).decode(), self.fernet.encrypt(t["refresh_token"].encode()).decode() if t.get("refresh_token") else "",
             time.time() + float(t.get("expires_in", 3600)), scopes)
         await self.store.set_app_disabled(user_id, app_name, False)  # only the app just connected turns on
+        return user_id
+
+    def is_composio(self, name: str) -> bool:
+        return self.apps.get(name, dict()).get("kind") == "composio"
+
+    async def composio_callback(self, name: str, state: str, nonce: str = "") -> str:
+        """Back from Composio's login page: save the user's ACTIVE account. The user id; ValueError otherwise."""
+        v = self.pending.pop(state, None)
+        if v is None or v[1] != name or v[3] < time.time() or not secrets.compare_digest(v[5], _hash(nonce)):
+            raise ValueError("bad or expired state")
+        user_id, app_name = v[0], v[4]
+        account = await self.composio.active(user_id, self.app(name)["toolkit"])
+        if account is None:
+            raise ValueError("not connected")
+        mine = await self.links(user_id, name)
+        await self.store.save_connection(user_id, mine[0]["link_id"] if mine else new_link_id(), name, None,
+                                         self.fernet.encrypt(account.encode()).decode(), "", NO_EXPIRY)
+        await self.store.set_app_disabled(user_id, app_name, False)
         return user_id
 
     def login_redirect_uri(self) -> str:
@@ -396,6 +436,11 @@ class Connections:
         if row is None:
             raise LookupError(f"unknown link {link_id!r}")
         name = row["app"]
+        if self.is_composio(name) and self.composio:
+            try:  # best effort: the row goes either way
+                await self.composio.delete(self.fernet.decrypt(row["access_token_enc"]).decode())
+            except Exception as e:
+                log.warning("composio delete %s failed: %s", name, type(e).__name__)
         url = (self.found.get(name) or self.apps.get(name, dict())).get("revoke_url")
         if row["refresh_token_enc"] and url:
             try:  # best effort: the row goes either way
@@ -422,14 +467,18 @@ class Connections:
             ok = [r for r in rows if r["app"] == a["provider"] and self.authorized(a, r)]
             row = ok[0] if ok else None  # the default account for this app
             out.append({"app": n, "label": a.get("label", n), "description": a.get("description", ""),
-                        "icon": a.get("icon", n), "provider": a["provider"], "auth": "token" if prov.get("kind") == "token" else "oauth",
+                        "icon": a.get("icon", n), **({"logo": a["logo"]} if a.get("logo") else dict()),
+                        "provider": a["provider"], "auth": "token" if prov.get("kind") == "token" else "oauth",
                         **({"token_help": prov.get("token_help", ""), "token_help_url": prov.get("token_help_url")}
                            if prov.get("kind") == "token" else dict()), "connected": row is not None,
                         "enabled": row is not None and n not in off, "email": row and row["account_email"],
                         "status": row and row["status"], "accounts": [
                             {"link_id": r["link_id"], "email": r["account_email"], "status": r["status"],
                              "created": r["created"]} for r in ok]})
-        return out
+        for o in out:
+            o["category"] = self.app_list[o["app"]].get("category", "Other")
+        rank = {c: i for i, c in enumerate(CATEGORIES)}
+        return sorted(out, key=lambda o: rank.get(o["category"], len(rank)))  # stable: order within a group kept
 
     async def set_enabled(self, user_id: str, name: str, on: bool) -> None:
         """LookupError: unknown app; PermissionError: enabling an app whose provider is not connected."""
@@ -492,7 +541,16 @@ class Connections:
                                 if gone else "is not reachable right now, try again later"))
                 continue
             for n, app in mine.items():
-                out.append({"name": n, "url": app["url"], "headers": self._header(row["app"], token), "provider": row[
+                if self.is_composio(row["app"]):
+                    try:
+                        srv = await self.composio.server(user_id, app["toolkit"])
+                    except Exception as e:
+                        log.warning("composio %s: %s", n, e)
+                        problems.append(f"{app.get('label', n)} is not reachable right now, try again later")
+                        continue
+                else:
+                    srv = {"url": app["url"], "headers": self._header(row["app"], token)}
+                out.append({"name": n, **srv, "provider": row[
                     "app"], "link_id": row["link_id"], "email": row["account_email"], "default": n not in defaults,
                     "expires_at": row["expires_at"]})
                 defaults.add(n)

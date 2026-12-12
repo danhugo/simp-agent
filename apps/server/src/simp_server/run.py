@@ -32,6 +32,7 @@ from . import protocol as p
 from .user_skills import BUILTIN, UserSkills
 from .sandboxes.toolset import DECK_DIR, OFFICE_REFERENCE_DOCX
 from .connections import Connections, UserMcp, providers
+from .market import INSTALL_TOOL, Market
 from . import web_tools
 from .thoughts import ThoughtSummarizer
 from .web_tools import Web
@@ -80,6 +81,7 @@ class Run:
         self.profile = profiles.get(row["profile"]) or profiles[mgr.settings["default_profile"]]
         self.profile_name, self.limits = row["profile"], mgr.limits
         self.mcp = UserMcp(self)
+        self.market = Market(self)
         self.model = build_model(self.profile)
         self.run_start = time.time()
         self.turns, self.stop_note = 0, "run aborted"
@@ -93,10 +95,11 @@ class Run:
             get_api_key=mgr.api_key_for(self.model), approve=self.approve,
             messages=[from_dict(e["data"]) for e in entries if e["type"] == "msg"],
             plugins=[policy.Policy(self.verdict), *build_plugins(["redact_secrets", *core_plugins(self.profile)]), Web(mgr.keys.get("TAVILY_API_KEY"), extract=self.extract, pixabay_key=mgr.keys.get("PIXABAY_API_KEY")), Memory(store=MdMemoryStore(
-                mgr.mem_root, row["user_id"], row["agent_id"], mgr.mem_log, mgr.redact.mask, session_id=row["id"])), self.mcp, SandboxSync(env), self.user_edits,
+                mgr.mem_root, row["user_id"], row["agent_id"], mgr.mem_log, mgr.redact.mask, session_id=row["id"])), self.mcp, self.market, SandboxSync(env), self.user_edits,
                      *([skills_mod.plugin(mgr.uskills.source(self.user_id), lambda: self.enabled_skills()), Office(OFFICE_REFERENCE_DOCX, DECK_DIR)] if self.has_skills else [])],
             plugin_config={"redact_secrets": {"secrets": list(mgr.keys.values())}},
             locale=row.get("locale"), timezone=row.get("timezone"), location=row.get("location"))
+        self.session.needs_approval.add(INSTALL_TOOL)  # adding a skill or portal: always the approval card
         self.session.must_ask = lambda call: self.verdict(call)[0] == "ask"  # "always" never covers these
         self.session.agent.tool_state["look"] = self.look
         self.session.agent.steering_mode = "all"  # all queued steers reach the next turn
@@ -307,6 +310,8 @@ class Run:
             return "allow"
         self.answer = asyncio.get_running_loop().create_future()
         args = self.mcp.shown_args(call) if call.name in self.mcp.names else call.arguments  # email, not link id
+        if call.name == INSTALL_TOOL:  # the card shows the item's label, description and icon
+            args = await self.market.card(call.arguments)
         self.pending = p.PendingApproval(call_id=call.id, tool=call.name, args=args)
         try:  # an abort can land at any await here, not only while waiting for the answer
             await self.durable(p.ApprovalRequest, call_id=call.id, tool=call.name, args=args)
