@@ -3,77 +3,113 @@ name: xlsx
 label: Excel
 description: "Create, read and edit spreadsheets (.xlsx, .csv): workbooks with formulas, formatting, charts, dashboards, data cleanup."
 license: Complete terms in LICENSE.txt
-version: 8
+version: 9
 ---
 
 # Spreadsheets
 
-**Create or edit** = ONE `office_run` script (officecli through `office`). It writes cells, formulas, formats, tables
-and charts, calculates every formula and stores its value, then checks the file: formula errors (`#DIV/0!`,
-`#REF!`…) and formulas it cannot evaluate come back in the result. Fix the script, run again. Aim: 2–4 turns.
+A new workbook is **described, not drawn**: one source `/work/<topic>/<name>.xlsx.py` says what it holds (sheets,
+inputs, tables of data and formulas, key figures, charts) and `office_build` lays it out in the house style, checks every
+reference, calculates every formula and writes `/work/<topic>/<name>.xlsx`. Never style cells one by one, and never
+write officecli calls for a new workbook.
 
-**Research:** only what the content needs (the web tools say how); the user's own material comes first.
+## Fast path (3–5 tool calls)
 
-**Done rule:** after a clean run, look once (`print(d.view("text", range="Sales!A1:F12"))` or the screenshot the
-script took) and answer. Never unpack the file or re-check it another way.
+1. **Content.** The user's data first (read a CSV/xlsx with pandas in the source itself); research only what the
+   content needs. Plan the sheets in your head: never post the plan.
+2. **Write the source**: ONE `write` of the whole `.xlsx.py` (reference below), straight to its place in /work.
+   This page is the whole API: never write test sources, never build in /tmp, never probe the build. An earlier
+   workbook on the same topic: make a new one unless the user asked to change that one; don't open it.
+3. `office_build(source="/work/<topic>/<name>.xlsx.py")`. A mistake comes back as one line with its source line
+   (`Not built: line 12: table Sales has no column 'Revnue'`): fix it with ONE `edit`, build again. Formula errors
+   (`#DIV/0!`…) come back the same way.
+4. **Look once**: `office_run` with `office.open(path).screenshot(sheet="<first sheet>")`. Fix real faults in ONE edit,
+   build once more. No second look.
+5. `present_files`, then answer in 2–3 lines (path, sheets, what it does); offer 2–3 improvements.
+
+## The source: complete reference, there is nothing else to look up
 
 ```python
-d = office.create("/work/sales.xlsx")                    # office.open(path) to edit one the user brought
-d.set("/Sheet1", name="Sales")
-S = "/Sales"
-d.set(f"{S}/A1", value="Sales 2025", font__bold=True, font__size=16)
-for i, h in enumerate(["Month", "Revenue", "Cost", "Profit", "Margin"]):
-    d.set(f"{S}/{'ABCDE'[i]}3", value=h, font__bold=True, fill="1F3A68", font__color="FFFFFF")
-for r, (m, rev, cost) in enumerate(rows, start=4):         # rows: from the user or your research
-    d.set(f"{S}/A{r}", value=m)
-    d.set(f"{S}/B{r}", value=rev, numberformat="$#,##0")
-    d.set(f"{S}/C{r}", value=cost, numberformat="$#,##0")
-    d.set(f"{S}/D{r}", formula=f"B{r}-C{r}", numberformat="$#,##0")
-    d.set(f"{S}/E{r}", formula=f"IFERROR(D{r}/B{r},0)", numberformat="0.0%")
-last = 3 + len(rows)
-d.set(f"{S}/A{last + 1}", value="Total", font__bold=True)
-for c in "BCD":
-    d.set(f"{S}/{c}{last + 1}", formula=f"SUM({c}4:{c}{last})", numberformat="$#,##0", font__bold=True)
-d.add(S, "table", ref=f"A3:E{last}", style="TableStyleMedium2", name="SalesTable")
-d.add(S, "chart", chartType="column", title="Revenue vs cost", dataRange=f"Sales!A3:C{last}", anchor="G3:N18")
-for c, w in zip("ABCDE", (14, 12, 12, 12, 10)):
-    d.set(f"{S}/col[{c}]", width=w)
-d.set(S, freeze="A4")
-print(d.view("text", range=f"Sales!A1:E{last + 1}"))
-d.screenshot(sheet="Sales")                               # each sheet you want to see: one screenshot each
+from book import Book
+
+b = Book(theme="navy")                     # navy · teal · forest · plum · slate · oxblood (pick by topic, like a deck)
+s = b.sheet("Summary", title="Sales 2026", note="Amounts in USD thousands")
+s.inputs("Assumptions", {                  # labelled input cells: blue text on a tint; formulas use them as {$key}
+    "growth": ("Monthly growth", 0.04, "pct"),
+    "price": ("Price per seat", 30, "usd"),
+})
+s.kpis([("Revenue 2026", "=SUM({Months.Revenue})", "usd"),    # key figures as big cards (1–6 in a row)
+        ("Best month", "=MAX({Months.Revenue})", "usd"),
+        ("Avg margin", "={Months.Margin.total}", "pct")])
+m = s.table("Months", [                     # name: letters/digits/_ (used in formulas); title: what the reader sees
+        ("Month", "text"),
+        ("Seats", "int"),
+        ("Revenue", "usd", "={Seats}*{$price}"),          # a formula column: computed in every row
+        ("Cost", "usd"),
+        ("Margin", "pct", "=IFERROR(({Revenue}-{Cost})/{Revenue},0)")],
+    rows=[["Jan", 120, 2100], ["Feb", 131, 2200]],         # values for the columns without a formula, in order
+    total={"Seats": "sum", "Revenue": "sum", "Cost": "sum", "Margin": "=IFERROR(({Revenue}-{Cost})/{Revenue},0)"},
+    title="Monthly results")
+s.chart("column", m, x="Month", y=["Revenue", "Cost"], title="Revenue and cost by month")  # sits beside the table
+
+d = b.sheet("Detail")                       # more sheets: same calls; cross-sheet references just work
+d.table("Deals", [("Client", "text"), ("Value", "usd"), ("Share", "pct", "={Value}/{Deals.Value.total}")],
+        rows=deals, total={"Value": "sum"})
+b.save()
 ```
 
-- Cells: `value=`, `formula=` (no leading `=`), `numberformat=`, `font__bold/italic/size/color/name`, `fill=`,
-  `alignment__horizontal=`, `alignment__wrapText=True`, `border__all="thin"`, `merge="A1:E1"`.
-- Sheets: `d.add("/", "sheet", name="North")`, rename with `d.set("/Sheet1", name=...)`, `freeze=`, `tabColor=`.
-- Tables (`table`), charts (`chart`: column, bar, line, area, pie, doughnut, scatter, combo…), conditional formatting
-  (`conditionalformatting`), data validation (`validation`), named ranges (`namedrange`), pivot tables (`pivottable`),
-  sparklines (`sparkline`): `print(office.help("xlsx", "chart"))` lists every property; look it up before guessing.
-- Lots of data: read it with `pandas`, then write the cells in a loop; edits are batched, so thousands are fine.
-  Import a CSV in one call: `d.import_csv("/Sales", "/work/data.csv", header=True)`.
-- Formulas: any Excel function works, `XLOOKUP`, `FILTER`, `TEXTJOIN`… included (officecli writes the prefixes and
-  spill metadata Excel needs and calculates them).
+- **Kinds** (number formats): `text`, `int`, `num`, `money` (no symbol: name the unit in the note or header), `usd`,
+  `usd2`, `eur`, `vnd`, `pct` (store fractions: 0.15 → 15.0%), `x` (multiples), `date`, `month`, `year`.
+- **Formulas**: plain Excel plus references the build resolves: `{Col}` = that column in the same row,
+  `{prev:Col}` = that column one row up (balances, running totals, growth), `{row}` = the row's number in its table
+  (1, 2, 3…), `{$key}` = an input, `{Table.Col}` = the whole column (any sheet), `{Table.Col.total}` = its total cell.
+  Any Excel function works (`XLOOKUP`, `SUMIFS`, `INDEX`…); never `OFFSET` or `INDIRECT`. A row may give its own value
+  or formula for a formula column: the first row of a balance gives its start (`["Jan", 900, "={$cash0}+{Net}"]`),
+  later rows leave it out and get `={prev:Cash}+{Net}`.
+- **Roll-ups** (a yearly table from a monthly one): give the monthly table a `Year` column of plain numbers
+  (`year` kind) and the summary `rows=[[2027], [2028], [2029]]` with
+  `("Revenue", "usd", "=SUMIFS({Monthly.Revenue},{Monthly.Year},{Year})")`; a year-end figure:
+  `=SUMIFS({Monthly.ARR},{Monthly.Year},{Year},{Monthly.Month no},12)`. Never test formulas in spare cells.
+- **Headers** are short names (`Revenue`, not `Revenue ($)`): formulas use them, so put units in the table's `note`
+  or the sheet's note.
+- **Rows**: a value for every column (None where the formula column computes it) or only for the columns without a
+  formula. Data from pandas: `rows=df[["Month", "Seats", "Cost"]].values.tolist()`.
+- **Totals**: `sum`, `avg`, `min`, `max`, `count` or a formula (a ratio's total is a formula, never a sum).
+- **Charts**: `column`, `bar`, `line`, `area`, `pie`, `doughnut`, `scatter`, `stackedColumn`, `stackedBar`,
+  `percentStackedColumn`; `y` columns must sit next to each other in the table; `labels=True` writes the values. A chart
+  right after its table sits beside it; otherwise below.
+- **Layout is automatic**: blocks stack down the sheet in the order you call them, column widths fit the content,
+  the header row of the first table is frozen, gridlines are off. Nothing to place or size.
 
-**Read** a workbook: `office_read(path, view="text")` (cells with values) or `view="outline"`; a region:
-`d.view("text", range="Sheet1!A1:F20")`. **Edit** one the user brought: `office.open`, then change only what was asked;
-keep its fonts, colours and input cells.
+## Design (every workbook)
 
-## A workbook worth handing over
+- **Summary first** for 2+ sheets: inputs, 3–4 KPIs, the key table and one chart; detail on later sheets.
+- **One chart per question**: a trend → line; 2–7 categories → column/bar; parts of a whole (≤ 6) → pie or doughnut;
+  more categories → a table, not a chart.
+- **Every number is a formula or a labelled input**: totals, growth, shares, margins are formulas, never values you
+  computed in Python. Assumptions live in `inputs`, referenced as `{$key}`, never typed into a formula.
+- **Titles say what the reader learns** ("Margin fell in Q3"), sheet names are short nouns ("Summary", "Q1"), no
+  special characters. The user's language throughout.
 
-- **A Summary/Dashboard sheet first** for 3+ sheets: key totals pulled by formulas from the detail sheets
-  (`'North'!B14`), one or two charts.
-- **Every number is a formula or a labeled input.** Totals, growth, margins, shares: formulas, never Python results.
-- **Real data** from the user or research; if you must assume, put assumptions in labeled input cells (blue text).
-- **Follow the user's spec literally**: exact tab names, headers and formulas they named.
-- **Editing an existing file: match its conventions** (fonts, colors, input cells) and leave its formulas alone.
-- One table per sheet starting at A1 (or A3 under a title), header row styled, frozen panes, number formats on every
-  numeric column, column widths that fit, a chart where a trend or comparison matters. Sheet names short, no special
-  characters.
+## A workbook the user brought (edit in place)
 
-**A clean run proves your formulas *evaluate*, not that they are *right*.** An off-by-one range or a reference to the
-wrong row yields an error-free file with wrong numbers. Print the region you built and check that the numbers make
-sense before you answer. A formula listed as "not evaluated" (a link to another workbook, a rare function) keeps no
-value until Excel opens the file: leave it, and tell the user.
+**Read** it: `office_read(path, view="text")` or `view="outline"`. **Edit** it: ONE `office_run` script; change only
+what was asked, keep its fonts, colours, input cells and formulas.
+
+```python
+d = office.open("/work/sales.xlsx")
+print(d.view("text", range="Sales!A1:F12"))
+d.set("/Sales/B5", value=1250, numberformat="$#,##0")
+d.set("/Sales/D5", formula="B5-C5")                    # no leading =
+d.add("/Sales", "chart", chartType="line", title="Revenue", dataRange="Sales!A3:B15", anchor="H3:O18")
+d.screenshot(sheet="Sales")
+```
+
+Cell props: `value=`, `formula=`, `numberformat=`, `font__bold/italic/size/color`, `fill=`, `alignment__horizontal=`,
+`border__all="thin"`, `merge="A1:E1"`; anything else: `print(office.help("xlsx", "<element>"))`. Import a CSV:
+`d.import_csv("/Sales", "/work/data.csv", header=True)`. A clean run means the formulas evaluate, not that they are
+right: print the region you changed and check the numbers. A formula "not evaluated" (a link to another file) keeps
+no value until Excel opens it: tell the user.
 
 ## Financial models
 
