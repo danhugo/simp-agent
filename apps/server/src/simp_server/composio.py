@@ -22,13 +22,13 @@ MAX_TOOLS = 30
 # app name (also the MCP server name) -> (Composio toolkit slug, label, description)
 TOOLKITS = {
     # social
-    "facebook": ("facebook", "Facebook", "Post to and read your Facebook Pages, comments and messages."),
-    "instagram": ("instagram", "Instagram", "Post to and read your Instagram business account."),
+    "facebook": ("facebook", "Facebook", "Your Facebook Pages: posts, comments and Page messages (not personal profiles or Messenger)."),
+    "instagram": ("instagram", "Instagram", "Instagram Business or Creator accounts: posts, comments and DMs."),
     "linkedin": ("linkedin", "LinkedIn", "Post on LinkedIn and read your profile and company pages."),
     "reddit": ("reddit", "Reddit", "Search, read and post on Reddit."),
     "youtube": ("youtube", "YouTube", "Search videos, read channels and playlists, manage your uploads."),
     "pinterest": ("pinterest", "Pinterest", "Boards and pins on Pinterest."),
-    "whatsapp": ("whatsapp", "WhatsApp Business", "Send and read messages with the WhatsApp Business API."),
+    "whatsapp": ("whatsapp", "WhatsApp Business", "WhatsApp Business API (not personal WhatsApp)."),
     # chat and meetings
     "slack": ("slack", "Slack", "Read and send Slack messages, channels and threads."),
     "teams": ("microsoft_teams", "Microsoft Teams", "Teams chats, channels and meetings."),
