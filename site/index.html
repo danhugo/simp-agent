@@ -80,6 +80,17 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--mute);fo
   .film.flip .copy{order:0}
   .shots{grid-template-columns:1fr}
 }
+@media (max-width:560px){
+  .wrap{padding:0 16px}
+  header{padding:14px 0;gap:10px}
+  header .waitlist{display:none}
+  .gh{font-size:14px;padding:6px 12px}
+  .say{padding:22px 20px 24px;border-radius:22px}
+  .lede{font-size:17px}
+  .actions .btn{flex:1 1 auto;text-align:center}
+  .screens{padding:48px 0 24px}
+  footer{flex-direction:column;gap:6px}
+}
 @media (prefers-reduced-motion:reduce){.face .shut{animation:none}}
 </style>
 </head>
@@ -87,7 +98,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--mute);fo
 <div class="wrap">
   <header>
     <a class="brand" href="#top"><img src="assets/mascot.svg" alt="">Simp</a>
-    <span><a class="gh" href="https://simpagent.app">Join the waitlist</a> <a class="gh" href="https://github.com/danhugo/simp-agent">GitHub</a> <a class="gh" href="https://discord.gg/7U56bpet9">Discord</a></span>
+    <span><a class="gh waitlist" href="https://simpagent.app">Join the waitlist</a> <a class="gh" href="https://github.com/danhugo/simp-agent">GitHub</a> <a class="gh" href="https://discord.gg/7U56bpet9">Discord</a></span>
   </header>
 
   <main id="top">
