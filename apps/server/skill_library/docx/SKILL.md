@@ -3,7 +3,7 @@ name: docx
 label: Word
 description: "Create, read and edit Word documents (.docx): reports, letters, proposals, tracked changes, comments."
 license: Complete terms in LICENSE.txt
-version: 10
+version: 11
 ---
 
 # Word documents
@@ -25,16 +25,9 @@ author: "…"
 date: "11/2025"
 toc: true                 # only for 4+ sections
 toc-title: "Mục lục"      # in the document's language
-theme:                    # optional: this document's look (default: the house style)
-  heading-font: Georgia   # a pair from "Fonts" below
-  body-font: Calibri
-  cjk-font: Malgun Gothic # Korean/Japanese/Chinese text: set for you from the text; override only to change it
-  primary: "#1F3A68"      # title and headings
-  accent: "#E8A33D"       # subtitle, heading 3, links
-  ink: "#222222"          # body text
-  body-size: 11           # pt; headings scale from it
-  line-spacing: 1.15
-  margins: 2.5            # cm, all four sides
+theme: paper              # a named look (below); or a block of keys to adjust it:
+# theme: {preset: bottle, primary: "#0B5D4B", body-size: 11, line-spacing: 1.15, margins: 2.5}
+# keys: heading-font, body-font, cjk-font, primary (title, headings), accent (subtitle, links), ink (text)
 ---
 
 # Heading 1
@@ -50,10 +43,32 @@ Paragraph with **bold**, *italic*, [link](https://…) and a footnote.[^1]
 
 ![Figure caption](/work/chart.png){width=80%}
 
-> Quote or call-out
+> Quote
+
+::: {custom-style="Lead"}
+The one-paragraph answer, first thing after the title block: larger type.
+:::
+
+::: {custom-style="Key Figure"}
+8.5 bn USD
+:::
+The line under a key figure says what it is.
+
+::: {custom-style="Callout"}
+**Recommendation:** a decision or warning the reader must not miss: tinted box, accent bar.
+:::
 
 [^1]: Source text.
 ```
+
+**Themes** (pick by purpose, like a deck): `paper` (navy, serif headings: reports, default) · `signal` (teal, modern
+sans: tech, proposals) · `bottle` (deep green: agriculture, finance, sustainability) · `oxblood` (wine red, Palatino:
+legal, premium) · `cobalt` (bright blue, Arial: corporate, product) · `coral` (red + indigo: marketing, events) ·
+`clay` (terracotta, Georgia: culture, food, travel). Charts use the theme's primary (`paper` #1E2761, `signal`
+#0A6E66, `bottle` #14453A, `oxblood` #7A1F2B, `cobalt` #1B2CC1, `coral` #B4232A, `clay` #8C3B22) for the main series.
+
+**Design blocks:** open with a `Lead`; one or two `Key Figure`s for the numbers the document is about; a `Callout`
+for each recommendation or warning (at most one per section). They replace bullets of "key takeaways".
 
 **Fonts.** Word shows a font only if the reader's computer has it, so pick from the fonts Office installs (Windows and
 Mac). Pairs that look good (heading / body):

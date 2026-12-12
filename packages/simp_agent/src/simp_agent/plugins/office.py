@@ -44,6 +44,7 @@ def print_css_cmd(html: str) -> str:
                                         f"open(p, 'w').write(s.replace('</head>', {PRINT_CSS!r} + '</head>', 1))") + f" {html}")
 READABLE = 18  # px on the 1280x720 canvas (13.5 pt): smaller body text is not readable when presented
 RUNTIME = open(os.path.join(os.path.dirname(__file__), "office_rt.py"), encoding="utf-8").read()  # copied into the env
+BOOK = open(os.path.join(os.path.dirname(__file__), "office_book.py"), encoding="utf-8").read()  # `from book import Book`
 # runs the agent's main.py with `office` imported; its traceback keeps main.py's own line numbers
 BOOT = ("import os, runpy, office\n"
         "runpy.run_path(os.environ['OFFICE_SCRIPT'], init_globals={'office': office}, run_name='__main__')\n")
@@ -449,7 +450,26 @@ def explain(issues: str, ids: dict) -> list[str]:
     return out
 
 
-THEME_KEYS = ("heading-font", "body-font", "cjk-font", "primary", "accent", "ink", "body-size", "line-spacing", "margins")
+THEME_KEYS = ("preset", "heading-font", "body-font", "cjk-font", "primary", "accent", "ink", "body-size", "line-spacing",
+              "margins")
+# named looks, the same names as the deck themes: `theme: paper` in the front matter (keys may still override)
+DOC_THEMES = {
+    "paper": {"heading-font": "Georgia", "body-font": "Calibri", "primary": "#1E2761", "accent": "#C2410C", "ink": "#1F2328"},
+    "signal": {"heading-font": "Segoe UI", "body-font": "Calibri", "primary": "#0A6E66", "accent": "#B7791F", "ink": "#0E1A26"},
+    "bottle": {"heading-font": "Cambria", "body-font": "Calibri", "primary": "#14453A", "accent": "#A86B1D", "ink": "#10201B"},
+    "oxblood": {"heading-font": "Palatino Linotype", "body-font": "Calibri", "primary": "#7A1F2B", "accent": "#1F5E7A",
+                "ink": "#221614"},
+    "cobalt": {"heading-font": "Arial", "body-font": "Arial", "primary": "#1B2CC1", "accent": "#C2410C", "ink": "#10153A"},
+    "coral": {"heading-font": "Segoe UI", "body-font": "Calibri", "primary": "#B4232A", "accent": "#2F3C7E", "ink": "#1F1A33"},
+    "clay": {"heading-font": "Georgia", "body-font": "Corbel", "primary": "#8C3B22", "accent": "#3D6B5A", "ink": "#2B211B"},
+}
+DOC_DEFAULT = "paper"
+
+
+def _tint(hexc: str, k: float = 0.9) -> str:
+    """hexc mixed with white (k = share of white): the soft fill behind a call-out."""
+    r, g, b = (int(hexc[i:i + 2], 16) for i in (1, 3, 5))
+    return "#{:02X}{:02X}{:02X}".format(*(round(c + (255 - c) * k) for c in (r, g, b)))
 
 
 def cjk_font(text: str) -> str | None:
@@ -472,6 +492,9 @@ def doc_theme(md: str) -> dict:
         return {}
     lines, out, inside = m.group(1).splitlines(), {}, False
     for line in lines:
+        named = re.match(r"theme:\s*[\"']?([A-Za-z]+)[\"']?\s*(#.*)?$", line)
+        if named:
+            return {"preset": named.group(1)}
         flow = re.match(r"theme:\s*\{(.*)\}\s*$", line)
         if flow:
             for kv in re.split(r",\s*(?=[\w-]+\s*:)", flow.group(1)):
@@ -492,6 +515,11 @@ def doc_theme(md: str) -> dict:
 def theme_ops(t: dict) -> tuple[list, list[str]]:
     """officecli ops restyling reference.docx; second item: what is wrong with the theme."""
     bad = [f"unknown theme key {k!r} (have: {', '.join(THEME_KEYS)})" for k in t if k not in THEME_KEYS]
+    preset = t.get("preset") or DOC_DEFAULT
+    if preset not in DOC_THEMES:
+        bad.append(f"theme {preset!r}: one of {', '.join(DOC_THEMES)}")
+        preset = DOC_DEFAULT
+    t = {**DOC_THEMES[preset], **{k: v for k, v in t.items() if k != "preset"}}
     hexc = lambda k: t.get(k) if re.fullmatch(r"#[0-9A-Fa-f]{6}", t.get(k, "#000000")) else bad.append(f"{k}: use #RRGGBB")  # noqa: E731
     for k in ("primary", "accent", "ink"):
         if k in t:
@@ -519,6 +547,28 @@ def theme_ops(t: dict) -> tuple[list, list[str]]:
         style(sid, font=t.get("heading-font"), color=color, size=f"{size * k:.0f}pt" if size else None,
               **{"font.ea": t.get("cjk-font")})
     style("Hyperlink", color=t.get("accent") or t.get("primary"))
+    for sid in ("Title", "Subtitle", "Author", "Date"):  # a title block set left, like the headings under it
+        style(sid, align="left")
+    # design blocks, used from Markdown as ::: {custom-style="Callout"} … :::
+    if not bad:
+        prim, acc = t["primary"], t.get("accent") or t["primary"]
+        body_pt = size or 11
+        blocks = {
+            "Callout": dict(basedOn="BodyText", shading=_tint(prim, 0.92), color=t.get("ink"), spaceBefore="10pt",
+                            spaceAfter="10pt", **{"font": t.get("body-font")}),
+            "Key Figure": dict(basedOn="BodyText", bold=True, color=prim, size=f"{body_pt * 2.2:.0f}pt",
+                               spaceBefore="8pt", spaceAfter="0pt", keepNext=True, font=t.get("heading-font")),
+            "Lead": dict(basedOn="BodyText", color=t.get("ink"), size=f"{body_pt * 1.25:.0f}pt", spaceBefore="18pt", spaceAfter="12pt",
+                         font=t.get("heading-font")),
+        }
+        for name, props in blocks.items():
+            sid = name.replace(" ", "")
+            ops.append({"command": "add", "parent": "/styles", "type": "style",
+                        "props": {"id": sid, "name": name, "type": "paragraph", "customStyle": True,
+                                  **{k: v for k, v in props.items() if v is not None}}})
+        ops.append({"command": "set", "path": "/styles/Callout",
+                    "props": {"pbdr.left": f"single;24;{acc[1:]}", "pbdr.top": f"single;4;{_tint(prim, 0.92)[1:]}",
+                              "pbdr.bottom": f"single;4;{_tint(prim, 0.92)[1:]}"}})
     if margin:
         ops.append({"command": "set", "path": "/section[1]", "props": {f"margin{s}": f"{margin:g}cm" for s in ("Top", "Bottom", "Left", "Right")}})
     return ops, bad
@@ -561,11 +611,11 @@ class Office:
         api.register_tool(AgentTool(
             "office_build", "Build an office file from its source, then check it: a React deck (.jsx: components + CSS, "
             "laid out by a browser) → .pptx and a .html preview; a deck folder (design.xml + one .xml per slide) → .pptx; "
-            "a .md file → .docx. Returns the output path and every problem (file "
-            "#element: what is wrong). Fix the source and build again; never edit the built file by hand. Spreadsheets "
-            "are made with office_run.",
+            "a .md file → .docx; a workbook source (.xlsx.py, `from book import Book`) → .xlsx. Returns the output path "
+            "and every problem (file #element: what is wrong). Fix the source and build again; never edit the built file "
+            "by hand.",
             {"type": "object", "properties": {
-                "source": {**s, "description": ".jsx (/work/q3.jsx → /work/q3.pptx), deck folder (/work/q3.deck → /work/q3.pptx) or .md (→ .docx)"},
+                "source": {**s, "description": ".jsx (/work/q3.jsx → /work/q3.pptx), deck folder (/work/q3.deck → /work/q3.pptx), .md (→ .docx) or .xlsx.py (/work/q3.xlsx.py → /work/q3.xlsx)"},
                 "overwrite": {"type": "boolean", "description": "replace an output that was changed outside the source"},
                 "slides": {"type": "integer", "description": "a deck: the number of slides the user asked for (checked)"}},
              "required": ["source"]}, self._build))
@@ -612,6 +662,9 @@ class Office:
             if old != known:
                 return (f"{out} exists and was not built from this source (or was changed after the last build, e.g. in "
                         "PowerPoint/Word/Excel). Edit it in place with office_run, or build again with overwrite=true.")
+        if kind == "xlsx" and src.startswith("/tmp/"):
+            return ("Not built: build workbooks in /work only. The skill page is the whole book API: write the "
+                    "real source in its folder there and build that; no test sources.")
         if jsx:
             return await self._build_jsx(ctx, src, out, stamp, args.get("slides"))
         tmp = f"/tmp/office-{uuid.uuid4().hex[:8]}"
@@ -622,14 +675,19 @@ class Office:
             theme = doc_theme(md)
             if "cjk-font" not in theme and (cjk := cjk_font(md)):  # Korean etc.: a font Word has for that script
                 theme["cjk-font"] = cjk
-            if theme and refdoc:  # the house style, restyled by the .md's own `theme:` (fonts, colours, sizes, margins)
+            if refdoc:  # the house style in the .md's theme (a named look, plus any fonts, colours, sizes, margins)
                 refdoc, bad = await self._theme_reference(ctx, theme, f"{tmp}-ref.docx")
                 if bad:
                     return "Not built; fix the theme in the front matter:\n" + "\n".join(f"- {b}" for b in bad)
             ref = f" --reference-doc={shlex.quote(refdoc)}" if refdoc else ""
             cmd = f"cd {shlex.quote(os.path.dirname(src))} && pandoc {shlex.quote(src)} -o {made}{ref} 2>&1"
         elif kind == "xlsx":
-            cmd = f"cd {shlex.quote(os.path.dirname(src))} && OUT={made} python {shlex.quote(src)} 2>&1 | tail -30"
+            # a workbook source: `from book import Book` (described sheets, tables, charts) or plain `office` calls
+            await ctx.env.write_file(f"{tmp}-rt/office.py", RUNTIME)
+            await ctx.env.write_file(f"{tmp}-rt/book.py", BOOK)
+            cmd = (f"cd {shlex.quote(os.path.dirname(src))} && OUT={made} PYTHONPATH={tmp}-rt "
+                   f"python {tmp}-rt/book.py {shlex.quote(src)} > {tmp}.log 2>&1; c=$?; tail -30 {tmp}.log; "
+                   f"rm -rf {tmp}-rt {tmp}.log; [ $c = 0 ] || exit $c")
             cmd += f" && test -f {made} || {{ echo 'the script did not save to OUT'; exit 1; }}"
             # officecli evaluates formulas and stores their values when it writes the file; a throwaway cell makes it
             # write (viewers that don't calculate then show numbers). Errors come back from `view issues` below.

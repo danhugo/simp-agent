@@ -170,5 +170,6 @@ def test_cjk_font_from_the_text():
     assert cjk_font("中文报告") == "Microsoft YaHei"
     assert cjk_font("Báo cáo tiếng Việt") is None
     ops, bad = theme_ops({"cjk-font": "Batang"})
-    assert not bad and {"command": "set", "path": "/styles/Normal", "props": {"font.ea": "Batang"}} in ops
-    assert any(o["path"] == "/styles/Heading1" and o["props"] == {"font.ea": "Batang"} for o in ops)
+    assert not bad
+    assert any(o.get("path") == "/styles/Normal" and o["props"].get("font.ea") == "Batang" for o in ops)
+    assert any(o.get("path") == "/styles/Heading1" and o["props"].get("font.ea") == "Batang" for o in ops)
