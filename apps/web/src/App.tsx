@@ -147,16 +147,16 @@ function Sidebar({ rail, toggleCollapsed, sid, page, pick, open, setPreview, ses
       <button className={`ghost item new ${sid || page ? "" : "active"}`} onClick={() => pick("")} aria-current={sid || page ? undefined : "page"}
         aria-label={rail ? "New session" : undefined} title={rail ? "New session" : undefined}><IconCompose /><span className="label">New session</span></button>
       <button className={`ghost item new ${page === "memory" && !sid ? "active" : ""}`} onClick={() => open("memory")}
-        aria-current={page === "memory" && !sid ? "page" : undefined} aria-label={rail ? "Memory" : undefined} title={rail ? "Memory" : undefined}>
+        aria-current={page === "memory" && !sid ? "page" : undefined} aria-label={rail ? "Memory" : undefined} title="Memory: what Simp remembers about you across chats">
         <IconMemory /><span className="label">Memory</span></button>
       <button className={`ghost item new ${page === "files" && !sid ? "active" : ""}`} onClick={() => { setPreview(undefined); open("files"); }}
-        aria-current={page === "files" && !sid ? "page" : undefined} aria-label={rail ? "Files" : undefined} title={rail ? "Files" : undefined}>
+        aria-current={page === "files" && !sid ? "page" : undefined} aria-label={rail ? "Files" : undefined} title="Files: everything you upload and everything Simp makes">
         <IconFolder /><span className="label">Files</span></button>
       <button className={`ghost item new ${page === "apps" && !sid ? "active" : ""}`} onClick={() => open("apps")}
-        aria-current={page === "apps" && !sid ? "page" : undefined} aria-label={rail ? "Crafts" : undefined} title={rail ? "Crafts" : undefined}>
+        aria-current={page === "apps" && !sid ? "page" : undefined} aria-label={rail ? "Crafts" : undefined} title="Crafts: portals (apps Simp can use) and skills (know-how for tasks)">
         <IconApps /><span className="label">Crafts</span></button>
       <button className={`ghost item new ${page === "persona" && !sid ? "active" : ""}`} onClick={() => open("persona")}
-        aria-current={page === "persona" && !sid ? "page" : undefined} aria-label={rail ? "Persona" : undefined} title={rail ? "Persona" : undefined}>
+        aria-current={page === "persona" && !sid ? "page" : undefined} aria-label={rail ? "Persona" : undefined} title="Persona: Simp's personality and look">
         <IconPersona /><span className="label">Persona</span></button>
       <nav aria-label="Sessions">
         <h2 className="section-label">Recent</h2>

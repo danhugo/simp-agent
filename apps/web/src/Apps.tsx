@@ -215,6 +215,7 @@ export function Apps({ onError, menuButton }: { onError: (e: unknown) => void; m
             </>;
           })()}
         </> : <>
+        <p className="muted small mem-about">Apps Simp can use for you, like Gmail, Slack or Facebook. Connect one and Simp can read and work in it; it asks you before changing anything.</p>
         {note && <p className={note.ok ? "ok" : "error"} role="status">{note.text}</p>}
         {items === null ? <p className="muted">Loading…</p> : items.length === 0 ? <p className="muted">No portals are set up on this server.</p> : <>
           {(() => {
