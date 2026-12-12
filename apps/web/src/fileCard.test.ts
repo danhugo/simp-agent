@@ -59,3 +59,8 @@ describe("parallelLabel", () => {
     expect(parallelLabel([c("read"), c("web_fetch")])).toBe("1 read, 1 page");
   });
 });
+it("toolLabel: the agent's intent wins over the tool name", () => {
+  expect(toolLabel(call("bash", { command: "python x.py", intent: "Checking the totals" }), true)).toBe("Checking the totals");
+  expect(toolLabel(call("facebook__FACEBOOK_CREATE_POST", { message: "hi", intent: "Posting the launch note" }), false)).toBe("Posting the launch note");
+  expect(toolLabel(call("bash", { command: "ls", intent: " " }), true)).toBe("Ran `ls`");  // blank: the usual label
+});

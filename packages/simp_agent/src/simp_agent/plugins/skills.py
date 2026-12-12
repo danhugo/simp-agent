@@ -28,6 +28,11 @@ def front(text: str) -> dict:
     return out
 
 
+def _no_intent(t):  # the chat hides these calls or already shows enough: no `intent` argument
+    t.intent = False
+    return t
+
+
 class SkillSource(Protocol):
     """list() -> [{name, label, description, dir}]; dir is where the folder sits for the agent's shell (sandbox path)."""
 
@@ -79,14 +84,14 @@ class Skills:
 
     def setup(self, api, config: dict) -> None:
         api.add_prompt_section(self.name, self.prompt, 6)
-        api.register_tool(AgentTool(
+        api.register_tool(_no_intent(AgentTool(
             "load_skill", "Load a skill's instructions (SKILL.md), or another file in its folder that SKILL.md names. "
             "Call it before starting a task that a listed skill covers.",
             {"type": "object", "properties": {
                 "name": {"type": "string", "description": "skill name from the Skills list"},
                 "path": {"type": "string", "description": "file inside the skill folder (default SKILL.md)"}},
              "required": ["name"]},
-            self._load, parallel=True))
+            self._load, parallel=True)))
 
     def prompt(self, ctx=None) -> str:
         on = self.available()

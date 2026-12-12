@@ -399,6 +399,13 @@ async def present_files(args: dict, ctx) -> str:
 
 
 def make_tools(bash_max_timeout_s: float | None = BASH_MAX_TIMEOUT_S) -> list:
+    tools = _make_tools(bash_max_timeout_s)
+    for t in tools:  # read shows the file it reads; present_files is a file card: no intent needed
+        t.intent = t.name not in ("read", "present_files")
+    return tools
+
+
+def _make_tools(bash_max_timeout_s: float | None) -> list:
     return [
         AgentTool("read", "Read a text file (output has line numbers; use offset/limit for big files), or look at "
                           "images (png, jpg, webp, gif): you see them in your next step. To check several "

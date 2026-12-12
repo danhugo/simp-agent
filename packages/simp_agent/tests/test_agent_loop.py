@@ -44,3 +44,29 @@ async def test_a_tool_waiting_on_the_user_skips_the_nudge():
     history = list()
     await agent_loop("sys", history, [UserMessage("go")], LoopConfig(Model(), [AgentTool("w", "w", {"type": "object"}, wait)], stream_fn=fake))
     assert not any("(automatic)" in str(m.content) for m in history if m.role == "user")
+
+
+async def test_intent_is_offered_shown_and_never_reaches_the_tool():
+    seen = list()
+
+    async def run(args, ctx):
+        seen.append(args)
+        return "ok"
+    quiet = AgentTool("q", "q", {"type": "object", "properties": {"x": {"type": "string"}}, "additionalProperties": False}, run)
+    quiet.intent = False
+    loud = AgentTool("l", "l", {"type": "object", "properties": {"x": {"type": "string"}}, "additionalProperties": False}, run)
+    sent = list()
+
+    class Fake(FakeProvider):
+        async def __call__(self, model, ctx, **kw):
+            sent.append({t.name: t.parameters["properties"] for t in ctx.tools})
+            async for e in super().__call__(model, ctx, **kw):
+                yield e
+    fake = Fake(AssistantMessage([ToolCall("c1", "l", {"x": "1", "intent": "Checking the numbers"})], stop_reason="tool_use"),
+                AssistantMessage([TextContent("done")]))
+    history = list()
+    await agent_loop("sys", history, [UserMessage("go")], LoopConfig(Model(), [quiet, loud], stream_fn=fake))
+    assert "intent" in sent[0]["l"] and "intent" not in sent[0]["q"]
+    assert seen == [{"x": "1"}]  # stripped before validation and execute
+    call = next(m for m in history if m.role == "assistant").tool_calls()[0]
+    assert call.arguments["intent"] == "Checking the numbers"  # kept for the chat

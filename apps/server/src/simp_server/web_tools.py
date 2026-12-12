@@ -609,5 +609,6 @@ class Web:
         if provider not in PROVIDERS:
             raise ValueError(f"unknown web search provider {provider!r}; have {sorted(PROVIDERS)}")
         for t in make_tools(provider, self.tavily_key, self.extract, self.pixabay_key):
+            t.intent = t.name == "web_download"  # search and fetch already show the query or URL
             api.register_tool(t)
         api.add_prompt_section(self.name, IMAGES_HINT, 20)
