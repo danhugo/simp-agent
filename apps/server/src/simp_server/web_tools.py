@@ -361,7 +361,8 @@ async def resolve_images(text: str, key: str | None, sign, started: dict | None 
 
 IMAGES_HINT = ("Pictures: add them when your answer introduces or recommends real things whose look helps the user "
                "picture or choose them (places to go, dishes, products, animals, outfits). Not for things with no look of "
-               "their own: words and phrases, ideas, advice, steps, code, data, or files you make. Never search the web for "
+               "their own: words and phrases, ideas, advice, code, data, or files you make; nor for how-to answers (recipes, "
+               "guides), which are steps even when the subject is a dish or a thing. Never search the web for "
                "pictures; the app finds them. Format, under the part it shows: a ```images block, one line per picture: "
                "short English query | caption | optional short note. At most 6 lines.")
 
