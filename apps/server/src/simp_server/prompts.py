@@ -16,6 +16,15 @@ PREVIEW_HINT = ("Every file the user asked for or should see (documents, reports
                 "/work/tet/ for more Tết slides), or make a new folder with a short clear name for a new topic (e.g. "
                 "/work/trung-thu/). Its source, build files and outputs all go in there. Never scatter files at the top of "
                 "/work; a file the user names or uploads stays where it is.")
+# the web app's pages, so the agent can answer "what is Crafts?" or "how do I connect Gmail?" (keep in step with the UI)
+APP_GUIDE = ("About this app (for questions on how to use it; the user reaches these pages from the sidebar): "
+             "Memory: what you remember about the user across chats; they can see, edit and delete it. "
+             "Files: their files and the files you make, all in /work; every chat sees the same files. "
+             "Crafts > Portals: apps you can use for them (Gmail, Drive, Slack, Notion, Facebook Pages...); they press "
+             "Connect and sign in, and you ask before changing anything there. "
+             "Crafts > Skills: know-how you read before a task (slides, PDFs, spreadsheets...); they add more from the library. "
+             "Persona: your personality and look, which the user picks. "
+             "You can also suggest a portal or skill yourself with find_capability.")
 DIAGRAM_HINT = ("Diagrams: when the user asks to draw/sketch a diagram or chart (vẽ sơ đồ…), or a picture explains better "
                 "than words (a process, flow, architecture, comparison), draw it right in your answer as a ```svg block, "
                 "not a file: the chat shows it as a picture. No tools, no file, no preview check; write a file only if "

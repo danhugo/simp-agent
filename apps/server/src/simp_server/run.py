@@ -37,7 +37,7 @@ from . import web_tools
 from .thoughts import ThoughtSummarizer
 from .web_tools import Web
 from simp_agent.agent import MAX_REQUEST_IMAGE_BYTES
-from .prompts import DIAGRAM_HINT, EXTRACT_PROMPT, MAX_QUEUED, PREVIEW_HINT, QUEUE_MAX, TITLE_PROMPT
+from .prompts import APP_GUIDE, DIAGRAM_HINT, EXTRACT_PROMPT, MAX_QUEUED, PREVIEW_HINT, QUEUE_MAX, TITLE_PROMPT
 from .preview import UserEdits, image_link
 
 _PATH_ARG = re.compile(r'"(?:path|file|file_path)"\s*:\s*"([^"]{1,300})"')
@@ -106,6 +106,7 @@ class Run:
         self.session.add_prompt_section(  # the user's persona: style only, fenced, read fresh every turn
             "persona", lambda ctx: persona_mod.prompt_section(mgr.store.persona_sync(self.user_id)), 90)
         self.session.add_prompt_section("diagram", DIAGRAM_HINT, 21)
+        self.session.add_prompt_section("app_guide", APP_GUIDE, 23)
         if (hint := getattr(mgr.sandbox, "prompt_hint", None)) and not no_tools:
             self.session.add_prompt_section("sandbox", hint + " " + PREVIEW_HINT, 5)
         self.session.subscribe(self.on_event)
