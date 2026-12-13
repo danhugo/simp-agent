@@ -359,15 +359,12 @@ async def resolve_images(text: str, key: str | None, sign, started: dict | None 
     return {q: [{"src": sign(x["url"]), "page": x["page"]} for x in pics] for q, pics in found}
 
 
-IMAGES_HINT = ("Pictures (optional): only in a chat answer that introduces or recommends things the user would want "
-               "to see (places to visit, dishes, products, animals). Never while making or editing files (decks, documents, "
-               "spreadsheets), coding, working with data, or answering anything else. Never search the web to find pictures "
-               "or links: the app finds the pictures itself from a short English query. Format: a ```images block under the "
-               "part it shows, one picture a line: query | caption | optional one-line note | optional link (only a page "
-               "already in your search results). 1 line = one wide picture; 2 = two cards; 3–6 lines that each have a note "
-               "= a list with a picture beside each item (instead of bullets). At most 3 blocks. Example:\n"
-               "```images\nZhanqiao Pier Qingdao | Cầu tàu Zhanqiao | Biểu tượng thành phố\nBadaguan villas | Badaguan | "
-               "Biệt thự châu Âu, đẹp nhất mùa thu\nTsingtao Beer Museum | Bảo tàng bia | Nhà máy từ 1903\n```")
+IMAGES_HINT = ("Pictures: add them when your answer introduces or recommends real things whose look helps the user "
+               "picture or choose them (places to go, dishes, products, animals, outfits). Not for things with no look of "
+               "their own: words and phrases, ideas, advice, code, data, or files you make; nor for how-to answers (recipes, "
+               "guides), which are steps even when the subject is a dish or a thing. Never search the web for "
+               "pictures; the app finds them. Format, under the part it shows: a ```images block, one line per picture: "
+               "short English query | caption | optional short note. At most 6 lines.")
 
 
 def tavily_extract(url: str, key: str, post=http_post) -> str:
