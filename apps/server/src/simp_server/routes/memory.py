@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
@@ -77,6 +78,8 @@ def mount(app: FastAPI, settings: dict, mgr, store, user) -> None:
     async def delete_all_memories(u=Depends(user)):
         await asyncio.to_thread(delete_user_memory, mgr.mem_root, mgr.mem_log, u["id"])
         for aid in await store.agent_ids(u["id"]):
-            await asyncio.to_thread(mgr.mem_log.add, u["id"], aid, "dream", None, "dreamy",
-                                    query="memory deleted by user; learn only from new chats")
+            # "already read" up to now: without it dreamy would read every old chat again and rebuild what was deleted
+            seen = await store.last_seqs(u["id"], aid)
+            await asyncio.to_thread(mgr.mem_log.add, u["id"], aid, "dream", None, "dreamy", query=json.dumps(
+                {"note": "memory deleted by user; learn only from new chats", "seen": seen}))
         return {"ok": True}

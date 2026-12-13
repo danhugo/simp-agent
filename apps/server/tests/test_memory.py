@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import time
 import tarfile
 
 import aiosqlite
@@ -9,6 +11,7 @@ from simp_agent.ai import AssistantMessage, TextContent, ToolCall
 from simp_agent.testing import FakeProvider
 
 from simp_server import protocol as p
+from simp_server.dreamy import Dreamy
 from simp_server.server import create_app, load_settings
 from simp_server.store import SqliteStore
 
@@ -264,4 +267,128 @@ async def test_other_users_agent_404(tmp_path):
                   await c.get(f"/api/memories/export?agent={bag}", headers=ha)):
             assert r.status_code == 404
         assert (await c.get(f"/api/memories?agent={bag}", headers=hb)).status_code == 200
+    await _close(mgr)
+
+
+# dreamy
+
+async def _setup(tmp_path, *replies, turns=3):
+    fp = FakeProvider(*replies)
+    app, mgr = await _app(tmp_path, fp)
+    u = await mgr.store.user_by_token(await mgr.store.add_user("a"))
+    row = await mgr.store.add_session(u["id"], "test", "t")
+    seq = 0
+    for i in range(turns):
+        for typ, text in (("user_message", f"I have a dog named Bun {i}"), ("assistant_message", f"Nice, Bun {i}!")):
+            seq += 1
+            await mgr.store.add_entry(u["id"], row["id"], seq, typ, {"text": text})
+    old = time.time() - 3 * 3600
+    await mgr.store._do("UPDATE sessions SET updated=? WHERE id=?", old, row["id"])
+    return fp, app, mgr, u, row
+
+
+def _dreamed_earlier(mgr):  # move the dream before the chat: the chat looks new again
+    mgr.mem_log._run("update memory_log set at=at-5*3600 where op='dream'")
+
+
+def _results(msgs):
+    return [m.content if isinstance(m.content, str) else getattr(m.content[0], "text", m.content[0])
+            for m in msgs if m.role == "tool_result"]
+
+
+def _call(name, args, i="c1"):
+    return reply("", [ToolCall(i, name, args)])
+
+
+def _w(name="dog", evidence="dog named Bun 2", **kw):
+    return {"name": name, "content": "User has a dog named Bun.", "description": "dog Bun", "level": 3,
+            "evidence": evidence} | kw
+
+
+async def test_due_only_after_idle_and_new_activity(tmp_path):
+    fp, app, mgr, u, row = await _setup(tmp_path, reply())
+    d = Dreamy(mgr)
+    [job] = await d.due()
+    assert job.user_id == u["id"]
+    assert not await d.due(now=time.time() - 3 * 3600 + 60)  # not idle long enough yet
+    await d.run(job)
+    assert not await d.due()  # nothing new since the dream
+    _dreamed_earlier(mgr)
+    assert len(await d.due()) == 1  # activity after the (now older) dream, and idle
+    await _close(mgr)
+
+
+async def test_writes_fact_with_evidence_refuses_without(tmp_path):
+    fp, app, mgr, u, row = await _setup(
+        tmp_path, _call("memory_write", _w("cat", evidence="I have a cat")), _call("memory_write", _w()), reply())
+    d = Dreamy(mgr)
+    [job] = await d.due()
+    s = await d.run(job)
+    assert s["chats"] == 1 and s["changed"] == 1
+    results = _results(fp.messages[1])
+    assert "refused" in results[0]
+    f = (mgr.mem_root / u["id"] / job.agent_id / "dog.md").read_text()
+    assert row["id"] in f  # provenance: the chat the quote came from
+    assert not (mgr.mem_root / u["id"] / job.agent_id / "cat.md").exists()
+    ev = mgr.mem_log._run("select by, query from memory_log where name='dog'")
+    assert ev == [("dreamy", "dog named Bun 2")]
+    # the next run reads only new messages: none, and no user action -> no LLM call
+    calls = fp.calls
+    _dreamed_earlier(mgr)
+    [job] = await d.due()
+    assert (await d.run(job))["chats"] == 0 and fp.calls == calls
+    await _close(mgr)
+
+
+async def test_core_checks(tmp_path):
+    fp, app, mgr, u, row = await _setup(
+        tmp_path, _call("memory_write", _w()),
+        _call("core_write", {"text": "Loves dogs."}),  # no sources
+        _call("core_write", {"text": "Loves dogs. ‹nope›"}),  # unknown source
+        _call("core_write", {"text": "x" * 2100 + " ‹dog›"}),  # too long
+        _call("core_write", {"text": "Has a dog, Bun. ‹dog›"}), reply())
+    d = Dreamy(mgr)
+    [job] = await d.due()
+    await d.run(job)
+    out = _results(fp.messages[-1])
+    assert out[1].startswith("refused: no") and out[2].startswith("refused: unknown") and out[3].startswith("refused: 2")
+    assert out[4] == "saved"
+    core = (mgr.mem_root / u["id"] / job.agent_id / "CORE.md").read_text()
+    assert core.startswith("Has a dog")
+    await _close(mgr)
+
+
+async def test_short_chats_skipped(tmp_path):
+    fp, app, mgr, u, row = await _setup(tmp_path, turns=2)
+    d = Dreamy(mgr)
+    [job] = await d.due()
+    assert (await d.run(job))["chats"] == 0 and fp.calls == 0
+    await _close(mgr)
+
+
+async def test_failed_run_writes_no_dream_row(tmp_path):
+    from simp_agent.ai import AssistantMessage
+    fp, app, mgr, u, row = await _setup(tmp_path, AssistantMessage(stop_reason="error", error="boom"))
+    d = Dreamy(mgr)
+    [job] = await d.due()
+    try:
+        await d.run(job)
+        raise AssertionError("should raise")
+    except RuntimeError:
+        pass
+    assert not mgr.mem_log._run("select 1 from memory_log where op='dream'")
+    assert len(await d.due()) == 1  # tried again next time
+    await _close(mgr)
+
+
+async def test_delete_all_marks_old_chats_read(tmp_path):
+    fp, app, mgr, u, row = await _setup(tmp_path)
+    token = (await mgr.store._all("SELECT name FROM users WHERE id=?", u["id"]))[0]["name"]
+    tok = await mgr.store.rotate_token(token)
+    async with _client(app) as c:
+        assert (await c.delete("/api/memories", headers={"authorization": f"Bearer {tok}"})).status_code == 200
+    [(q,)] = mgr.mem_log._run("select query from memory_log where op='dream'")
+    assert json.loads(q)["seen"] == {row["id"]: 6}
+    d = Dreamy(mgr)
+    assert not await d.due()  # the delete is the last "dream": nothing new since
     await _close(mgr)

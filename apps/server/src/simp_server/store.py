@@ -357,6 +357,12 @@ class SqliteStore:
                                sid, user_id)
         return [{"seq": r["seq"], "type": r["type"], "data": json.loads(r["json"])} for r in rows]
 
+    async def last_seqs(self, user_id: str, agent_id: str) -> dict[str, int]:
+        """session id -> its last entry seq, for every session of one agent (dreamy: what is already read)."""
+        rows = await self._all("SELECT e.session_id AS sid, MAX(e.seq) AS seq FROM entries e JOIN sessions s ON "
+                               "s.id=e.session_id WHERE s.user_id=? AND s.agent_id=? GROUP BY e.session_id", user_id, agent_id)
+        return {r["sid"]: r["seq"] for r in rows}
+
     # usage: cost in USD, computed by the server from profile prices
     async def add_usage(self, user_id: str, sid: str, model: str, input: int, output: int, cost: float = 0.0) -> None:
         await self._do("INSERT INTO usage(user_id, session_id, model, input, output, at, cost) VALUES(?,?,?,?,?,?,?)",

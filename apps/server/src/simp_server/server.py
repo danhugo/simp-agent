@@ -31,6 +31,7 @@ from .routes import apps as routes_apps, auth as routes_auth, files as routes_fi
 from .quota import Quota
 from .user_skills import UserSkills
 from .prompts import SHUTDOWN_GRACE
+from .dreamy import Dreamy
 from .run import SessionManager, core_plugins, take_keys
 
 log = logging.getLogger("simp_server")
@@ -157,8 +158,10 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
         if hasattr(sandbox, "start"):  # e2b: adopt or kill sandboxes left by a previous server process
             await sandbox.start()
         evictor = asyncio.create_task(mgr.evict_loop(settings.get("evict_every", 60)))
+        dreamer = asyncio.create_task(Dreamy(mgr).loop())
         yield
         evictor.cancel()
+        dreamer.cancel()
         for run in list(mgr.runs.values()):
             await mgr.close_run(run)
         if hasattr(sandbox, "close_all"):
