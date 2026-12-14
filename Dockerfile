@@ -8,7 +8,7 @@ FROM scratch AS officecli-arm64
 ADD --checksum=sha256:e8f06aff6c59f11a73a1a1218bda3ce170299201fd56bce6d62ecd4d0c024e53 --chmod=755 https://github.com/iOfficeAI/OfficeCLI/releases/download/v1.0.160/officecli-linux-arm64 /officecli
 FROM officecli-${TARGETARCH} AS officecli
 
-# server: simp-server and google_mcp (same image)
+# server: simp-server
 FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim AS server
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never SIMP_SERVER_HOME=/data PATH=/app/.venv/bin:$PATH

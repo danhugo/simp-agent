@@ -17,7 +17,6 @@ Optional services, each in its own terminal next to `make dev`:
 | Command | What it starts |
 |---|---|
 | `make minio` / `make minio-stop` | Local S3 (MinIO) for `[workspace] store = "s3"` |
-| `make google-mcp` | Gmail / Drive / Calendar MCP servers on 127.0.0.1:8101-8103 |
 
 ## Where things are
 

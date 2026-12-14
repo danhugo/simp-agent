@@ -34,6 +34,12 @@ TOOLKITS = {
     "teams": ("microsoft_teams", "Microsoft Teams", "Teams chats, channels and meetings."),
     "discord": ("discord", "Discord", "Your Discord servers, channels and messages."),
     "zoom": ("zoom", "Zoom", "Schedule and look up Zoom meetings and recordings."),
+    # Google (Composio's verified Google app, so ours asks Google for sign-in only); names kept from our old direct apps
+    "gmail": ("gmail", "Gmail", "Search, read, label, draft and send email."),
+    "calendar": ("googlecalendar", "Google Calendar", "See and manage calendar events."),
+    "drive": ("googledrive", "Google Drive", "Find, read and create files in Drive."),
+    "sheets": ("googlesheets", "Google Sheets", "Read and edit spreadsheets."),
+    "docs": ("googledocs", "Google Docs", "Read, write and edit documents."),
     # email and scheduling
     "outlook": ("outlook", "Outlook", "Outlook mail, calendar and contacts."),
     "calendly": ("calendly", "Calendly", "Calendly event types, bookings and links."),
@@ -66,6 +72,11 @@ TOOLKITS = {
 
 # Crafts > Portals groups (connections.CATEGORIES)
 CATEGORY = {
+    "gmail": "Google",
+    "calendar": "Google",
+    "drive": "Google",
+    "sheets": "Google",
+    "docs": "Google",
     "facebook": "Social media",
     "instagram": "Social media",
     "linkedin": "Social media",

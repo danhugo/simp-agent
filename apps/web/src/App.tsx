@@ -111,12 +111,12 @@ function Login() {
         <dl className="about-list">
           <div><dt>Chats and researches</dt><dd>Answers questions, searches the web, writes and edits documents.</dd></div>
           <div><dt>Works with your files</dt><dd>Reads, makes and changes files, and runs code in a private sandbox.</dd></div>
-          <div><dt>Works in your apps, if you connect them</dt><dd>Gmail, Calendar and Drive, plus Slack, Outlook, GitHub, Asana, HubSpot and 30 more. Only when you ask.</dd></div>
+          <div><dt>Works in your apps, if you connect them</dt><dd>Gmail, Calendar, Drive, Sheets and Docs, plus Slack, Outlook, GitHub, Asana, HubSpot and 30 more. Only when you ask.</dd></div>
         </dl>
         <div className="about-google">
           <div>
             <h2>Your data and connected apps</h2>
-            <p className="about-fine">Other apps connect through their own sign-in, many via Composio, which holds their access. Simp's use of data from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements. Read the <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms</a>.</p>
+            <p className="about-fine">Google apps and most others connect through Composio, which holds their access; signing in with Google shares only your email. Simp's use of data from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements. Read the <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms</a>.</p>
           </div>
           <ul className="about-promises">
             <li>Data from your connected apps is used only for what you ask</li>

@@ -7,7 +7,7 @@
 - **User files:** Cloudflare R2 (free egress). Each sandbox gets R2 temporary credentials scoped to `users/<id>/` (`mount_scope = "r2"`, PR #6). Tested live: the creds can read and write their own prefix and are denied everywhere else. R2 has no versioning, so workspace restore is off.
 - **Secrets:** a `.env` on the server with `chmod 600`. No AWS S3, IAM or SSM is needed.
 - **HTTPS + web:** Caddy serves `/api` from the Python server and the built web (`apps/web/dist`) for everything else, with automatic HTTPS.
-- **Processes:** Docker Compose (server, google_mcp, Caddy) with `restart: always`.
+- **Processes:** Docker Compose (server, Caddy) with `restart: always`.
 - **Billing:** points (1 USD = 1000 points), covering LLM calls and E2B (paused time charged at 10%). New users start at 0 points and the admin grants them with `simp-server credit add`. Billing is off for local installs. Shipped in PR #5.
 
 ## The 8 issues
@@ -20,7 +20,7 @@
 | 4 | Backups | ⏸ Daily Lightsail snapshots for now; Litestream later |
 | 5 | HTTPS, domain, built web | ✅ `simpagent.app` + `preview.simpagent.app` (Cloudflare proxy on, SSL Full strict); Caddy + compose written |
 | 6 | Google OAuth redirect URIs | ⏳ After the domain: add `https://<domain>/...`, keep Testing mode (up to 100 users) |
-| 7 | Keep processes running | ✅ Docker Compose (server, google_mcp, caddy) |
+| 7 | Keep processes running | ✅ Docker Compose (server, caddy) |
 | 8 | Monitoring | ⏳ UptimeRobot (free) |
 
 ## Next steps
