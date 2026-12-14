@@ -12,6 +12,7 @@ const when = (t: number | null) => (t ? ago(t) : "never");
 export function parseSetting(text: string, current: unknown): unknown {
   const t = text.trim();
   if (Array.isArray(current)) return t ? t.split(/[\s,]+/).filter(Boolean) : [];
+  if (typeof current === "boolean") return t === "true" ? true : t === "false" ? false : t;
   if (typeof current === "number") return t !== "" && Number.isFinite(Number(t)) ? Number(t) : t;
   return t;
 }
@@ -188,7 +189,7 @@ function Waitlist({ fail }: { fail: (e: unknown) => void }) {
   if (!rows) return <p className="muted">Loading…</p>;
   if (!rows.length) return <p className="muted">Nobody on the waitlist yet.</p>;
   return (<>
-    <p className="muted small mem-about">{rows.length} waiting. To invite someone, add their email to the Google OAuth test users and to allowed_emails, then grant points.</p>
+    <p className="muted small mem-about">{rows.length} waiting. To invite someone, add their email to allowed_emails and grant points, or turn on signup.open.</p>
     <div className="admin-table-wrap"><table className="admin-table">
       <thead><tr><th>When</th><th>Email</th><th>Wants it for</th></tr></thead>
       <tbody>{rows.map((w) => (

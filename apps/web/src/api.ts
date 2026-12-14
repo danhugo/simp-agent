@@ -74,6 +74,13 @@ export type WorkspaceUsage = { used: number; quota: number; state: "off" | "ok" 
 export interface WaitlistEntry { email: string; note: string; created: number }
 
 /** No token needed: someone without an invite asks for one. */
+export interface Signup { open: boolean; full: boolean; max_users: number }
+export async function signupOpen(): Promise<Signup> {
+  const r = await fetch("/api/signup");
+  if (!r.ok) return { open: false, full: false, max_users: 0 };
+  return r.json();
+}
+
 export async function joinWaitlist(email: string, note: string): Promise<void> {
   const r = await fetch("/api/waitlist", json({ email, note }));
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail ?? "Something went wrong. Try again.");

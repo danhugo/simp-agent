@@ -26,7 +26,7 @@ from simp_agent.agent.env import ExecutionEnv, LocalEnv
 from simp_agent.plugins import build_plugins
 from simp_server.sandboxes import user_root
 
-from . import admin, budget, health, ops, workspace
+from . import accounts, admin, budget, health, ops, workspace
 from .routes import apps as routes_apps, auth as routes_auth, files as routes_files, memory as routes_memory, persona as routes_persona, sessions as routes_sessions, skills as routes_skills
 from .quota import Quota
 from .user_skills import UserSkills
@@ -128,7 +128,8 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
     async def authed(request: Request) -> dict | None:
         """auth plus allowed_emails on every request: Google users (name has "@") lose access once removed."""
         u = await auth.authenticate(request)
-        if u and "@" in u["name"] and u["name"].lower() not in {e.lower() for e in settings.get("allowed_emails", [])}:
+        if u and "@" in u["name"] and u["name"].lower() not in {e.lower() for e in settings.get("allowed_emails", [])} \
+                and not admin.signup(settings)["open"]:  # open sign-up: every existing account keeps access
             return None
         return u
     mgr = SessionManager(settings, store, sandbox, stream_fn)
@@ -159,7 +160,9 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
             await sandbox.start()
         evictor = asyncio.create_task(mgr.evict_loop(settings.get("evict_every", 60)))
         dreamer = asyncio.create_task(Dreamy(mgr).loop())
+        reaper = asyncio.create_task(accounts.reap_loop(mgr))  # signup.inactive_days: idle accounts are deleted
         yield
+        reaper.cancel()
         evictor.cancel()
         dreamer.cancel()
         for run in list(mgr.runs.values()):
