@@ -19,25 +19,29 @@
   </head>
   <body>
     <div id="root">
-      <main style="max-width:40rem;margin:0 auto;padding:2rem 1rem;font-family:system-ui,sans-serif;line-height:1.6">
+      <main style="max-width:64rem;margin:0 auto;padding:2rem 1rem;font-family:system-ui,sans-serif;line-height:1.6">
         <h1>Simp — your own AI assistant</h1>
         <section class="about" aria-labelledby="about-h">
-          <h2 id="about-h">What Simp does</h2>
-          <dl class="about-list">
-            <div><dt>Chats and researches</dt><dd>Answers questions, searches the web, writes and edits documents.</dd></div>
-            <div><dt>Works with your files</dt><dd>Reads, makes and changes files, and runs code in a private sandbox.</dd></div>
-            <div><dt>Helps with Google, if you connect it</dt><dd>Finds, sorts, drafts and sends Gmail; checks and edits Calendar; finds and saves Drive files. Only when you ask.</dd></div>
-          </dl>
-          <h2>Your Google data</h2>
+        <h2 id="about-h">What Simp does</h2>
+        <dl class="about-list">
+          <div><dt>Chats and researches</dt><dd>Answers questions, searches the web, writes and edits documents.</dd></div>
+          <div><dt>Works with your files</dt><dd>Reads, makes and changes files, and runs code in a private sandbox.</dd></div>
+          <div><dt>Works in your apps, if you connect them</dt><dd>Gmail, Calendar and Drive, plus Slack, Outlook, GitHub, Asana, HubSpot and 30 more. Only when you ask.</dd></div>
+        </dl>
+        <div class="about-google">
+          <div>
+            <h2>Your data and connected apps</h2>
+            <p class="about-fine">Other apps connect through their own sign-in, many via Composio, which holds their access. Simp's use of data from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements. Read the <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms</a>.</p>
+          </div>
           <ul class="about-promises">
-            <li>Used only for what you ask Simp to do</li>
+            <li>Data from your connected apps is used only for what you ask</li>
             <li>Never sold or used for ads</li>
             <li>Never used to train AI models</li>
-            <li>Simp makes no images, and never uses Google data to create intimate or sexual imagery (NCII)</li>
-            <li>Disconnect any time, or delete your account in one step</li>
+            <li>Simp makes no images, and never uses your data to create intimate or sexual imagery (NCII)</li>
+            <li>Disconnect any app any time, or delete your account in one step</li>
           </ul>
-          <p class="about-fine">Simp's use of data from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements. Read the <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms</a>.</p>
-        </section>
+        </div>
+      </section>
       </main>
     </div>
     <script type="module" src="/src/main.tsx"></script>

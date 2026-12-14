@@ -709,16 +709,34 @@ button.persona-peek:hover:not(:disabled) { background: var(--bg); box-shadow: 0 
 .confirm-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 .menu button.danger { color: var(--err); }
 
-/* welcome: what the app does (also required on the homepage for Google OAuth verification) */
-.about { margin-top: var(--sp-8); padding-top: var(--sp-6); border-top: 1px solid var(--border); text-align: left; }
-.about h2 { font: 700 15px var(--font-display, inherit); color: var(--text); margin: 0 0 var(--sp-3); }
-.about h2 + * { margin-top: 0; }
-.about-list { margin: 0 0 var(--sp-6); display: grid; gap: var(--sp-3); }
+/* welcome: what the app does (also required on the homepage for Google OAuth verification); wider than the form */
+/* dark band at the bottom: about + footer, set apart from the form; its own colors in both themes */
+.welcome-band { --text: #ececea; --muted: #a3a5aa; --ok: #8fb878; --border: #34363a; background: #1f2023; color: var(--text); }
+:root[data-theme="dark"] .welcome-band { background: #0f1011; }
+.welcome-band a:focus-visible { outline: 2px solid #ececea; outline-offset: 2px; }
+.about { width: 100%; max-width: 60rem; box-sizing: border-box; margin: 0 auto; padding: var(--sp-8) var(--sp-4) var(--sp-6); text-align: left; }
+.welcome-band .welcome-foot { border-top: 1px solid var(--border); max-width: 60rem; margin: 0 auto; }
+.about h2 { font: 700 16px var(--font-display); color: var(--text); margin: 0 0 var(--sp-4); }
+.about-list { margin: 0 0 var(--sp-8); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-6); }
 .about-list dt { font-weight: 600; font-size: var(--fs-sm); color: var(--text); }
-.about-list dd { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--muted); line-height: 1.5; }
-.about-promises { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; gap: 6px; font-size: var(--fs-sm); color: var(--text); }
-.about-promises li { position: relative; padding-left: 20px; line-height: 1.5; }
-.about-promises li::before { content: ""; position: absolute; left: 2px; top: .45em; width: 9px; height: 5px;
-  border-left: 2px solid var(--ok); border-bottom: 2px solid var(--ok); transform: rotate(-45deg); }
-.about-fine { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.about-list dd { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--muted); line-height: 1.55; }
+.about-google { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-6); align-items: start; }
+.about-google .about-promises { grid-column: span 2; padding-top: 2px; }  /* its 2 columns line up with the row above */
+.about-google h2 { margin-bottom: var(--sp-2); }
+.about-promises { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: var(--sp-6); font-size: var(--fs-sm); color: var(--text); }
+.about-promises li { break-inside: avoid; margin-bottom: var(--sp-2); line-height: 1.5; }
+.about-fine { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.55; }
 .about-fine a { color: inherit; }
+@media (max-width: 720px) {
+  .about-list, .about-google { grid-template-columns: 1fr; }
+  .about-google .about-promises { grid-column: auto; }
+  .about-promises { columns: 1; }
+  .about-list { gap: var(--sp-3); margin-bottom: var(--sp-6); }
+}
+
+/* first screen is the white welcome only; the dark band starts below the fold */
+.welcome-main { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; }
+@media (max-width: 720px) {
+  .about { padding: var(--sp-6) var(--sp-4) var(--sp-4); }
+  .welcome-band .welcome-foot { gap: var(--sp-3); }
+}
