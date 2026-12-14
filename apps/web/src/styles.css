@@ -708,3 +708,10 @@ button.persona-peek:hover:not(:disabled) { background: var(--bg); box-shadow: 0 
 .confirm-err { color: var(--err) !important; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 .menu button.danger { color: var(--err); }
+
+/* welcome: what the app does (also required on the homepage for Google OAuth verification) */
+.about { margin-top: var(--sp-8); padding-top: var(--sp-6); border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--muted); }
+.about h2 { font-size: 15px; color: var(--text); margin: var(--sp-4) 0 var(--sp-2); }
+.about h2:first-child { margin-top: 0; }
+.about p { margin: 0 0 var(--sp-2); }
+.about a { color: inherit; }
