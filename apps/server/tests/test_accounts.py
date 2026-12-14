@@ -182,3 +182,27 @@ async def test_models_maps_profile_to_model(tmp_path):
             assert r.status_code == 200 and r.json() == {"test": "m"}
     finally:
         await mgr.store.close()
+
+
+async def test_delete_account_needs_typed_email_and_removes_everything(tmp_path):
+    app, mgr = await accounts_app(tmp_path)
+    try:
+        async with client(app) as c:
+            h = {"Authorization": f"Bearer {token_of(await google_signin(c, mgr, 'ann@gmail.com'))}"}
+            uid = (await mgr.store.list_users())[0]["id"]
+            await mgr.store.add_session(uid, "test")
+            assert len(await mgr.store.list_sessions(uid)) == 1
+            mem = mgr.mem_root / uid
+            mem.mkdir(parents=True)
+            (mem / "fact.md").write_text("x")
+            bad = await c.post("/api/account/delete", headers=h, json={"confirm": "bob@gmail.com"})
+            assert bad.status_code == 422
+            assert (await c.get("/api/me", headers=h)).status_code == 200
+            ok = await c.post("/api/account/delete", headers=h, json={"confirm": " Ann@Gmail.com "})
+            assert ok.status_code == 200
+            assert (await c.get("/api/me", headers=h)).status_code == 401
+            assert await mgr.store.list_users() == []
+            assert await mgr.store.list_sessions(uid) == []
+            assert not mem.exists()
+    finally:
+        await mgr.store.close()

@@ -108,6 +108,7 @@ export const api = {
   editCells: (sid: string, path: string, edits: { cell: string; text?: string; width?: string; height?: string }[]) =>
     call(`/api/sessions/${sid}/office/cells`, json({ path, edits })),
   logout: () => call("/api/logout", { method: "POST" }),
+  deleteAccount: (confirm: string) => call("/api/account/delete", json({ confirm })),
   hello: () => call("/api/hello", json({ type: "hello", protocol_version: 1 })),
   history: async (sid: string, before: number, turns = 10): Promise<{ events: ServerEvent[]; first_seq: number }> =>
     (await call(`/api/sessions/${sid}/history?before=${before}&turns=${turns}`)).json(),

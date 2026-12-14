@@ -7,6 +7,7 @@ import hmac
 import html
 import logging
 import re
+import shutil
 from urllib.parse import quote
 
 import httpx
@@ -28,6 +29,10 @@ class WaitlistIn(BaseModel):
     note: str = Field("", max_length=500)
 
 log = logging.getLogger("simp_server")
+
+
+class DeleteAccountIn(BaseModel):
+    confirm: str = Field(max_length=320)  # the account email, typed by hand
 
 
 def mount(app: FastAPI, settings: dict, mgr, store, user, ready, check_sandbox) -> None:
@@ -87,6 +92,33 @@ def mount(app: FastAPI, settings: dict, mgr, store, user, ready, check_sandbox) 
     @app.post("/api/logout")
     async def logout(request: Request, u=Depends(user)):
         await store.logout(request.headers["authorization"][7:])
+        return {"ok": True}
+
+    @app.post("/api/account/delete")
+    async def delete_account(body: DeleteAccountIn, u=Depends(user)):
+        """Delete the account and everything of it: sessions and their sandboxes, connected apps (revoked),
+        workspace files, memory, and every row. The typed email must match, so no stray click or bot does it."""
+        if body.confirm.strip().lower() != (u["name"] or "").strip().lower():
+            raise HTTPException(422, "Type your email exactly to confirm.")
+        uid = u["id"]
+        for s in await store.list_sessions(uid):
+            try:
+                await mgr.drop(s["id"], s["sandbox_ref"])
+            except Exception as e:
+                log.warning("delete account: drop %s failed: %s", s["id"], type(e).__name__)
+        for c in await mgr.conns.list(uid):
+            try:
+                await mgr.conns.delete(uid, c["link_id"])  # revokes at the provider (Google, Composio, ...)
+            except Exception as e:
+                log.warning("delete account: revoke failed: %s", type(e).__name__)
+        if mgr.uskills is not None:
+            await mgr.uskills.store.wipe(uid)
+            mgr.uskills.catalogs.pop(uid, None)
+        mgr.tools_seen.pop(uid, None)
+        await asyncio.to_thread(shutil.rmtree, mgr.mem_root / uid, True)
+        await asyncio.to_thread(mgr.mem_log.delete_user, uid)
+        await store.delete_user(uid)
+        log.info("account deleted: %s", uid)
         return {"ok": True}
 
     @app.get("/api/me")
