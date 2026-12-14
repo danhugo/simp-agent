@@ -733,3 +733,19 @@ button.persona-peek:hover:not(:disabled) { background: var(--bg); box-shadow: 0 
   .about-promises { columns: 1; }
   .about-list { gap: var(--sp-3); margin-bottom: var(--sp-6); }
 }
+
+/* wide screens: split view, form on the left, the dark band fills the right half (all visible without scrolling) */
+@media (min-width: 960px) {
+  .welcome { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .welcome-main { align-self: center; }
+  .welcome-band { display: flex; flex-direction: column; justify-content: center; min-height: 100vh; min-height: 100dvh; }
+  .welcome-band .about { max-width: 34rem; padding: var(--sp-8) var(--sp-8) var(--sp-6); }
+  .welcome-band .about-list { grid-template-columns: 1fr; gap: var(--sp-4); }
+  .welcome-band .about-google { grid-template-columns: 1fr; gap: var(--sp-3); }
+  .welcome-band .about-google { display: flex; flex-direction: column; }
+  .welcome-band .about-google > div { display: contents; }
+  .welcome-band .about-google .about-fine { order: 2; }
+  .welcome-band .about-google h2 { margin-bottom: 0; }
+  .welcome-band .about-promises { columns: 1; }
+  .welcome-band .welcome-foot { max-width: 34rem; width: 100%; box-sizing: border-box; justify-content: flex-start; padding: var(--sp-4) var(--sp-8); }
+}
