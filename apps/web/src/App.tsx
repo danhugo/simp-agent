@@ -90,6 +90,7 @@ function Login() {
           </form>
         </>}
       </main>
+      <div className="welcome-band">
       <section className="about" aria-labelledby="about-h">
         <h2 id="about-h">What Simp does</h2>
         <dl className="about-list">
@@ -118,6 +119,7 @@ function Login() {
         <a href="/privacy">Privacy</a>
         <a href="/terms">Terms</a>
       </footer>
+      </div>
     </div>
   );
 }

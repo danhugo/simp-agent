@@ -710,8 +710,12 @@ button.persona-peek:hover:not(:disabled) { background: var(--bg); box-shadow: 0 
 .menu button.danger { color: var(--err); }
 
 /* welcome: what the app does (also required on the homepage for Google OAuth verification); wider than the form */
-.about { width: 100%; max-width: 60rem; box-sizing: border-box; margin: 0 auto; padding: var(--sp-8) var(--sp-4) var(--sp-6);
-  border-top: 1px solid var(--border); text-align: left; }
+/* dark band at the bottom: about + footer, set apart from the form; its own colors in both themes */
+.welcome-band { --text: #ececea; --muted: #a3a5aa; --ok: #8fb878; --border: #34363a; background: #1f2023; color: var(--text); }
+:root[data-theme="dark"] .welcome-band { background: #0f1011; }
+.welcome-band a:focus-visible { outline: 2px solid #ececea; outline-offset: 2px; }
+.about { width: 100%; max-width: 60rem; box-sizing: border-box; margin: 0 auto; padding: var(--sp-8) var(--sp-4) var(--sp-6); text-align: left; }
+.welcome-band .welcome-foot { border-top: 1px solid var(--border); max-width: 60rem; margin: 0 auto; }
 .about h2 { font: 700 16px var(--font-display); color: var(--text); margin: 0 0 var(--sp-4); }
 .about-list { margin: 0 0 var(--sp-8); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-6); }
 .about-list dt { font-weight: 600; font-size: var(--fs-sm); color: var(--text); }
