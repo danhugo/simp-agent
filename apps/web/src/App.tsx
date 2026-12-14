@@ -116,6 +116,7 @@ function Login() {
         <a href="https://github.com/danhugo/simp-agent">GitHub</a>
         <a href="https://github.com/danhugo/simp-agent#self-host">Self-host</a>
         <a href="https://discord.gg/7U56bpet9">Discord</a>
+        <a href="https://x.com/meetsimp">X</a>
         <a href="/privacy">Privacy</a>
         <a href="/terms">Terms</a>
       </footer>
