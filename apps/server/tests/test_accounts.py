@@ -239,3 +239,23 @@ async def test_signup_closed_by_default(tmp_path):
             assert r.headers["location"].endswith("#waitlist")
     finally:
         await mgr.store.close()
+
+
+async def test_inactive_accounts_are_deleted_but_not_invited_or_active(tmp_path):
+    import time
+    from simp_server import accounts
+    app, mgr = await accounts_app(tmp_path, 'allow_local_sandbox = true\n[signup]\nopen = true\ninactive_days = 15\n')
+    try:
+        async with client(app) as c:
+            for e in ("ann@gmail.com", "bob@gmail.com", "cat@gmail.com"):  # ann is invited (allowed_emails)
+                token_of(await google_signin(c, mgr, e))
+        ids = {u["name"]: u["id"] for u in await mgr.store.list_users()}
+        await mgr.store.add_session(ids["cat@gmail.com"], "test")  # cat is active later
+        later = time.time() + 16 * 86400
+        await mgr.store._do("UPDATE sessions SET updated=? WHERE user_id=?", later, ids["cat@gmail.com"])
+        gone = await accounts.reap_inactive(mgr, now=later + 1)
+        assert gone == [ids["bob@gmail.com"]]
+        assert {u["name"] for u in await mgr.store.list_users()} == {"ann@gmail.com", "cat@gmail.com"}
+        assert await accounts.reap_inactive(mgr, now=time.time()) == []  # nobody idle yet
+    finally:
+        await mgr.store.close()

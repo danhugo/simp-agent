@@ -79,7 +79,8 @@ def editable(settings: dict) -> dict:
             "budget.run_usd": _num(0, 10_000), "budget.run_turns": _num(0, 1000),
             "billing.points_per_usd": _num(0, 1e9, lo_open=True), "sandbox.paused_price_ratio": _num(0, 1),
             "workspace.quota_mb": _num(0, 1e7),
-            "signup.open": _bool, "signup.max_users": _num(0, 1e6), "signup.points": _num(0, 1e9), "signup.quota_mb": _num(0, 1e7)}
+            "signup.open": _bool, "signup.max_users": _num(0, 1e6), "signup.points": _num(0, 1e9), "signup.quota_mb": _num(0, 1e7),
+            "signup.inactive_days": _num(0, 3650)}
     for name in settings["profiles"]:
         keys[f"profiles.{name}.price_in"] = keys[f"profiles.{name}.price_out"] = _num(0, 10_000)
     return keys
@@ -88,7 +89,7 @@ def editable(settings: dict) -> dict:
 DEFAULTS = {"budget.run_usd": budget.Limits.run_usd, "budget.run_turns": budget.Limits.run_turns,
             "billing.points_per_usd": 1000.0, "sandbox.paused_price_ratio": 0.1, "allowed_emails": [],
             "workspace.quota_mb": 10240.0,
-            "signup.open": False, "signup.max_users": 30.0, "signup.points": 500.0, "signup.quota_mb": 500.0}
+            "signup.open": False, "signup.max_users": 30.0, "signup.points": 500.0, "signup.quota_mb": 500.0, "signup.inactive_days": 15.0}
 
 
 def get_key(settings: dict, key: str):

@@ -339,6 +339,15 @@ class SqliteStore:
     async def set_title(self, user_id: str, sid: str, title: str) -> None:
         await self._do("UPDATE sessions SET title=? WHERE id=? AND user_id=?", title, sid, user_id)
 
+    async def last_active(self, user_id: str) -> float:
+        """Newest sign-in, chat change, usage or points grant (0 if none)."""
+        r = await self._all("SELECT MAX(t) AS t FROM (SELECT MAX(created) AS t FROM tokens WHERE user_id=? "
+                            "UNION ALL SELECT MAX(updated) FROM sessions WHERE user_id=? "
+                            "UNION ALL SELECT MAX(at) FROM usage WHERE user_id=? "
+                            "UNION ALL SELECT MAX(created) FROM credit_ledger WHERE user_id=?)",
+                            user_id, user_id, user_id, user_id)
+        return r[0]["t"] or 0.0
+
     USER_TABLES = ("tokens", "entries", "sessions", "usage", "agents", "outfits", "app_off", "app_on", "skill_off",
                    "mcp_audit", "credit_ledger", "sandbox_pauses", "workspace_usage", "connections")
 

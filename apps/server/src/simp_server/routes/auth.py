@@ -7,7 +7,6 @@ import hmac
 import html
 import logging
 import re
-import shutil
 from urllib.parse import quote
 
 import httpx
@@ -15,7 +14,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
-from .. import admin
+from .. import accounts, admin
 from .. import protocol as p
 from .. import web_tools
 from ..connections import STATE_TTL
@@ -118,23 +117,7 @@ def mount(app: FastAPI, settings: dict, mgr, store, user, ready, check_sandbox) 
         if body.confirm.strip().lower() != (u["name"] or "").strip().lower():
             raise HTTPException(422, "Type your email exactly to confirm.")
         uid = u["id"]
-        for s in await store.list_sessions(uid):
-            try:
-                await mgr.drop(s["id"], s["sandbox_ref"])
-            except Exception as e:
-                log.warning("delete account: drop %s failed: %s", s["id"], type(e).__name__)
-        for c in await mgr.conns.list(uid):
-            try:
-                await mgr.conns.delete(uid, c["link_id"])  # revokes at the provider (Google, Composio, ...)
-            except Exception as e:
-                log.warning("delete account: revoke failed: %s", type(e).__name__)
-        if mgr.uskills is not None:
-            await mgr.uskills.store.wipe(uid)
-            mgr.uskills.catalogs.pop(uid, None)
-        mgr.tools_seen.pop(uid, None)
-        await asyncio.to_thread(shutil.rmtree, mgr.mem_root / uid, True)
-        await asyncio.to_thread(mgr.mem_log.delete_user, uid)
-        await store.delete_user(uid)
+        await accounts.delete_everything(mgr, uid)
         log.info("account deleted: %s", uid)
         return {"ok": True}
 
