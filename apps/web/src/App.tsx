@@ -91,11 +91,20 @@ function Login() {
         </>}
         <section className="about" aria-labelledby="about-h">
           <h2 id="about-h">What Simp does</h2>
-          <p>Simp is a personal AI assistant. You chat with it to get everyday work done: answer questions, research the web, write and edit documents, work with your files, and run small pieces of code in a private sandbox.</p>
-          <p>If you choose to connect your Google account, Simp can help with your Gmail (find, read, organize, draft and send email), Google Calendar (check your schedule, add or change events) and Google Drive (find, read and save files). It does this only when you ask it to, and you can disconnect at any time.</p>
-          <h2>How Simp uses Google data</h2>
-          <p>Google user data is used only to provide the features you request. It is never sold, never used for advertising, and never used to train AI models. Simp has no image-generation feature, and never uses Google APIs or Google user data to create AI-generated non-consensual intimate imagery (NCII) or any sexual content.</p>
-          <p>Simp's use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. See our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>.</p>
+          <dl className="about-list">
+            <div><dt>Chats and researches</dt><dd>Answers questions, searches the web, writes and edits documents.</dd></div>
+            <div><dt>Works with your files</dt><dd>Reads, makes and changes files, and runs code in a private sandbox.</dd></div>
+            <div><dt>Helps with Google, if you connect it</dt><dd>Finds, sorts, drafts and sends Gmail; checks and edits Calendar; finds and saves Drive files. Only when you ask.</dd></div>
+          </dl>
+          <h2>Your Google data</h2>
+          <ul className="about-promises">
+            <li>Used only for what you ask Simp to do</li>
+            <li>Never sold or used for ads</li>
+            <li>Never used to train AI models</li>
+            <li>Simp makes no images, and never uses Google data to create intimate or sexual imagery (NCII)</li>
+            <li>Disconnect any time, or delete your account in one step</li>
+          </ul>
+          <p className="about-fine">Simp's use of data from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements. Read the <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms</a>.</p>
         </section>
       </main>
       <footer className="welcome-foot">
