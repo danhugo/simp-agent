@@ -720,7 +720,8 @@ button.persona-peek:hover:not(:disabled) { background: var(--bg); box-shadow: 0 
 .about-list { margin: 0 0 var(--sp-8); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-6); }
 .about-list dt { font-weight: 600; font-size: var(--fs-sm); color: var(--text); }
 .about-list dd { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--muted); line-height: 1.55; }
-.about-google { display: grid; grid-template-columns: 1fr 2fr; gap: var(--sp-6); align-items: start; }
+.about-google { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-6); align-items: start; }
+.about-google .about-promises { grid-column: span 2; padding-top: 2px; }  /* its 2 columns line up with the row above */
 .about-google h2 { margin-bottom: var(--sp-2); }
 .about-promises { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: var(--sp-6); font-size: var(--fs-sm); color: var(--text); }
 .about-promises li { break-inside: avoid; margin-bottom: var(--sp-2); line-height: 1.5; }
@@ -728,6 +729,7 @@ button.persona-peek:hover:not(:disabled) { background: var(--bg); box-shadow: 0 
 .about-fine a { color: inherit; }
 @media (max-width: 720px) {
   .about-list, .about-google { grid-template-columns: 1fr; }
+  .about-google .about-promises { grid-column: auto; }
   .about-promises { columns: 1; }
   .about-list { gap: var(--sp-3); margin-bottom: var(--sp-6); }
 }
