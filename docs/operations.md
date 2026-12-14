@@ -63,9 +63,9 @@ sign-in cookie matches. The CLI client still uses `simp-server seed` tokens.
 
 ### Connections (Google via OAuth -> MCP tools)
 
-A user logs in to Google once; that turns on three apps: Gmail, Google Drive, Google Calendar. Each app can be
-turned off or on per user, and every chat gets the remote MCP tools of the user's enabled apps (`gmail__*`,
-`drive__*`, `calendar__*`). Disconnecting Google turns all three off; a new login turns them all on again.
+Gmail, Google Calendar, Drive, Sheets and Docs connect through Composio (its verified Google app), like Slack or
+Outlook, so our own Google OAuth client asks for sign-in only (`openid`, `email`) and needs no Google verification.
+Each app can be turned off or on per user; tools are `gmail__*`, `calendar__*`, `drive__*`, `sheets__*`, `docs__*`.
 Apps that need no login (off until the user turns them on; `provider` is null): DeepWiki (public GitHub repos),
 Context7 (library docs), Microsoft Learn, Cloudflare Docs, AWS Knowledge. Their tools are `deepwiki__*`,
 `context7__*`, `mslearn__*`, `cfdocs__*`, `awsknowledge__*`; nothing is sent to them but the tool calls.
@@ -75,21 +75,14 @@ API: `GET /api/apps` (app, label, description, icon, provider, connected, enable
 create_event, ...) always ask for approval; "Always" is per chat. Every MCP call is written to the `mcp_audit` table
 (user, session, server, tool, decision auto/allow/always/deny/aborted, ok) — no arguments, no tokens.
 
-Dev setup: in Google Cloud Console create an OAuth client of type "Web application", add the redirect URI
-`http://localhost:8766/api/connections/google/callback`, enable the Gmail/Drive/Calendar APIs, put
-your Google account under Test users (Testing mode), then add to `<data_dir>/.env`:
+Dev setup: in Google Cloud Console create an OAuth client of type "Web application" with the redirect URI
+`http://localhost:8766/api/auth/google/callback` (sign-in only, no API scopes), then add to `<data_dir>/.env`:
 
 ```
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
+COMPOSIO_API_KEY=...   # Gmail, Calendar, Drive, Sheets, Docs and the other Composio apps
 ```
-
-The three Google apps talk to our own MCP servers, not Google's hosted ones (`gmailmcp.googleapis.com`, ... are a
-Developer Preview that only works for Cloud projects enrolled in the Workspace Developer Preview Program). Start them
-next to the server: `make google-mcp` runs one [workspace-mcp](https://github.com/taylorwilsdon/google_workspace_mcp)
-per app on `127.0.0.1:8101` (Gmail), `:8102` (Drive), `:8103` (Calendar). They check each user's Google token on every
-request and keep no login of their own. Users connected before the Calendar app asked for `calendar.readonly` must
-reconnect Google once.
 
 Office previews (docx, xlsx, pptx in the Files panel) need [OfficeCLI](https://github.com/iOfficeAI/OfficeCLI) on the
 server: `brew install officecli` (or `npm i -g @officecli/officecli`); `[web] officecli = "/path"` if it is not on PATH.

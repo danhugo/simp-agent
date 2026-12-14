@@ -35,7 +35,7 @@ PROVIDERS = {"google": {
     "auth_url": "https://accounts.google.com/o/oauth2/v2/auth",
     "token_url": "https://oauth2.googleapis.com/token",
     "revoke_url": "https://oauth2.googleapis.com/revoke",
-    "scopes": ["openid", "https://www.googleapis.com/auth/userinfo.email"],  # always; each app adds its own
+    "scopes": ["openid", "https://www.googleapis.com/auth/userinfo.email"],  # sign-in only; Gmail, Drive... go through Composio
     "client_id_env": "GOOGLE_CLIENT_ID", "client_secret_env": "GOOGLE_CLIENT_SECRET",
 }, "github": {  # kind "token": the user pastes a personal token; no OAuth app to register
     "kind": "token", "label": "GitHub",
@@ -56,16 +56,6 @@ _MCP_OAUTH = {
 PROVIDERS.update({n: {"kind": "mcp_oauth", "label": lab, "mcp_url": url} for n, (lab, _, url) in _MCP_OAUTH.items()})
 NO_EXPIRY = 1e18  # expires_at for pasted tokens: never refreshed
 APPS = {  # the app name is also the MCP server name, so its tools are "<app>__<tool>"
-    "gmail": {"label": "Gmail", "description": "Search, read, label and draft email.", "icon": "gmail",
-              "provider": "google", "scopes": ["https://www.googleapis.com/auth/gmail.modify", "https://www.googleapis.com/auth/gmail.send"],
-              "url": "http://127.0.0.1:8101/mcp"},  # our workspace-mcp (simp_server.google_mcp), not Google's preview MCP
-    "drive": {"label": "Google Drive", "description": "Find, read and create files in Drive.", "icon": "drive",
-              "provider": "google", "scopes": ["https://www.googleapis.com/auth/drive"],
-              "url": "http://127.0.0.1:8102/mcp"},
-    "calendar": {"label": "Google Calendar", "description": "See and manage calendar events.", "icon": "calendar",
-                 "provider": "google", "scopes": ["https://www.googleapis.com/auth/calendar.events",
-                                                 "https://www.googleapis.com/auth/calendar.readonly"],  # listing calendars
-                 "url": "http://127.0.0.1:8103/mcp"},
     # no login (provider None): off until the user turns them on, so new users don't get many extra tools
     "github": {"label": "GitHub", "description": "Issues, pull requests, code and CI", "icon": "github",
                "provider": "github", "url": "https://api.githubcopilot.com/mcp/"},
@@ -84,7 +74,7 @@ APPS = {  # the app name is also the MCP server name, so its tools are "<app>__<
 # Crafts > Portals shows the apps in these groups, in this order
 CATEGORIES = ("Google", "Email & calendar", "Chat & meetings", "Social media", "Docs & notes", "Projects & tasks", "Design",
               "Sales & support", "Files", "Payments & marketing", "Developer", "Other")
-_CATEGORY = {"gmail": "Google", "drive": "Google", "calendar": "Google", "notion": "Docs & notes",
+_CATEGORY = {"gmail": "Google", "drive": "Google", "calendar": "Google", "sheets": "Google", "docs": "Google", "notion": "Docs & notes",
              "atlassian": "Projects & tasks", "linear": "Projects & tasks", "canva": "Design", "github": "Developer",
              "sentry": "Developer", "deepwiki": "Developer", "context7": "Developer", "mslearn": "Developer",
              "cfdocs": "Developer", "awsknowledge": "Developer"}
@@ -158,6 +148,8 @@ class Connections:
             extra_prov, extra_apps = composio_mod.providers(), composio_mod.apps()
         self.apps = {**extra_prov, **providers(settings)}  # OAuth providers; the user-facing apps are self.app_list
         self.app_list = _merged({**APPS, **extra_apps}, settings.get("apps", dict()))  # ours first
+        for n, a in self.app_list.items():  # apps from settings.toml get a category too
+            a.setdefault("category", _CATEGORY.get(n, "Other"))
         self.fernet = Fernet(secret_key(keys, settings["data_dir"]))
         self.pending: dict[str, tuple] = dict()  # ponytail: in memory, a restart drops OAuth starts in flight
         self.found: dict[str, dict] = dict()  # mcp_oauth provider -> its endpoints + our registered client

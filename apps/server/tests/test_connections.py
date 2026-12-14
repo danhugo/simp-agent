@@ -18,6 +18,29 @@ from simp_server.server import create_app, load_settings
 from .test_server import reply, wait_for
 
 
+# Google OAuth test apps: prod connects Google apps through Composio, but the direct-OAuth path stays and is tested here
+OAUTH_APPS = """
+[apps.gmail]
+label = "Gmail"
+icon = "gmail"
+provider = "google"
+scopes = ["https://www.googleapis.com/auth/gmail.modify", "https://www.googleapis.com/auth/gmail.send"]
+url = "http://127.0.0.1:8101/mcp"
+[apps.drive]
+label = "Google Drive"
+icon = "drive"
+provider = "google"
+scopes = ["https://www.googleapis.com/auth/drive"]
+url = "http://127.0.0.1:8102/mcp"
+[apps.calendar]
+label = "Google Calendar"
+icon = "calendar"
+provider = "google"
+scopes = ["https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.readonly"]
+url = "http://127.0.0.1:8103/mcp"
+"""
+
+
 def id_token(email):
     body = base64.urlsafe_b64encode(json.dumps({"email": email, "email_verified": True}).encode()).decode().rstrip("=")
     return f"h.{body}.sig"
@@ -50,7 +73,7 @@ class Google:
 
 
 async def make(tmp_path, stream_fn=None, env=""):
-    (tmp_path / "settings.toml").write_text('[profiles.test]\napi = "fake"\nmodel = "m"\n')
+    (tmp_path / "settings.toml").write_text('[profiles.test]\napi = "fake"\nmodel = "m"\n' + OAUTH_APPS)
     (tmp_path / ".env").write_text("GOOGLE_CLIENT_ID=cid\nGOOGLE_CLIENT_SECRET=csecret\n" + env)
     app = create_app(load_settings(tmp_path), stream_fn or FakeProvider())
     mgr = app.state.mgr
@@ -162,11 +185,12 @@ async def test_apps_one_login_toggle_disconnect(tmp_path):
     for app in ("gmail", "drive", "calendar"):
         await connect(c, ta, app)
     apps = (await c.get("/api/apps", headers=h)).json()
-    assert [a["app"] for a in apps][:3] == ["gmail", "drive", "calendar"]
-    assert apps[1] == {"app": "drive", "label": "Google Drive", "description": apps[1]["description"], "icon": "drive",
+    assert [a["app"] for a in apps if a["app"] in ("gmail", "drive", "calendar")] == ["gmail", "drive", "calendar"]
+    d = next(a for a in apps if a["app"] == "drive")
+    assert d == {"app": "drive", "label": "Google Drive", "description": d["description"], "icon": "drive",
                        "provider": "google", "auth": "oauth", "connected": True, "enabled": True, "email": "me@example.com",
-                       "status": "ok", "accounts": apps[1]["accounts"], "category": "Google"}
-    assert [x["email"] for x in apps[1]["accounts"]] == ["me@example.com"]
+                       "status": "ok", "accounts": d["accounts"], "category": "Google"}
+    assert [x["email"] for x in d["accounts"]] == ["me@example.com"]
     assert (await c.post("/api/apps/drive/disable", headers=h)).json() == {"ok": True}
     assert {s["name"] for s in (await mgr.conns.servers(ua["id"]))[0]} == {"gmail", "calendar"}  # next run: no drive__
     assert (await c.post("/api/apps/drive/enable", headers=h)).status_code == 200
