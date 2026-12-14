@@ -89,11 +89,21 @@ function Login() {
             <button className="google"><GoogleG /> Sign in with Google</button>
           </form>
         </>}
+        <section className="about" aria-labelledby="about-h">
+          <h2 id="about-h">What Simp does</h2>
+          <p>Simp is a personal AI assistant. You chat with it to get everyday work done: answer questions, research the web, write and edit documents, work with your files, and run small pieces of code in a private sandbox.</p>
+          <p>If you choose to connect your Google account, Simp can help with your Gmail (find, read, organize, draft and send email), Google Calendar (check your schedule, add or change events) and Google Drive (find, read and save files). It does this only when you ask it to, and you can disconnect at any time.</p>
+          <h2>How Simp uses Google data</h2>
+          <p>Google user data is used only to provide the features you request. It is never sold, never used for advertising, and never used to train AI models. Simp has no image-generation feature, and never uses Google APIs or Google user data to create AI-generated non-consensual intimate imagery (NCII) or any sexual content.</p>
+          <p>Simp's use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. See our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>.</p>
+        </section>
       </main>
       <footer className="welcome-foot">
         <a href="https://github.com/danhugo/simp-agent">GitHub</a>
         <a href="https://github.com/danhugo/simp-agent#self-host">Self-host</a>
         <a href="https://discord.gg/7U56bpet9">Discord</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
       </footer>
     </div>
   );
