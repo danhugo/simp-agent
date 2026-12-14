@@ -710,8 +710,15 @@ button.persona-peek:hover:not(:disabled) { background: var(--bg); box-shadow: 0 
 .menu button.danger { color: var(--err); }
 
 /* welcome: what the app does (also required on the homepage for Google OAuth verification) */
-.about { margin-top: var(--sp-8); padding-top: var(--sp-6); border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--muted); }
-.about h2 { font-size: 15px; color: var(--text); margin: var(--sp-4) 0 var(--sp-2); }
-.about h2:first-child { margin-top: 0; }
-.about p { margin: 0 0 var(--sp-2); }
-.about a { color: inherit; }
+.about { margin-top: var(--sp-8); padding-top: var(--sp-6); border-top: 1px solid var(--border); text-align: left; }
+.about h2 { font: 700 15px var(--font-display, inherit); color: var(--text); margin: 0 0 var(--sp-3); }
+.about h2 + * { margin-top: 0; }
+.about-list { margin: 0 0 var(--sp-6); display: grid; gap: var(--sp-3); }
+.about-list dt { font-weight: 600; font-size: var(--fs-sm); color: var(--text); }
+.about-list dd { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--muted); line-height: 1.5; }
+.about-promises { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; gap: 6px; font-size: var(--fs-sm); color: var(--text); }
+.about-promises li { position: relative; padding-left: 20px; line-height: 1.5; }
+.about-promises li::before { content: ""; position: absolute; left: 2px; top: .45em; width: 9px; height: 5px;
+  border-left: 2px solid var(--ok); border-bottom: 2px solid var(--ok); transform: rotate(-45deg); }
+.about-fine { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.about-fine a { color: inherit; }
