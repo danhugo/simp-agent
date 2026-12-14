@@ -104,7 +104,7 @@ function Login() {
             <p className="about-fine">Other apps connect through their own sign-in, many via Composio, which holds their access. Simp's use of data from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements. Read the <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms</a>.</p>
           </div>
           <ul className="about-promises">
-            <li>Data from Google and every connected app is used only for what you ask</li>
+            <li>Data from your connected apps is used only for what you ask</li>
             <li>Never sold or used for ads</li>
             <li>Never used to train AI models</li>
             <li>Simp makes no images, and never uses your data to create intimate or sexual imagery (NCII)</li>
