@@ -74,10 +74,10 @@ export type WorkspaceUsage = { used: number; quota: number; state: "off" | "ok" 
 export interface WaitlistEntry { email: string; note: string; created: number }
 
 /** No token needed: someone without an invite asks for one. */
-export interface Signup { open: boolean; points: number; quota_mb: number }
+export interface Signup { open: boolean; full: boolean; max_users: number }
 export async function signupOpen(): Promise<Signup> {
   const r = await fetch("/api/signup");
-  if (!r.ok) return { open: false, points: 0, quota_mb: 0 };
+  if (!r.ok) return { open: false, full: false, max_users: 0 };
   return r.json();
 }
 

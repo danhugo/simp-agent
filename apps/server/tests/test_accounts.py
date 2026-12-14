@@ -212,7 +212,7 @@ async def test_open_signup_caps_users_and_grants_starter_pack(tmp_path):
     app, mgr = await accounts_app(tmp_path, 'allow_local_sandbox = true\n[signup]\nopen = true\nmax_users = 2\npoints = 500\nquota_mb = 500\n')
     try:
         async with client(app) as c:
-            assert (await c.get("/api/signup")).json() == {"open": True, "points": 500, "quota_mb": 500}
+            assert (await c.get("/api/signup")).json() == {"open": True, "full": False, "max_users": 2}
             t = token_of(await google_signin(c, mgr, "bob@gmail.com"))  # not in allowed_emails
             h = {"Authorization": f"Bearer {t}"}
             assert (await c.get("/api/me", headers=h)).json() == {"name": "bob@gmail.com"}
@@ -222,7 +222,7 @@ async def test_open_signup_caps_users_and_grants_starter_pack(tmp_path):
             token_of(await google_signin(c, mgr, "bob@gmail.com"))  # again: no second grant
             assert (await mgr.store.credits(uid, 1000))["granted"] == 500
             token_of(await google_signin(c, mgr, "cat@gmail.com"))  # seat 2 of 2
-            assert (await c.get("/api/signup")).json()["open"] is False
+            assert (await c.get("/api/signup")).json() == {"open": False, "full": True, "max_users": 2}
             full = await google_signin(c, mgr, "dan@gmail.com")
             assert full.status_code == 302 and full.headers["location"].endswith("#waitlist")
             token_of(await google_signin(c, mgr, "ann@gmail.com"))  # invited still gets in when full

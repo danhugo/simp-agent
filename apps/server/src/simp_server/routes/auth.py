@@ -95,8 +95,8 @@ def mount(app: FastAPI, settings: dict, mgr, store, user, ready, check_sandbox) 
     @app.get("/api/signup")  # no auth: the welcome page shows sign-in or the waitlist
     async def signup_state():
         su = admin.signup(settings)
-        return {"open": bool(su["open"]) and await store.count_users() < su["max_users"],
-                "points": int(su["points"]), "quota_mb": int(su["quota_mb"])}
+        full = bool(su["open"]) and await store.count_users() >= su["max_users"]
+        return {"open": bool(su["open"]) and not full, "full": full, "max_users": int(su["max_users"])}
 
     @app.post("/api/waitlist")  # no auth: anyone without an invite can ask for one
     async def waitlist(body: WaitlistIn):

@@ -51,8 +51,9 @@ function Login() {
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState(false);
   const [signup, setSignup] = useState<Signup | null>(null);  // open sign-up with seats left: sign-in first, no waitlist
-  useEffect(() => { signupOpen().then(setSignup, () => setSignup({ open: false, points: 0, quota_mb: 0 })); }, []);
+  useEffect(() => { signupOpen().then(setSignup, () => setSignup({ open: false, full: false, max_users: 0 })); }, []);
   const open = signup === null ? null : signup.open;
+  const [showForm, setShowForm] = useState(false);  // full: explain the limit first, the form after a click
   const join = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError("");
     try { await joinWaitlist(email, note); setJoined(true); history.replaceState(null, "", location.pathname); }
@@ -78,7 +79,11 @@ function Login() {
               <button className="primary google-primary"><GoogleG /> Continue with Google</button>
             </form>
           </> : <>
-          {fromGoogle && <p className="welcome-note" role="status">Simp is full for now. Join the waitlist and we'll send you an invite.</p>}
+          {signup?.full && !showForm ? <>
+            <p className="welcome-note" role="status">Simp is limited to {signup.max_users} people for now, and every spot is taken. Join the waitlist and we'll email you when a spot opens.</p>
+            <button className="primary welcome-wait" onClick={() => setShowForm(true)}>Join the waitlist</button>
+          </> : <>
+          {fromGoogle && !signup?.full && <p className="welcome-note" role="status">Simp is invite-only for now. Join the waitlist and we'll send you an invite.</p>}
           <form className="welcome-form" onSubmit={join}>
             <label className="welcome-field">
               <span>Email</span>
@@ -96,6 +101,7 @@ function Login() {
             <span>Have an invite?</span>
             <button className="google"><GoogleG /> Sign in with Google</button>
           </form>
+          </>}
           </>}
         </>}
       </main>

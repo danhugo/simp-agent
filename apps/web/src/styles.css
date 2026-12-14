@@ -745,3 +745,4 @@ button.persona-peek:hover:not(:disabled) { background: var(--bg); box-shadow: 0 
 .welcome-start { width: 100%; display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-6); }
 .welcome-start .google-primary { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
 .welcome-start .google-primary svg { background: #fff; border-radius: 50%; padding: 3px; box-sizing: content-box; }
+.welcome-wait { width: 100%; margin-top: var(--sp-2); }
