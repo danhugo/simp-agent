@@ -7,7 +7,7 @@
 	handle {
 		encode gzip
 		root * /srv/web
-		try_files {path} /index.html
+		try_files {path} {path}.html /index.html
 		file_server
 	}
 }
