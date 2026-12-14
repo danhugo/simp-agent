@@ -128,7 +128,8 @@ def create_app(settings: dict, stream_fn=ai.stream) -> FastAPI:
     async def authed(request: Request) -> dict | None:
         """auth plus allowed_emails on every request: Google users (name has "@") lose access once removed."""
         u = await auth.authenticate(request)
-        if u and "@" in u["name"] and u["name"].lower() not in {e.lower() for e in settings.get("allowed_emails", [])}:
+        if u and "@" in u["name"] and u["name"].lower() not in {e.lower() for e in settings.get("allowed_emails", [])} \
+                and not admin.signup(settings)["open"]:  # open sign-up: every existing account keeps access
             return None
         return u
     mgr = SessionManager(settings, store, sandbox, stream_fn)

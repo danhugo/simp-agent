@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { admin, api, AuthError, type ConnStatus, getToken, joinWaitlist, setToken, subscribe } from "./api";
+import { admin, api, AuthError, type ConnStatus, getToken, joinWaitlist, setToken, type Signup, signupOpen, subscribe } from "./api";
 import { Chat, Composer, type Send } from "./Chat";
 import { writtenFile } from "./Tools";
 import { Badge, chatName, greeting, ModelPicker } from "./ui";
@@ -37,7 +37,7 @@ export default function App() {
   return token ? <Main onLogout={logout} onTheme={toggle} theme={theme} /> : <Login />;
 }
 
-/** The first page a stranger sees: what Simp is, the waitlist first, sign-in for people with an invite. */
+/** The first page a stranger sees: what Simp is; Google sign-in while open sign-up has seats, else the waitlist. */
 function Login() {
   // #waitlist: Google sign-in worked but this email has no invite yet; the server leaves the email in a short cookie
   const [fromGoogle] = useState(() => location.hash === "#waitlist");
@@ -50,6 +50,9 @@ function Login() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState(false);
+  const [signup, setSignup] = useState<Signup | null>(null);  // open sign-up with seats left: sign-in first, no waitlist
+  useEffect(() => { signupOpen().then(setSignup, () => setSignup({ open: false, points: 0, quota_mb: 0 })); }, []);
+  const open = signup === null ? null : signup.open;
   const join = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError("");
     try { await joinWaitlist(email, note); setJoined(true); history.replaceState(null, "", location.pathname); }
@@ -70,7 +73,12 @@ function Login() {
         </> : <>
           <h1>Meet Simp</h1>
           <p className="welcome-lede">Your own AI assistant — one that knows you, works the way you do, and feels like yours.</p>
-          {fromGoogle && <p className="welcome-note" role="status">Simp is invite-only for now. Join the waitlist and we'll send you an invite.</p>}
+          {open === null ? null : open ? <>
+            <form className="welcome-start" action="/api/auth/google/start" method="get">
+              <button className="primary google-primary"><GoogleG /> Continue with Google</button>
+            </form>
+          </> : <>
+          {fromGoogle && <p className="welcome-note" role="status">Simp is full for now. Join the waitlist and we'll send you an invite.</p>}
           <form className="welcome-form" onSubmit={join}>
             <label className="welcome-field">
               <span>Email</span>
@@ -88,6 +96,7 @@ function Login() {
             <span>Have an invite?</span>
             <button className="google"><GoogleG /> Sign in with Google</button>
           </form>
+          </>}
         </>}
       </main>
       <div className="welcome-band">

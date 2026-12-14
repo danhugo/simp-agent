@@ -15,6 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
+from .. import admin
 from .. import protocol as p
 from .. import web_tools
 from ..connections import STATE_TTL
@@ -67,8 +68,12 @@ def mount(app: FastAPI, settings: dict, mgr, store, user, ready, check_sandbox) 
         except (ValueError, RuntimeError, httpx.HTTPError) as e:
             log.warning("google sign-in failed: %s", type(e).__name__ if isinstance(e, httpx.HTTPError) else e)
             return HTMLResponse("Google sign-in failed. Please try again.", status_code=400)
-        if email.lower() not in {e.lower() for e in settings.get("allowed_emails", [])}:
-            # no invite yet: back to the app, which shows the waitlist form
+        email = email.lower()
+        invited = email in {e.lower() for e in settings.get("allowed_emails", [])}
+        su, known = admin.signup(settings), await store.name_taken(email)
+        new_open = not invited and not known and su["open"] and await store.count_users() < su["max_users"]
+        if not invited and not new_open and not (known and su["open"]):
+            # no invite and sign-up closed or full: back to the app, which shows the waitlist form
             r = RedirectResponse(f"{settings.get('web_url', 'http://localhost:5173/')}#waitlist", 302)
             r.set_cookie("simp_waitlist", quote(email.lower()), max_age=300, samesite="lax", path="/",  # prefills the form
                          secure=settings.get("public_url", "").startswith("https"))
@@ -77,9 +82,21 @@ def mount(app: FastAPI, settings: dict, mgr, store, user, ready, check_sandbox) 
             return HTMLResponse(html.escape(err), status_code=409)
         if (token := await store.google_login(email.lower())) is None:
             return HTMLResponse("This account is revoked. Ask the admin.", status_code=403)
+        if new_open:  # first sign-in through open sign-up: starter points and storage
+            uid = next(u["id"] for u in await store.list_users() if u["name"] == email)
+            if su["points"]:
+                await store.add_credit(uid, int(su["points"]), "welcome")
+            await store.ws_set_quota(uid, float(su["quota_mb"]))
+            log.info("open sign-up: new user %s", uid)
         r = RedirectResponse(f"{settings.get('web_url', 'http://localhost:5173/')}#login={token}", 302)
         r.delete_cookie(OAUTH_COOKIE, path="/api/auth/google")
         return r
+
+    @app.get("/api/signup")  # no auth: the welcome page shows sign-in or the waitlist
+    async def signup_state():
+        su = admin.signup(settings)
+        return {"open": bool(su["open"]) and await store.count_users() < su["max_users"],
+                "points": int(su["points"]), "quota_mb": int(su["quota_mb"])}
 
     @app.post("/api/waitlist")  # no auth: anyone without an invite can ask for one
     async def waitlist(body: WaitlistIn):
