@@ -75,6 +75,10 @@ class LocalStore:
         else:
             await asyncio.to_thread(env._unlink, r)  # O_NOFOLLOW walk, like read/write
 
+    async def wipe(self, user_id: str) -> None:
+        """Every file of the user (account deletion)."""
+        await asyncio.to_thread(shutil.rmtree, self.root / user_id, True)
+
     async def size(self, user_id: str) -> int:
         def walk():
             n = 0
@@ -189,6 +193,14 @@ class S3Store:
             for i in range(0, len(keys), 1000):
                 self.s3.delete_objects(Bucket=self.bucket, Delete={"Objects": [{"Key": x} for x in keys[i:i + 1000]],
                                                                    "Quiet": True})
+        await asyncio.to_thread(rm)
+
+    async def wipe(self, user_id: str) -> None:
+        """Every key under the user's prefix (account deletion)."""
+        def rm():
+            for page in self.s3.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=self.prefix(user_id)):
+                if keys := [{"Key": o["Key"]} for o in page.get("Contents", [])]:
+                    self.s3.delete_objects(Bucket=self.bucket, Delete={"Objects": keys, "Quiet": True})
         await asyncio.to_thread(rm)
 
     async def size(self, user_id: str) -> int:

@@ -339,6 +339,16 @@ class SqliteStore:
     async def set_title(self, user_id: str, sid: str, title: str) -> None:
         await self._do("UPDATE sessions SET title=? WHERE id=? AND user_id=?", title, sid, user_id)
 
+    USER_TABLES = ("tokens", "entries", "sessions", "usage", "agents", "outfits", "app_off", "app_on", "skill_off",
+                   "mcp_audit", "credit_ledger", "sandbox_pauses", "workspace_usage", "connections")
+
+    async def delete_user(self, user_id: str) -> None:
+        """Every row of the user (account deletion). admin_audit stays: it records admins' actions, not the user's."""
+        for t in self.USER_TABLES:
+            await self.db.execute(f"DELETE FROM {t} WHERE user_id=?", (user_id,))
+        await self.db.execute("DELETE FROM users WHERE id=?", (user_id,))
+        await self.db.commit()
+
     async def delete_session(self, user_id: str, sid: str) -> bool:
         cur = await self.db.execute("DELETE FROM sessions WHERE id=? AND user_id=?", (sid, user_id))
         if cur.rowcount:

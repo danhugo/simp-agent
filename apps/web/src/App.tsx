@@ -422,6 +422,38 @@ const short = new Intl.NumberFormat("en-US", { notation: "compact", maximumFract
 const fmtShort = (x: number) => short.format(x).replace("K", "k");
 
 /** Sidebar footer: avatar + username; opens a menu with the theme toggle and Sign out. */
+/** Account deletion: the user types their email by hand (no paste), so a stray click or a bot can't do it. */
+function DeleteAccount({ email, onCancel, onDone }: { email: string; onCancel: () => void; onDone: () => void }) {
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const ok = email !== "" && typed.trim().toLowerCase() === email.toLowerCase();
+  const submit = async () => {
+    if (!ok || busy) return;
+    setBusy(true); setErr("");
+    try { await api.deleteAccount(typed.trim()); onDone(); }
+    catch { setErr("Could not delete the account. Try again."); setBusy(false); }
+  };
+  return (
+    <div className="confirm-overlay" onClick={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}>
+      <div className="confirm-box" role="dialog" aria-modal="true" aria-labelledby="del-title"
+        onKeyDown={(e) => { if (e.key === "Escape" && !busy) onCancel(); }}>
+        <h2 id="del-title">Delete account</h2>
+        <p>This permanently deletes your chats, files, memory and connected apps. It cannot be undone.</p>
+        <label htmlFor="del-email">Type <b>{email}</b> to confirm</label>
+        <input id="del-email" autoFocus autoComplete="off" spellCheck={false} value={typed} disabled={busy}
+          onChange={(e) => setTyped(e.target.value)} onPaste={(e) => e.preventDefault()} onDrop={(e) => e.preventDefault()}
+          onKeyDown={(e) => { if (e.key === "Enter") submit(); }} />
+        {err && <p className="confirm-err" role="alert">{err}</p>}
+        <div className="confirm-actions">
+          <button className="ghost" onClick={onCancel} disabled={busy}>Cancel</button>
+          <button className="danger" onClick={submit} disabled={!ok || busy}>{busy ? "Deleting…" : "Delete forever"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function AccountMenu({ theme, onTheme, onLogout, onAdmin }: { theme: string; onTheme: () => void; onLogout: () => void; onAdmin: () => void }) {
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => { admin.me().then(setIsAdmin).catch(() => {}); }, []);  // the link only; the server checks every call
@@ -431,6 +463,7 @@ function AccountMenu({ theme, onTheme, onLogout, onAdmin }: { theme: string; onT
   const trigger = useRef<HTMLButtonElement>(null);
   const [shareLoc, setShareLoc] = useState(() => sharedLocation() !== null);
   const [locNote, setLocNote] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const [points, setPoints] = useState<{ left: number; granted: number } | null>(null);
   useEffect(() => {  // points shown under the name: on load, every minute, and when the menu opens
     const load = () => api.usage().then((u) => setPoints(u.billing_enabled ? { left: u.points_balance ?? 0, granted: u.points_granted ?? 0 } : null)).catch(() => {});
@@ -484,8 +517,12 @@ function AccountMenu({ theme, onTheme, onLogout, onAdmin }: { theme: string; onT
           <button role="menuitem" tabIndex={-1} onClick={() => api.logout().catch(() => {}).finally(onLogout)}>
             <IconLogout size={16} /><span>Sign out</span>
           </button>
+          <button role="menuitem" tabIndex={-1} className="danger" onClick={() => { setDeleting(true); close(); }}>
+            <IconTrash size={16} /><span>Delete account</span>
+          </button>
         </div>
       )}
+      {deleting && <DeleteAccount email={name} onCancel={() => setDeleting(false)} onDone={onLogout} />}
       <button ref={trigger} className="ghost item account-btn" aria-haspopup="menu" aria-expanded={open}
         aria-label={`Account${name ? `: ${name}` : ""}`} onClick={() => setOpen(!open)}>
         <span className="avatar" aria-hidden="true">{(name[0] ?? "?").toUpperCase()}</span>
