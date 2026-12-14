@@ -89,14 +89,19 @@ function Login() {
             <button className="google"><GoogleG /> Sign in with Google</button>
           </form>
         </>}
-        <section className="about" aria-labelledby="about-h">
-          <h2 id="about-h">What Simp does</h2>
-          <dl className="about-list">
-            <div><dt>Chats and researches</dt><dd>Answers questions, searches the web, writes and edits documents.</dd></div>
-            <div><dt>Works with your files</dt><dd>Reads, makes and changes files, and runs code in a private sandbox.</dd></div>
-            <div><dt>Helps with Google, if you connect it</dt><dd>Finds, sorts, drafts and sends Gmail; checks and edits Calendar; finds and saves Drive files. Only when you ask.</dd></div>
-          </dl>
-          <h2>Your Google data</h2>
+      </main>
+      <section className="about" aria-labelledby="about-h">
+        <h2 id="about-h">What Simp does</h2>
+        <dl className="about-list">
+          <div><dt>Chats and researches</dt><dd>Answers questions, searches the web, writes and edits documents.</dd></div>
+          <div><dt>Works with your files</dt><dd>Reads, makes and changes files, and runs code in a private sandbox.</dd></div>
+          <div><dt>Helps with Google, if you connect it</dt><dd>Finds, sorts, drafts and sends Gmail; checks and edits Calendar; finds and saves Drive files. Only when you ask.</dd></div>
+        </dl>
+        <div className="about-google">
+          <div>
+            <h2>Your Google data</h2>
+            <p className="about-fine">Simp's use of data from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements. Read the <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms</a>.</p>
+          </div>
           <ul className="about-promises">
             <li>Used only for what you ask Simp to do</li>
             <li>Never sold or used for ads</li>
@@ -104,9 +109,8 @@ function Login() {
             <li>Simp makes no images, and never uses Google data to create intimate or sexual imagery (NCII)</li>
             <li>Disconnect any time, or delete your account in one step</li>
           </ul>
-          <p className="about-fine">Simp's use of data from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements. Read the <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms</a>.</p>
-        </section>
-      </main>
+        </div>
+      </section>
       <footer className="welcome-foot">
         <a href="https://github.com/danhugo/simp-agent">GitHub</a>
         <a href="https://github.com/danhugo/simp-agent#self-host">Self-host</a>
